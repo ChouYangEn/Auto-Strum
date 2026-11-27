@@ -181,8 +181,15 @@ table.cmp{border-collapse:collapse;width:100%;font-size:13px}
 table.cmp th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--dim);padding:6px 8px;border-bottom:1px solid var(--line)}
 table.cmp td{padding:4px 8px;border-top:1px solid var(--line);vertical-align:top}
 table.cmp td.n{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-table.cmp tr.bad{background:rgba(255,107,107,.08)}
+table.cmp tr.bad{background:rgba(255,107,107,.10)}
 table.cmp tr.bad td.n:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+table.cmp tr.near{background:rgba(231,194,125,.08)}
+table.cmp tr.near td.n:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+table.cmp tr.ok td.n:first-child{box-shadow:inset 3px 0 0 #2f5b40}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim);align-items:center}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sw.ok{background:var(--ok)}.sw.near{background:var(--warn)}.sw.bad{background:var(--bad)}
+.legend label{margin-left:auto}
 .beats{display:flex;gap:3px;flex-wrap:wrap}
 .beats span{font-family:var(--mono);font-size:12px;min-width:3.2em;padding:0 4px;border-radius:4px;background:var(--panel)}
 .beats span.x{background:rgba(255,107,107,.22);color:#ffd6d6}
@@ -303,7 +310,7 @@ a.t:hover{text-decoration:underline}
           <ol>
             <li>在和弦表網頁上，對和弦格按右鍵 →「檢查」，在開發者工具選取的元素上按右鍵 → <b>Copy → Copy outerHTML</b>（或複製可辨識的和弦文字）。</li>
             <li>貼到工作區步驟 4，按 <b>儲存解答並比對</b>。會顯示解答的調性、拍數、和弦表。</li>
-            <li>下方的報告：逐拍完全相同的比例（含和弦性質）、根音相同、大小調相同、整小節相同；表格裡<span style="color:var(--bad)">紅色</span>的小節就是和解答不同的地方，點時間可以直接聽那一段。</li>
+            <li>下方的報告：主要看<b>和弦正確率（大小調）</b>（逐拍比對，只看根音＋大調/小調；網路解答通常不寫 7、sus 等細節），另外列出完全相同、根音相同、整小節相同的比例。表格裡<span style="color:var(--warn)">黃色</span>＝大小調對、細節不同，<span style="color:var(--bad)">紅色</span>＝和弦不同；點時間可以直接聽那一段。</li>
           </ol>
           <p class="lab">準確率會顯示在曲庫卡片上。解答只是參考，網路和弦本身也可能有錯。</p>
         </div></details>
@@ -541,7 +548,7 @@ function pollJob(id, box, onEnd){
 function card(e){
   const sel = W.slug === e.slug ? " sel" : "";
   const ok = !!e.timeline;
-  const acc = e.accuracy != null ? `<span class="badge acc ${accClass(e.accuracy)}" title="逐拍和弦與參考解答完全相同的比例">準確率 ${pct(e.accuracy)}</span>` : "";
+  const acc = e.accuracy != null ? `<span class="badge acc ${accClass(e.accuracy)}" title="和弦正確率（大小調層級，逐拍與參考解答比對）${e.accuracy_exact != null ? "；完全相同 " + pct(e.accuracy_exact) : ""}">準確率 ${pct(e.accuracy)}</span>` : "";
   return `<div class="card${sel}" data-slug="${esc(e.slug)}">
     <div><div class="ct" title="${esc(e.title)}">${esc(e.title)}</div>
       <div class="cs">${fmt(e.duration)}${e.uploader ? "　" + esc(e.uploader) : ""}</div></div>
@@ -825,36 +832,38 @@ function renderRefSummary(r){
     (s.chords && s.chords.length ? `<div class="kv"><span>用到的和弦 <b>${s.chords.map(esc).join("　")}</b></span></div>` : "") +
     `<pre class="chart">${esc(r.chart || "")}</pre>`;
 }
-function beatCells(arr, other){
-  return (arr || []).map((c, i) => {
-    const x = other && other[i] !== undefined && other[i] !== c;
-    const rep = i > 0 && arr[i-1] === c && !x;
-    return `<span class="${x ? "x" : rep ? "rep" : ""}">${esc(c)}</span>`;
-  }).join("");
+function cells(v){  // a bar: "Cm7 F" / "G . D ." string, or a per-beat array
+  const a = Array.isArray(v) ? v : String(v == null ? "" : v).trim().split(/\s+/).filter(Boolean);
+  return a.map(c => `<span class="${c === "." || c === "%" ? "rep" : ""}">${esc(c)}</span>`).join("");
 }
+const rowKind = x => x.match ? "ok" : x.majmin_match ? "near" : "bad";
 function renderReport(r){
   const box = $("#report"); box.hidden = false;
   const ba = r.beat_accuracy || {}, key = r.key || {}, nb = r.n_beats || {};
-  const rows = r.rows || [];
-  const bad = rows.filter(x => !x.match).length;
+  const rows = r.rows || [], ch = r.chords || {};
+  const nNear = rows.filter(x => rowKind(x) === "near").length, nBad = rows.filter(x => rowKind(x) === "bad").length;
   box.innerHTML = `
     <div class="stats">
-      <div class="stat main"><div class="v">${pct(ba.exact)}</div><div class="k">逐拍完全相同</div></div>
+      <div class="stat main"><div class="v">${pct(ba.majmin)}</div><div class="k">和弦正確率（大小調）</div></div>
+      <div class="stat"><div class="v">${pct(ba.exact)}</div><div class="k">完全相同（含 7、sus…）</div></div>
       <div class="stat"><div class="v">${pct(ba.root)}</div><div class="k">根音相同</div></div>
-      <div class="stat"><div class="v">${pct(ba.majmin)}</div><div class="k">大小調相同</div></div>
-      <div class="stat"><div class="v">${pct(r.bar_accuracy)}</div><div class="k">整小節相同</div></div>
+      <div class="stat"><div class="v">${pct(r.bar_accuracy)}</div><div class="k">整小節完全相同</div></div>
     </div>
     <div class="kv"><span>調性 我們 <b>${esc(key.ours || "?")}</b> / 解答 <b>${esc(key.ref || "?")}</b></span>
       <span>拍數 我們 <b>${esc(nb.ours ?? "?")}</b> / 解答 <b>${esc(nb.ref ?? "?")}</b></span>
-      <span>對齊位移 <b>${esc(r.offset_beats ?? 0)}</b> 拍</span>
-      <span>不同的小節 <b style="color:${bad ? "var(--bad)" : "var(--ok)"}">${bad}</b> / ${rows.length}</span></div>
-    <label class="lab"><input type="checkbox" id="onlyBad"> 只顯示不同的小節</label>
+      <span>起點位移 <b>${esc(r.offset_beats ?? 0)}</b> 拍</span></div>
+    ${ch.ours || ch.ref ? `<div class="kv"><span>我們用的和弦 <b>${(ch.ours || []).map(esc).join(" ")}</b></span>
+      <span>解答用的和弦 <b>${(ch.ref || []).map(esc).join(" ")}</b></span></div>` : ""}
+    <div class="legend"><span><i class="sw ok"></i>完全相同 ${rows.length - nNear - nBad}</span>
+      <span><i class="sw near"></i>大小調對、細節不同 ${nNear}</span>
+      <span><i class="sw bad"></i>和弦不同 ${nBad}</span>
+      <label><input type="checkbox" id="onlyBad"> 只顯示有差異的小節</label></div>
     <div class="tblWrap"><table class="cmp"><thead><tr><th>小節</th><th>時間</th><th>我們</th><th>解答</th></tr></thead><tbody>
-    ${rows.map(x => `<tr class="${x.match ? "" : "bad"}"><td class="n">${esc(x.bar)}</td>
+    ${rows.map(x => `<tr class="${rowKind(x)}"><td class="n">${esc(x.bar)}</td>
       <td class="n">${x.time != null ? `<a class="t" data-t="${+x.time}" title="從這裡播放">${fmt(x.time)}</a>` : "–"}</td>
-      <td><div class="beats">${beatCells(x.ours, x.ref)}</div></td><td><div class="beats">${beatCells(x.ref, x.ours)}</div></td></tr>`).join("")}
+      <td><div class="beats">${cells(x.ours)}</div></td><td><div class="beats">${cells(x.ref)}</div></td></tr>`).join("")}
     </tbody></table></div>`;
-  $("#onlyBad").onchange = ev => box.querySelectorAll("table.cmp tbody tr").forEach(tr => tr.hidden = ev.target.checked && !tr.classList.contains("bad"));
+  $("#onlyBad").onchange = ev => box.querySelectorAll("table.cmp tbody tr").forEach(tr => tr.hidden = ev.target.checked && tr.classList.contains("ok"));
   box.querySelectorAll("a.t").forEach(a => a.onclick = () => {
     const au = $("#wsAudio"); au.currentTime = +a.dataset.t; au.play().catch(() => {});
   });
@@ -866,10 +875,10 @@ async function loadCompare(){
     const r = await api("/api/compare/" + encodeURIComponent(slug));
     if(W.slug !== slug) return;
     renderReport(r);
-    if(W.song) W.song.accuracy = r.beat_accuracy ? r.beat_accuracy.exact : null;
+    if(W.song){ W.song.accuracy = r.beat_accuracy ? r.beat_accuracy.majmin : null; W.song.accuracy_exact = r.beat_accuracy ? r.beat_accuracy.exact : null; }
     renderSteps();
     const e = LIB.find(x => x.slug === slug);
-    if(e && W.song){ e.accuracy = W.song.accuracy; e.has_reference = true; renderLibrary(); markSelected(); }
+    if(e && W.song){ e.accuracy = W.song.accuracy; e.accuracy_exact = W.song.accuracy_exact; e.has_reference = true; renderLibrary(); markSelected(); }
   }catch(e){ if(W.slug === slug) $("#refErr").textContent = "比對失敗：" + e.message; }
 }
 $("#refBtn").onclick = async () => {

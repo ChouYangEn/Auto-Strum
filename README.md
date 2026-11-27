@@ -144,7 +144,7 @@ API（只接受 127.0.0.1／localhost 的 Host 與 Origin，POST 必須是 `appl
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
 | `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
-| `GET /api/library` | 曲庫清單（含 `has_lyrics`、`has_reference`、`accuracy`） |
+| `GET /api/library` | 曲庫清單（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
 分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
 

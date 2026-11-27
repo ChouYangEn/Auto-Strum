@@ -1,9 +1,13 @@
 """Headless-Chrome end-to-end test of the home hub (index.html) against a real server.py.
 
     python tests/home_e2e.py LIBRARY_DIR [shot_dir] [--reference FILE] [--port 8798] [--skip-analyze] [--skip-prepare]
+        [--real SLUG --real-reference FILE --expect-order "Verse 1 → ..."]
 
 LIBRARY_DIR must contain an analyzed song folder `test_song/` (test_song.mp3 + test_song.lyrics.txt,
-e.g. a copy of library/test_song). Other song folders are copied too (mp3 + meta.json only).
+e.g. a copy of library/test_song). A second, unanalyzed song is made from its mp3.
+--real SLUG also copies a real YouTube song from LIBRARY_DIR (mp3, meta.json without "description",
+timeline, <slug>_work stems/ASR cache) and tests: 「從影片說明帶入」 via yt-dlp (network), 「整理歌詞」
+on that description (sung order), and the reference compare with --real-reference (e.g. Chordify HTML).
 Everything runs on a temporary copy, so the original library is never modified.
 
 Checks: home + tutorial, library cards and badges, workspace stepper lock/unlock states,
@@ -36,6 +40,9 @@ ap.add_argument("--reference", help="reference answer to paste in step 4 (defaul
 ap.add_argument("--port", type=int, default=8798)
 ap.add_argument("--skip-analyze", action="store_true")
 ap.add_argument("--skip-prepare", action="store_true")
+ap.add_argument("--real")
+ap.add_argument("--real-reference")
+ap.add_argument("--expect-order")
 args = ap.parse_args()
 shots = Path(args.shots)
 shots.mkdir(parents=True, exist_ok=True)
@@ -44,20 +51,24 @@ src = Path(args.library)
 tmp = Path(tempfile.mkdtemp(prefix="autostrum_home_"))
 lib = tmp / "library"
 lib.mkdir()
-for d in src.iterdir():
-    if not d.is_dir() or d.name.endswith("_work"):
-        continue
-    if d.name == "test_song":
-        shutil.copytree(d, lib / d.name)
-        for f in (lib / d.name).glob("test_song.reference.json"):
-            f.unlink()
-        for f in (lib / d.name).glob("test_song.compare.json"):
-            f.unlink()
-    elif (d / f"{d.name}.mp3").exists():
-        (lib / d.name).mkdir()
-        for f in (f"{d.name}.mp3", "meta.json"):
-            if (d / f).exists():
-                shutil.copy2(d / f, lib / d.name / f)
+shutil.copytree(src / "test_song", lib / "test_song")
+for f in ("test_song.reference.json", "test_song.compare.json"):
+    (lib / "test_song" / f).unlink(missing_ok=True)
+demo = lib / "demo_unanalyzed"
+demo.mkdir()
+shutil.copy2(src / "test_song" / "test_song.mp3", demo / "demo_unanalyzed.mp3")
+(demo / "meta.json").write_text(json.dumps({"slug": "demo_unanalyzed", "title": "未分析的示範歌曲", "duration": 55.4,
+                                            "downloaded_at": "2026-01-01T00:00:00+08:00"}, ensure_ascii=False), encoding="utf-8")
+if args.real:
+    rs, rd = args.real, lib / args.real
+    rd.mkdir()
+    for f in (f"{rs}.mp3", f"{rs}.timeline.json"):
+        shutil.copy2(src / rs / f, rd / f)
+    if (src / rs / f"{rs}_work").is_dir():
+        shutil.copytree(src / rs / f"{rs}_work", rd / f"{rs}_work")
+    m = json.loads((src / rs / "meta.json").read_text(encoding="utf-8"))
+    m.pop("description", None)
+    (rd / "meta.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
 assert (lib / "test_song" / "test_song.mp3").exists(), "LIBRARY_DIR needs test_song/test_song.mp3"
 SONGS = sorted(p.name for p in lib.iterdir() if (p / f"{p.name}.mp3").exists())
 TL = json.loads((lib / "test_song" / "test_song.timeline.json").read_text(encoding="utf-8"))
@@ -248,12 +259,14 @@ try:
     check("compare report renders", wait("!document.querySelector('#report').hidden && document.querySelectorAll('#report table.cmp tbody tr').length > 0", 60),
           js("return document.querySelector('#refErr').textContent"))
     n_rows = js("return document.querySelectorAll('#report table.cmp tbody tr').length")
-    n_bad = js("return document.querySelectorAll('#report table.cmp tbody tr.bad').length")
+    n_bad = js("return document.querySelectorAll('#report table.cmp tbody tr:not(.ok)').length")
+    n_red = js("return document.querySelectorAll('#report table.cmp tbody tr.bad').length")
     rep = json.loads((lib / "test_song" / "test_song.compare.json").read_text(encoding="utf-8"))
-    check("compare cached + rows match", n_rows == len(rep["rows"]) and n_bad == sum(1 for r in rep["rows"] if not r["match"]),
-          f"{n_rows} rows, {n_bad} mismatches")
+    check("compare cached + rows match", n_rows == len(rep["rows"]) and n_bad == sum(1 for r in rep["rows"] if not r["match"])
+          and n_red == sum(1 for r in rep["rows"] if not r["match"] and not r.get("majmin_match")),
+          f"{n_rows} rows, {n_bad} differ, {n_red} wrong")
     main_pct = js("return document.querySelector('#report .stat.main .v').textContent")
-    check("overall % shown", main_pct == f"{round(100 * rep['beat_accuracy']['exact'])}%", main_pct)
+    check("headline = majmin %", main_pct == f"{round(100 * rep['beat_accuracy']['majmin'])}%", main_pct)
     js("const c=document.querySelector('#onlyBad'); c.checked=true; c.dispatchEvent(new Event('change'))")
     vis = js("return [...document.querySelectorAll('#report table.cmp tbody tr')].filter(r => !r.hidden).length")
     check("only-mismatch filter", vis == n_bad, f"{vis} visible")
@@ -263,7 +276,8 @@ try:
           and "有解答" in js(f"return document.querySelector(\"{card}\").innerText"))
     lib_json = json.loads(urllib.request.urlopen(BASE + "/api/library").read())
     e = next(x for x in lib_json if x["slug"] == "test_song")
-    check("/api/library accuracy + has_reference", e["has_reference"] and abs((e["accuracy"] or -1) - rep["beat_accuracy"]["exact"]) < 1e-9)
+    check("/api/library accuracy + has_reference", e["has_reference"] and abs((e["accuracy"] or -1) - rep["beat_accuracy"]["majmin"]) < 1e-9
+          and abs((e["accuracy_exact"] or -1) - rep["beat_accuracy"]["exact"]) < 1e-9)
     check("desktop workspace: no horizontal overflow", no_overflow())
     js("document.querySelector('#ws').scrollIntoView()")
     shot("desktop_ws_report")
@@ -273,6 +287,59 @@ try:
     drv.get(BASE + "/#song=test_song")
     check("reload restores reference + report", wait("!document.querySelector('#report').hidden && !document.querySelector('#refSum').hidden", 15))
     shot("desktop_home")
+
+    # ---- real song: description via yt-dlp, prepare lyrics, Chordify reference
+    if args.real:
+        rs = args.real
+        viewport(1280, 900)
+        drv.get(BASE + "/#song=" + rs)
+        check("real: workspace opens", wait("document.querySelector('#s1').classList.contains('done')", 15))
+        check("real: lyrics empty (no lyrics.txt)", js("return document.querySelector('#lyrics').value") == "")
+        click("#descBtn")
+        ok = wait("document.querySelector('#lyrics').value.length > 50 || document.querySelector('#lyrErr').textContent", 120)
+        check("real: description fetched into textarea", ok and not js("return document.querySelector('#lyrErr').textContent"),
+              js("return document.querySelector('#lyrErr').textContent"))
+        meta = json.loads((lib / rs / "meta.json").read_text(encoding="utf-8"))
+        check("real: description stored in meta.json", len(meta.get("description") or "") > 50
+              and meta["description"].strip() == js("return document.querySelector('#lyrics').value").strip())
+        raw = js("return document.querySelector('#lyrics').value")
+        t0 = time.time()
+        click("#prepBtn")
+        ok = wait("document.querySelector('#prepJob .jobst').textContent === '完成' || document.querySelector('#lyrErr').textContent", 900)
+        log = js("return document.querySelector('#prepJob .log').textContent")
+        check("real: prepare finishes", ok and not js("return document.querySelector('#lyrErr').textContent"),
+              f"{time.time() - t0:.1f}s " + js("return document.querySelector('#lyrErr').textContent"))
+        print("  prepare log:\n" + "\n".join("    " + ln for ln in log.splitlines()[-12:]))
+        order = next((ln.split("sung order:", 1)[1].strip() for ln in log.splitlines() if "sung order:" in ln), "")
+        if args.expect_order:
+            check("real: sung order", order == args.expect_order.strip(), order)
+        got = js("return document.querySelector('#lyrics').value")
+        check("real: prepared lyrics in textarea, raw text replaced", got.strip() and got != raw and "[" in got)
+        check("real: prepared lyrics not written to disk", not (lib / rs / f"{rs}.lyrics.txt").exists())
+        check("real: temp files cleaned", not list((lib / rs / f"{rs}_work").glob("_prep_*")))
+        print("  prepared lyrics (head):\n" + "\n".join("    " + ln for ln in got.splitlines()[:12]))
+        if args.real_reference:
+            js("document.querySelector('#refRaw').value = arguments[0]", Path(args.real_reference).read_text(encoding="utf-8"))
+            click("#refBtn")
+            ok = wait("!document.querySelector('#report').hidden && document.querySelectorAll('#report table.cmp tbody tr').length > 0", 60)
+            check("real: Chordify reference → report", ok, js("return document.querySelector('#refErr').textContent"))
+            rrep = json.loads((lib / rs / f"{rs}.compare.json").read_text(encoding="utf-8"))
+            kinds = js("return ['ok','near','bad'].map(k => document.querySelectorAll('#report table.cmp tbody tr.' + k).length)")
+            check("real: row colours match report", kinds == [sum(1 for r in rrep["rows"] if r["match"]),
+                                                             sum(1 for r in rrep["rows"] if not r["match"] and r["majmin_match"]),
+                                                             sum(1 for r in rrep["rows"] if not r["majmin_match"])], kinds)
+            print(f"  real accuracy: majmin {rrep['beat_accuracy']['majmin']:.3f}, exact {rrep['beat_accuracy']['exact']:.3f}, "
+                  f"root {rrep['beat_accuracy']['root']:.3f}, bars {rrep['bar_accuracy']:.3f}, mode {rrep.get('mode')}")
+            print("  ref summary: " + js("return document.querySelector('#refSum .kv').innerText"))
+            check("real: no horizontal overflow", no_overflow())
+            js("document.querySelector('#s4').scrollIntoView()")
+            shot("desktop_real_report")
+            viewport(390, 844)
+            drv.get(BASE + "/#song=" + rs)
+            wait("!document.querySelector('#report').hidden", 15)
+            check("real mobile: no horizontal overflow", no_overflow())
+            js("document.querySelector('#s4').scrollIntoView()")
+            drv.save_screenshot(str(shots / "home_mobile_real_report.png"))
 
     # ---- mobile
     viewport(390, 844)

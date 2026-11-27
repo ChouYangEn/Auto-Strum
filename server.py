@@ -25,7 +25,7 @@ API:
     GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags (+ YouTube description, fetched if ?fetch=1)
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
-                                               "has_reference","accuracy",...}]
+                                               "has_reference","accuracy" (majmin),"accuracy_exact",...}]
 """
 from __future__ import annotations
 
@@ -234,6 +234,25 @@ def download_job(url: str):
 STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done:", 0.98)]
 
 
+def run_proc(job: dict, cmd: list, on_line) -> int:
+    """Run a Python helper as a child process (so GPU memory is freed when it ends), streaming
+    its output lines (tqdm \r-bars split) to on_line(line). Returns the exit code."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                            bufsize=1, **kw)
+    job["pid"] = proc.pid
+    for line in proc.stdout:
+        for part in line.split("\r"):  # tqdm bars
+            part = part.strip()
+            if part:
+                on_line(part)
+    return proc.wait()
+
+
 def analyze_job(slug: str, title: str | None):
     def fn(job):
         d = LIBRARY / slug
@@ -241,25 +260,15 @@ def analyze_job(slug: str, title: str | None):
                "--out-dir", str(d)]
         if title:
             cmd += ["--title", title]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         job_log(job, "執行 analyze.py …")
-        kw = {}
-        if os.name == "nt":
-            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-                                bufsize=1, **kw)
-        job["pid"] = proc.pid
-        for line in proc.stdout:
-            for part in line.split("\r"):  # tqdm bars
-                part = part.strip()
-                if not part:
-                    continue
-                job_log(job, part)
-                for tag, p in STAGES:
-                    if part.startswith(tag):
-                        job["progress"] = max(job["progress"], p)
-        rc = proc.wait()
+
+        def on_line(part):
+            job_log(job, part)
+            for tag, p in STAGES:
+                if part.startswith(tag):
+                    job["progress"] = max(job["progress"], p)
+
+        rc = run_proc(job, cmd, on_line)
         if rc != 0:
             raise RuntimeError(f"analyze.py 結束碼 {rc}")
         if not (d / f"{slug}.timeline.json").exists():
@@ -268,27 +277,64 @@ def analyze_job(slug: str, title: str | None):
     return fn
 
 
+PREPARE = ROOT / "tools" / "prepare_lyrics.py"
+
+
 def lyrics_prep_job(slug: str, raw: str):
     def fn(job):
-        from autostrum.lyrics_prep import prepare_lyrics  # heavy (ASR); imported only when used
-
         d = LIBRARY / slug
-        job["progress"] = 0.05
+        work = d / f"{slug}_work"  # same work dir as analyze.py: stems + asr.json are shared
+        work.mkdir(parents=True, exist_ok=True)
+        raw_p, out_p = work / f"_prep_{job['id']}.raw.txt", work / f"_prep_{job['id']}.out.txt"
+        raw_p.write_text(raw, encoding="utf-8")
+        cmd = [sys.executable, "-u", str(PREPARE), str(d / f"{slug}.mp3"), str(raw_p), "-o", str(out_p),
+               "--work-dir", str(work)]
+        job["progress"] = 0.02
         job_log(job, "整理歌詞：擷取中文歌詞行，並用語音辨識排出實際演唱順序 …")
+        st = {"stage": "sep", "done": False}
 
-        def log(*parts):
-            line = " ".join(str(x) for x in parts)
+        def on_line(line):
+            if st["done"]:  # the script echoes the result text after "sung order"; keep the log short
+                if line.startswith("->"):
+                    job_log(job, line)
+                return
             job_log(job, line)
-            for tag, prog in STAGES:
-                if line.startswith(tag):
-                    job["progress"] = max(job["progress"], prog)
+            if line.startswith("sung order:") or "sung order:" in line[:20]:
+                job["progress"] = max(job["progress"], 0.97)
+                st["done"] = True
+            elif "stanza(s)" in line:
+                job["progress"] = max(job["progress"], 0.03)
+            elif "[cache] vocals" in line:
+                st["stage"] = "asr"
+                job["progress"] = max(job["progress"], 0.40)
+            elif "[cache] asr" in line:
+                st["stage"] = "match"
+                job["progress"] = max(job["progress"], 0.85)
+            elif line.startswith("stanza "):
+                st["stage"] = "match"
+                job["progress"] = min(0.96, max(job["progress"], 0.85) + 0.02)
+            elif st["stage"] == "sep":
+                m = re.search(r"(\d{1,3})%\|", line)  # demucs tqdm bar
+                if m:
+                    job["progress"] = max(job["progress"], 0.40 * min(100, int(m.group(1))) / 100)
+                    if int(m.group(1)) >= 100:
+                        st["stage"] = "asr"
+            elif st["stage"] == "asr":  # no fine-grained ASR progress: creep towards 85 %
+                job["progress"] = max(job["progress"], min(0.84, max(job["progress"], 0.42) + 0.01))
 
-        text = prepare_lyrics(d / f"{slug}.mp3", raw, d / f"{slug}_work", device="auto", log=log)
-        if not isinstance(text, str) or not text.strip():
+        try:
+            rc = run_proc(job, cmd, on_line)
+            if rc != 0:
+                raise RuntimeError(f"prepare_lyrics.py 結束碼 {rc}")
+            text = out_p.read_text(encoding="utf-8") if out_p.exists() else ""
+        finally:
+            raw_p.unlink(missing_ok=True)
+            out_p.unlink(missing_ok=True)
+        if not text.strip():
             raise RuntimeError("整理結果是空的")
         job["result"] = text.replace("\r\n", "\n").strip() + "\n"
-        n = sum(1 for ln in text.splitlines() if ln.strip())
-        job_log(job, f"完成：{n} 行（尚未存檔，請檢查後再按「分析」）")
+        n = sum(1 for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("["))
+        job_log(job, f"完成：{n} 行歌詞（尚未存檔，請檢查後再按「分析」）")
 
     return fn
 
@@ -354,9 +400,11 @@ def compare_song(slug: str) -> dict | None:
     return rep
 
 
-def accuracy_of(rep) -> float | None:
+def accuracy_of(rep, kind: str = "majmin") -> float | None:
+    """Headline accuracy: per-beat chord match at major/minor level (the reference vocabulary is
+    simpler than ours, so 'exact' is shown as a secondary number)."""
     try:
-        return float(rep["beat_accuracy"]["exact"])
+        return float(rep["beat_accuracy"][kind])
     except (TypeError, KeyError, ValueError):
         return None
 
@@ -408,6 +456,7 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
     })
     rep = cached_compare(d, slug) if tl.exists() else None
     out["accuracy"] = accuracy_of(rep)
+    out["accuracy_exact"] = accuracy_of(rep, "exact")
     if out["has_reference"]:
         try:
             out["reference"] = reference_view(d, slug)
@@ -442,9 +491,12 @@ def library_list() -> list[dict]:
             "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
             "has_lyrics": (d / f"{slug}.lyrics.txt").exists(),
             "has_reference": (d / f"{slug}.reference.json").exists(),
-            "accuracy": accuracy_of(cached_compare(d, slug)) if tl.exists() else None,
+            "_rep": cached_compare(d, slug) if tl.exists() else None,
             "_t": m.get("downloaded_at") or "",
         })
+    for e in out:
+        r = e.pop("_rep")
+        e["accuracy"], e["accuracy_exact"] = accuracy_of(r), accuracy_of(r, "exact")
     out.sort(key=lambda e: e.pop("_t"), reverse=True)
     return out
 
