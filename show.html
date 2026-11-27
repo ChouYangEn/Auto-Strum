@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AutoStrum 歌譜與放映</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--faint)}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--hl);color:#1a1205;border-color:var(--hl)}
+select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{accent-color:var(--hl)}
+a{color:var(--cool)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header nav{display:flex;gap:12px;font-size:13px}
+header nav a{color:var(--dim);text-decoration:none}
+header nav a:hover,header nav a.cur{color:var(--fg)}
+header .sp{flex:1}
+#toolbar{position:sticky;top:0;z-index:5;background:rgba(17,19,22,.96);border-bottom:1px solid var(--line);
+  padding:8px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;backdrop-filter:blur(6px)}
+.grp-c{display:flex;align-items:center;gap:6px}
+.lab{color:var(--dim);font-size:13px}
+.val{min-width:2.4em;text-align:center;font-variant-numeric:tabular-nums}
+#transport{display:none;align-items:center;gap:8px;flex:1 1 320px;min-width:240px}
+body.hasAudio #transport{display:flex}
+#play{width:44px;background:var(--hl);color:#1a1205;border:0;font-size:16px}
+#seek{flex:1;min-width:80px}
+#time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;min-width:86px}
+#projBtn{background:var(--cool);color:#06131d;border-color:var(--cool);font-weight:700}
+main{max-width:1180px;margin:0 auto;padding:18px 20px 60px}
+#songHead{margin:4px 0 18px}
+#songHead h1{margin:0 0 6px;font-size:clamp(24px,4vw,34px);letter-spacing:.02em}
+#songHead .meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--dim);font-size:14px}
+#songHead .meta b{color:var(--fg);font-weight:600}
+#diagrams{display:none;flex-wrap:wrap;gap:4px 10px;margin:0 0 18px;padding:10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+body.showDiag #diagrams{display:flex}
+#diagrams figure{margin:0;text-align:center;width:84px;color:var(--fg)}
+#diagrams figcaption{font-weight:700;color:var(--hl);font-size:15px}
+#diagrams svg{width:84px;height:auto;display:block}
+#sheet{--fs:22px;font-size:var(--fs)}
+#sheet.cols2{column-count:2;column-gap:56px;column-rule:1px solid var(--line)}
+.grp{break-inside:avoid;page-break-inside:avoid;margin:0 0 1.05em;padding-top:.1em}
+.grp h3{margin:0 0 .25em;font-size:max(12px,.6em);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--cool)}
+.grp.inst h3{color:var(--dim)}
+.row{border-radius:6px;padding:0 .3em;margin:0 -.3em .14em;cursor:pointer;line-height:1.45}
+.row:hover{background:var(--panel2)}
+.row.live{background:rgba(255,181,71,.10);box-shadow:inset 3px 0 0 var(--hl)}
+.lyl.unc{color:#cfc9bf}
+/* a chord sits above the token it starts on; labels are taken out of flow so they never stretch the
+   lyric, and declash() adds space only where two labels on the same visual line would touch */
+.cw{display:inline-block;vertical-align:baseline;text-indent:0;position:relative;padding-top:.81em}
+.cls{position:absolute;left:0;top:0;font-size:.7em;line-height:1.15;white-space:nowrap;text-align:left}
+.cl{font-weight:700;color:var(--hl)}
+.cls .cl+.cl{margin-left:.45em}
+.tail{margin-left:.5em}
+.tail .tx::before{content:"\00a0"}
+#sheet:not(.nochords) .lyl.noc{padding-top:.81em}
+#sheet.nochords .cw{padding-top:0}
+#sheet.nochords .cls,#sheet.nochords .grp.inst{display:none}
+.chordrow{font-weight:700;color:var(--hl);font-size:.8em;line-height:1.6;word-spacing:.2em}
+.chordrow .cl{padding-right:1.1em}
+.empty-note{color:var(--dim);font-size:15px}
+/* ----------------------------------------------------------- welcome */
+#welcome{position:fixed;inset:0;background:rgba(10,11,13,.94);display:flex;align-items:center;justify-content:center;z-index:40;padding:20px;overflow:auto}
+#welcome .card{max-width:560px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;text-align:center}
+#welcome h1{margin:0 0 6px;font-size:24px}#welcome h1 b{color:var(--hl)}
+#welcome p{color:var(--dim);font-size:14px;line-height:1.6}
+#welcome .pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+#welcome .st{font-size:13px;color:var(--dim);min-height:1.4em}
+#welcome .st .ok{color:var(--ok)}
+#lib{text-align:left;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#lib h2{font-size:14px;color:var(--dim);margin:0 0 8px;font-weight:600}
+#libList{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto}
+#libList button{display:flex;justify-content:space-between;gap:10px;text-align:left;width:100%}
+#libList button small{color:var(--dim)}
+body.drag #welcome .card{outline:2px dashed var(--hl);outline-offset:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+  padding:8px 14px;border-radius:10px;font-size:14px;z-index:90;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+/* ----------------------------------------------------------- projection */
+#proj{position:fixed;inset:0;z-index:60;display:none;background:var(--pbg);color:var(--pfg);overflow:hidden;font-family:var(--font)}
+body.projecting #proj{display:block}
+body.projecting{overflow:hidden}
+#proj.t-black{--pbg:#000;--pfg:#fff;--pch:#ffd23f;--pdim:#6f6f6f;--psung:#ffd23f}
+#proj.t-dark{--pbg:#111316;--pfg:#ece8e1;--pch:#ffb547;--pdim:#5f656e;--psung:#ffb547}
+#proj.t-light{--pbg:#ffffff;--pfg:#111111;--pch:#b4500a;--pdim:#9b9b9b;--psung:#c2410c}
+#pSec{position:absolute;top:2.6vh;left:3vw;font-size:2.6vh;color:var(--pdim);letter-spacing:.12em;text-transform:uppercase;font-weight:600}
+#pStage{position:absolute;top:8vh;bottom:15vh;left:4vw;right:4vw;display:flex;align-items:center;justify-content:center;text-align:center}
+#proj.nopreview #pStage{bottom:8vh}
+#pSlide{font-weight:700;line-height:1.28;max-width:100%}
+#pSlide.nowrap .pl{white-space:nowrap}
+#pSlide .pl{display:block}
+#pSlide .pl+.pl{margin-top:.18em}
+#pSlide .cl{color:var(--pch)}
+#pSlide .cls{font-size:.52em}
+#pSlide .cw{padding-top:.6em}
+#pSlide .pchords{color:var(--pch);white-space:nowrap}
+#pSlide .pchords span{margin:0 .45em}
+#pSlide .ptitle{font-size:1em}
+#pSlide .pmeta{font-size:.32em;color:var(--pdim);font-weight:500;margin-top:.5em}
+#proj.kara .w{background:linear-gradient(90deg,var(--psung) calc(var(--p,0)*100%),var(--pfg) calc(var(--p,0)*100%));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+#pNext{position:absolute;left:5vw;right:5vw;bottom:4vh;text-align:center;color:var(--pdim);font-size:5vh;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#proj.nopreview #pNext{display:none}
+#proj.blank #pSec,#proj.blank #pStage,#proj.blank #pNext{visibility:hidden}
+#pWait{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--pdim);font-size:2.4vh}
+body.audience:not(.hasTL) #pWait{display:flex}
+#pCtl{position:absolute;left:0;right:0;bottom:0;background:rgba(22,24,28,.94);border-top:1px solid #2c3138;color:#ece8e1;
+  padding:10px 14px;display:flex;flex-direction:column;gap:8px;transition:opacity .3s;font-size:14px}
+#pCtl .r{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+#pCtl .lab{color:#8b919b}
+#pCtl button{background:#20242a;border-color:#2c3138;color:#ece8e1;padding:5px 9px}
+#pCtl button.on{background:#ffb547;color:#1a1205;border-color:#ffb547}
+#pCtl .sp{flex:1}
+#pCount{font-variant-numeric:tabular-nums;color:#8b919b;min-width:6.5em;text-align:center}
+#pSecs button{font-size:12px;padding:3px 8px}
+#pSecs button.cur{border-color:#ffb547;color:#ffb547}
+#proj.idle{cursor:none}
+#proj.idle #pCtl{opacity:0;pointer-events:none}
+#pBlankTag{display:none;color:#ff7b47;font-weight:700}
+#proj.blank #pBlankTag{display:inline}
+body.audience #pCtl{display:none}
+#pFsHint{position:absolute;top:2vh;right:2vw;display:none;font-size:13px;opacity:.8}
+body.audience #pFsHint{display:block}
+#proj.idle #pFsHint{display:none}
+@media (max-width:720px){
+  header{padding:8px 10px;gap:8px}
+  header nav{display:none}
+  #toolbar{padding:8px 10px;gap:8px 12px;position:static}
+  #colsBtn{display:none}
+  main{padding:12px 12px 50px}
+  #sheet.cols2{column-count:1}
+  #pCtl{font-size:13px;padding:8px}
+}
+/* ----------------------------------------------------------- print */
+@media print{
+  @page{margin:14mm}
+  html,body{background:#fff!important;color:#000!important}
+  header,#toolbar,#welcome,#proj,.toast{display:none!important}
+  main{max-width:none;padding:0}
+  #songHead h1{color:#000}
+  #songHead .meta,#songHead .meta b{color:#333}
+  #diagrams{background:#fff;border-color:#bbb}
+  #diagrams figure{color:#000}
+  #diagrams figcaption{color:#000}
+  #sheet.cols2{column-rule-color:#ccc}
+  .grp{break-inside:avoid;page-break-inside:avoid}
+  .grp h3{color:#444!important;break-after:avoid}
+  .row.live,.row:hover{background:none;box-shadow:none}
+  .cl,.chordrow{color:#000!important}
+  .lyl.unc{color:#000}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <nav><a href="player.html">播放器</a><a href="show.html" class="cur">歌譜／放映</a></nav>
+  <div class="sp"></div>
+  <button id="openBtn" title="載入其他歌曲">開檔</button>
+</header>
+
+<div id="toolbar">
+  <div id="transport">
+    <button id="play" title="播放 / 暫停 (空白鍵)">▶</button>
+    <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="播放位置">
+    <span id="time">0:00 / 0:00</span>
+  </div>
+  <div class="grp-c"><span class="lab">移調</span><button id="tDown" aria-label="降半音">−</button><span id="tVal" class="val">0</span><button id="tUp" aria-label="升半音">＋</button></div>
+  <div class="grp-c"><span class="lab">Capo</span><select id="capo"></select></div>
+  <div class="grp-c"><span class="lab">字級</span><button id="fDown" aria-label="縮小字">A−</button><button id="fUp" aria-label="放大字">A＋</button></div>
+  <div class="grp-c">
+    <button id="chordsBtn" class="on">和弦</button>
+    <button id="diagBtn">和弦圖</button>
+    <button id="colsBtn" title="寬螢幕分兩欄">兩欄</button>
+    <button id="printBtn">列印</button>
+  </div>
+  <button id="projBtn" title="放映模式 (P)">▶ 放映模式</button>
+</div>
+
+<main>
+  <section id="songHead"><h1 id="sTitle">尚未載入</h1><div class="meta" id="sMeta"></div></section>
+  <div id="diagrams"></div>
+  <div id="sheet"></div>
+</main>
+
+<div id="proj" class="t-black">
+  <div id="pSec"></div>
+  <div id="pStage"><div id="pSlide"></div></div>
+  <div id="pNext"></div>
+  <div id="pWait">等待操作視窗傳送歌曲…</div>
+  <button id="pFsHint">全螢幕（F／雙擊）</button>
+  <div id="pCtl">
+    <div class="r">
+      <button id="pPrev" title="上一頁 (← / PageUp)">◀</button>
+      <span id="pCount">– / –</span>
+      <button id="pNextBtn" title="下一頁 (→ / 空白 / PageDown)">▶</button>
+      <button id="pMode" title="自動：跟著音檔；手動：用鍵盤或簡報筆換頁">手動</button>
+      <button id="pPlay" title="播放 / 暫停">▶ 播放</button>
+      <span class="lab">每頁</span><button id="pL1">1 行</button><button id="pL2">2 行</button>
+      <button id="pChords" title="樂團：歌詞上方顯示和弦；會眾：只有歌詞">會眾</button>
+      <button id="pKara" title="逐字變色（需音檔、自動模式）">逐字</button>
+      <button id="pPrevw" title="下一行預告">預告</button>
+      <span class="lab">主題</span><button data-th="black">黑</button><button data-th="dark">深</button><button data-th="light">淺</button>
+      <button id="pBlank" title="黑幕 (B)">黑幕</button><span id="pBlankTag">● 黑幕中</span>
+      <span class="sp"></span>
+      <button id="pAud" title="開啟只有投影畫面的第二個視窗，拖到投影機後按全螢幕">觀眾視窗</button>
+      <button id="pFs" title="全螢幕 (F)">全螢幕</button>
+      <button id="pExit" title="離開 (Esc)">離開</button>
+    </div>
+    <div class="r" id="pSecs"></div>
+  </div>
+</div>
+
+<div id="welcome">
+  <div class="card">
+    <h1>Auto<b>Strum</b> 歌譜與放映</h1>
+    <p>拖入 <b>song.timeline.json</b>（必要）與 <b>歌曲音檔</b>（選用，用來自動換頁與逐字變色），或用下面按鈕選取。<br>全部在瀏覽器內執行，不會上傳任何檔案。</p>
+    <div class="pick">
+      <button id="pickJson">選 timeline.json…</button>
+      <button id="pickAudio">選音檔（選用）…</button>
+    </div>
+    <div class="st" id="loadSt"></div>
+    <div id="lib" hidden><h2>曲庫</h2><div id="libList"></div></div>
+    <p style="margin-top:14px">放映時：<kbd>→</kbd><kbd>空白</kbd><kbd>PageDown</kbd> 下一頁　<kbd>←</kbd><kbd>PageUp</kbd> 上一頁　<kbd>B</kbd> 黑幕　<kbd>1</kbd>–<kbd>9</kbd> 跳段落　<kbd>Esc</kbd> 離開</p>
+  </div>
+</div>
+<input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
+<input id="fileJson" type="file" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const QS = new URLSearchParams(location.search);
+const AUDIENCE = QS.get("audience") === "1";
+
+/* ============================================================ chord utilities (same as player.html) */
+const SHARP = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT  = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const BASEPC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const FLAT_KEYS = new Set(["F","Bb","Eb","Ab","Db","Gb","Dm","Gm","Cm","Fm","Bbm","Ebm"]);
+const MAJ_KEYS = ["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const MIN_KEYS = ["Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+const QMAP = {"":"","maj":"","major":"","5":"","6":"","add9":"","add2":"","aug":"","+":"",
+  "m":"m","min":"m","-":"m","m6":"m","madd9":"m","dim":"m","°":"m","o":"m","mmaj7":"m","dim7":"m",
+  "7":"7","9":"7","11":"7","13":"7","dom7":"7","maj7":"maj7","maj9":"maj7","M7":"maj7","Δ":"maj7","Δ7":"maj7",
+  "m7":"m7","min7":"m7","m9":"m7","m11":"m7","m7b5":"m7","ø":"m7","hdim7":"m7",
+  "sus4":"sus4","sus":"sus4","7sus4":"sus4","sus2":"sus2","2":"sus2"};
+const mod12 = n => ((n % 12) + 12) % 12;
+function notePc(s){
+  if(!s) return null; const b = BASEPC[s[0].toUpperCase()]; if(b == null) return null;
+  let pc = b; for(const ch of s.slice(1)){ if(ch==="#"||ch==="♯") pc++; else if(ch==="b"||ch==="♭") pc--; else break; }
+  return mod12(pc);
+}
+function simplifyQ(q){
+  q = (q||"").trim(); if(q in QMAP) return QMAP[q]; const k = q.toLowerCase(); if(k in QMAP) return QMAP[k];
+  if(k.includes("sus")) return k.includes("2") ? "sus2" : "sus4";
+  if(k.startsWith("maj")) return /7|9|11|13/.test(k) ? "maj7" : "";
+  if(k.startsWith("m")) return /7|9|11|13/.test(k) ? "m7" : "m";
+  if(/^(7|9|11|13)/.test(k)) return "7";
+  return "";
+}
+function parseChord(name){
+  if(!name) return null; const s = String(name).trim();
+  if(/^(N|N\.C\.?|NC|X|-)$/i.test(s)) return null;
+  const [rp, bp] = s.split("/"); const m = rp.match(/^([A-Ga-g])([#b♯♭]?)(.*)$/); if(!m) return null;
+  const root = notePc(m[1].toUpperCase()+m[2]); let bass = bp ? notePc(bp.trim()) : null; if(bass === root) bass = null;
+  return {root, q: simplifyQ(m[3]), bass};
+}
+function chordName(c, flats){ const N = flats ? FLAT : SHARP; return N[c.root] + c.q + (c.bass != null ? "/" + N[c.bass] : ""); }
+function transposeKey(key, n){
+  const c = parseChord(key); if(!c) return key || ""; const r = mod12(c.root + n);
+  return (c.q === "m" || c.q === "m7") ? MIN_KEYS[r] : MAJ_KEYS[r];
+}
+function transposeChord(name, n, key){
+  const c = parseChord(name); if(!c) return "N.C.";
+  return chordName({root: mod12(c.root+n), q: c.q, bass: c.bass == null ? null : mod12(c.bass+n)}, FLAT_KEYS.has(key));
+}
+
+/* ============================================================ chord shapes (same as player.html) */
+const OPEN_SRC = {
+  "C":"x32010","C7":"x32310","Cmaj7":"x32000","Csus2":"x30033","Csus4":"x33011",
+  "D":"xx0232","Dm":"xx0231","D7":"xx0212","Dmaj7":"xx0222","Dm7":"xx0211","Dsus2":"xx0230","Dsus4":"xx0233",
+  "E":"022100","Em":"022000","E7":"020100","Emaj7":"021100","Em7":"022030","Esus4":"022200",
+  "F":"133211","Fmaj7":"xx3210","Fsus2":"xx3011",
+  "G":"320003","G7":"320001","Gmaj7":"320002","Gsus4":"330013","Gsus2":"3x0233",
+  "A":"x02220","Am":"x02210","A7":"x02020","Amaj7":"x02120","Am7":"x02010","Asus2":"x02200","Asus4":"x02230",
+  "B7":"x21202","Bm":"x24432","Bm7":"x20202",
+  "D/F#":"200232","G/B":"x20003","C/G":"332010","A/C#":"x42220","C/E":"032010","D/A":"x00232","Am/G":"3x2210",
+  "F/C":"x33211","G/F#":"2x0003","C/B":"x20010","A/E":"002220","Em/G":"322000","D/C":"x3x232","F/A":"x03211",
+  "E/G#":"4x2100","Bm/A":"x04432","Am/C":"x32210","Em/B":"x22000","G/D":"xx0003","Dsus4/A":"x00233","Asus4/E":"002230",
+};
+const OPEN = {};
+for(const [k,v] of Object.entries(OPEN_SRC)){ const c = parseChord(k); OPEN[chordName(c,false)] = [...v].map(ch => ch === "x" ? -1 : +ch); }
+const ESHAPE = {"":[0,2,2,1,0,0],"m":[0,2,2,0,0,0],"7":[0,2,0,1,0,0],"maj7":[0,-1,1,1,0,-1],"m7":[0,2,0,0,0,0],"sus4":[0,2,2,2,0,0]};
+const ASHAPE = {"":[-1,0,2,2,2,0],"m":[-1,0,2,2,1,0],"7":[-1,0,2,0,2,0],"maj7":[-1,0,2,1,2,0],"m7":[-1,0,2,0,1,0],"sus4":[-1,0,2,2,3,0],"sus2":[-1,0,2,2,0,0]};
+const OPEN_MIDI = [40,45,50,55,59,64];
+function shapeFor(name){
+  const c = parseChord(name); if(!c) return null;
+  const key = chordName(c, false);
+  if(OPEN[key]) return {frets: OPEN[key].slice(), name};
+  const base = chordName({root:c.root, q:c.q, bass:null}, false);
+  let frets = null, barre = 0;
+  if(OPEN[base]) frets = OPEN[base].slice();
+  else {
+    const opts = [];
+    if(ESHAPE[c.q]){ const r = mod12(c.root - 4); opts.push({r, s: ESHAPE[c.q]}); }
+    if(ASHAPE[c.q]){ const r = mod12(c.root - 9); opts.push({r, s: ASHAPE[c.q]}); }
+    opts.sort((a,b) => (a.r||12) - (b.r||12));
+    const o = opts.find(o => o.r > 0) || opts[0];
+    frets = o.s.map(f => f < 0 ? -1 : f + o.r); barre = o.r;
+  }
+  let bassText = null;
+  if(c.bass != null){
+    const pos = frets.filter(f => f > 0); const lo = pos.length ? Math.min(...pos) : 0, hi = pos.length ? Math.max(...pos) : 3;
+    let placed = false;
+    for(const s of [0,1]){
+      const f = mod12(c.bass - OPEN_MIDI[s]);
+      const fits = (f === 0) || (f >= Math.max(1, lo - 1) && f <= Math.max(hi, lo + 3)) || (hi <= 3 && f <= 4);
+      const higherFree = s === 0 || frets[0] === -1;
+      if(fits && higherFree){ if(s === 1) frets[0] = -1; frets[s] = f; placed = true; break; }
+    }
+    if(!placed) bassText = (FLAT_KEYS.has(curKey()) ? FLAT : SHARP)[c.bass];
+  }
+  return {frets, barre, bassText, name};
+}
+function diagramSVG(shape){ // player.html's diagram, colours via currentColor so it also prints on white
+  if(!shape) return "";
+  const W = 120, H = 150, x0 = 22, dx = 16, y0 = 30, dy = 22, nF = 5;
+  const fr = shape.frets; const pos = fr.filter(f => f > 0);
+  const maxF = pos.length ? Math.max(...pos) : 0, minF = pos.length ? Math.min(...pos) : 0;
+  const base = maxF <= nF ? 1 : minF;
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(shape.name)}">`;
+  const stroke = "#8b919b";
+  for(let i=0;i<=nF;i++) s += `<line x1="${x0}" y1="${y0+i*dy}" x2="${x0+5*dx}" y2="${y0+i*dy}" stroke="${stroke}" stroke-width="${i===0&&base===1?4:1}"/>`;
+  for(let j=0;j<6;j++) s += `<line x1="${x0+j*dx}" y1="${y0}" x2="${x0+j*dx}" y2="${y0+nF*dy}" stroke="${stroke}" stroke-width="1"/>`;
+  if(base > 1) s += `<text x="${x0-6}" y="${y0+dy*0.68}" font-size="11" text-anchor="end" fill="currentColor">${base}fr</text>`;
+  const bf = shape.barre || 0;
+  const atMin = fr.map((f,j) => f === minF && minF > 0 ? j : -1).filter(j => j >= 0);
+  const noOpen = fr.filter(f => f >= 0).every(f => f >= minF);
+  if(minF > 0 && noOpen && (atMin.length >= 3 || (bf === minF && atMin.length >= 2))){
+    const a = atMin[0], b = atMin[atMin.length-1], y = y0 + (minF-base+0.5)*dy;
+    s += `<rect x="${x0+a*dx-6}" y="${y-6}" width="${(b-a)*dx+12}" height="12" rx="6" fill="#e39a2b"/>`;
+  }
+  fr.forEach((f,j) => {
+    const x = x0 + j*dx;
+    if(f < 0) s += `<text x="${x}" y="${y0-9}" font-size="12" text-anchor="middle" fill="#8b919b">×</text>`;
+    else if(f === 0) s += `<circle cx="${x}" cy="${y0-13}" r="4" fill="none" stroke="currentColor" stroke-width="1.4"/>`;
+    else s += `<circle cx="${x}" cy="${y0+(f-base+0.5)*dy}" r="6.2" fill="#e39a2b"/>`;
+  });
+  if(shape.bassText) s += `<text x="${W/2}" y="${H-4}" font-size="12" text-anchor="middle" fill="#3d8fd1">bass: ${shape.bassText}</text>`;
+  return s + "</svg>";
+}
+
+/* ============================================================ state */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("autostrum.show." + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("autostrum.show." + k, JSON.stringify(v)); }catch(e){} },
+};
+const audio = new Audio(); audio.preload = "auto";
+const S = {transpose:0, capo:0, font: store.get("font", innerWidth < 600 ? 19 : 23), cols: store.get("cols", 1),
+  chords: store.get("chords", true), diagrams: store.get("diagrams", false)};
+const P = {idx:0, mode:"manual", theme: store.get("theme", "black"), chords: store.get("pchords", false),
+  kara: store.get("kara", true), lps: store.get("lps", 2), preview: store.get("preview", true), blank:false};
+let TL = null, SHEET = null, SLIDES = [], GROUP_START = [], haveAudio = false, projecting = false;
+const LEAD = 0.6;  // a lyric slide appears this many seconds before its first word
+const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
+const dispChord = c => transposeChord(c, S.transpose, curKey());
+const shapeKey = () => transposeKey(curKey(), -S.capo);
+const shapeChord = c => transposeChord(c, S.transpose - S.capo, shapeKey());
+const lab = c => S.capo ? shapeChord(c) : dispChord(c);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = t => { t = Math.max(0, t||0); const m = Math.floor(t/60), s = Math.floor(t%60); return `${m}:${String(s).padStart(2,"0")}`; };
+function toast(msg){ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1800); }
+function bsearch(arr, t, get){ let lo = 0, hi = arr.length - 1, ans = -1;
+  while(lo <= hi){ const m = (lo + hi) >> 1; if(get(arr[m]) <= t){ ans = m; lo = m + 1; } else hi = m - 1; } return ans; }
+
+/* ============================================================ chord placement (port of export.py build_mst) */
+function chordEvents(bars){
+  const ev = []; let last = null;
+  for(const b of bars){
+    const chs = (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat:0, chord: b.chord ?? "N"}];
+    for(const ch of chs){
+      const ab = Math.min((ch.at_beat || 0) | 0, b.beats.length - 1), t = b.beats[ab], c = ch.chord;
+      if(c == null || c === "" || c === "N"){ last = null; continue; }
+      if(c !== last){ ev.push([t, c]); last = c; }
+    }
+  }
+  return ev;
+}
+/* Returns {lines, groups}. groups mirror exactly where build_mst writes a heading:
+   {kind:"inst", label, chords:[[c,t]...]}  Intro / Interlude / Outro chord-only lines
+   {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t]]}], tail:[[c,t]], start, end}]} */
+function buildSheet(tl){
+  const ts = tl.time_signature || 4, beat = 60 / Math.max(30, Number(tl.tempo ?? 90)), tol = 0.6 * beat, barLen = beat * ts;
+  const lines = (tl.lyrics || []).filter(l => l.words && l.words.length);
+  const events = chordEvents(tl.bars || []);
+  const inline = lines.map(() => []), pre = lines.map(() => []), post = [], gaps = new Map();
+  for(const [t, c] of events){
+    const i = lines.findIndex(l => l.words[0].start - tol <= t && t <= l.words[l.words.length-1].end + tol);
+    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c, t]); continue; }
+    let g = lines.findIndex(l => l.words[0].start > t); if(g < 0) g = lines.length;
+    if(!gaps.has(g)) gaps.set(g, []); gaps.get(g).push([t, c]);
+  }
+  for(let [g, evs] of gaps){
+    const ns = g < lines.length ? lines[g].words[0].start : null;
+    const pe = g > 0 ? lines[g-1].words[lines[g-1].words.length-1].end : null;
+    const hasStart = g < lines.length ? inline[g].some(([k]) => k === 0) : true;
+    if(ns != null && !hasStart && ns - evs[evs.length-1][0] <= barLen + tol){
+      const [t, c] = evs[evs.length-1]; inline[g].unshift([0, c, t]); evs = evs.slice(0, -1);
+    }
+    for(const [t, c] of evs){
+      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c, t]);
+      else if(g < lines.length) pre[g].push([c, t]); else post.push([c, t]);
+    }
+  }
+  // display labels: numbered runs of the same section name (like compute_sections)
+  const runLabel = []; { const seen = {}; let prev; lines.forEach((ln, i) => { const n = ln.section || "Song";
+    if(n !== prev){ seen[n] = (seen[n] || 0) + 1; prev = n; } runLabel[i] = seen[n] > 1 ? `${n} ${seen[n]}` : n; }); }
+  const groups = []; let section = null, cur = null, nInter = 0;
+  lines.forEach((ln, i) => {
+    if(pre[i].length){
+      const label = i === 0 ? "Intro" : (++nInter > 1 ? `Interlude ${nInter}` : "Interlude");
+      groups.push({kind:"inst", label, mst: i === 0 ? "Intro" : "Interlude", chords: pre[i]}); section = null; cur = null;
+    }
+    const sec = ln.section || null, header = !!sec && sec !== section;
+    if(header || !cur){ cur = {kind:"lyr", name: sec, header, label: sec ? runLabel[i] : "", rows: []}; groups.push(cur); if(header) section = sec; }
+    const ins = {}; inline[i].forEach(([k, c, t]) => (ins[k] = ins[k] || []).push([c, t]));
+    cur.rows.push({li: i, unc: !!ln.uncertain, text: ln.words.map(w => w.text).join(""),
+      tokens: ln.words.map((w, j) => ({text: w.text, start: w.start, end: w.end, unc: !!w.uncertain, chords: ins[j] || []})),
+      tail: ins[ln.words.length] || [], start: ln.words[0].start, end: ln.words[ln.words.length-1].end});
+  });
+  if(post.length) groups.push({kind:"inst", label: lines.length ? "Outro" : "Chords", mst: "Outro", chords: post});
+  return {lines, groups};
+}
+/* .mst text of the sheet (build_mst format); name(c) maps chords (identity = Python output) */
+function sheetMst(name = c => c){
+  const cl = cs => { const r = []; for(let k = 0; k < cs.length; k += 8) r.push(cs.slice(k, k+8).map(([c]) => `[${name(c)}]`).join(" ")); return r; };
+  const head = [`title: ${TL.title ?? ""}`, `key: ${TL.key ?? ""}`, `time: ${TL.time_signature ?? 4}/4`, `tempo: ${Math.round(TL.tempo ?? 90)}`,
+    `capo: ${TL.capo ?? 0}`, `strum: ${TL.strum ?? "D-DU-UDU"}`, ""];
+  const body = [];
+  for(const g of SHEET.groups){
+    if(g.kind === "inst"){ if(g.mst === "Outro") body.push("", "[Outro]"); else body.push(`[${g.mst}]`); body.push(...cl(g.chords)); continue; }
+    if(g.header){ if(body.length && body[body.length-1] !== "") body.push(""); body.push(`[${g.name}]`); }
+    for(const r of g.rows){
+      let s = ""; r.tokens.forEach(tk => { tk.chords.forEach(([c]) => s += `[${name(c)}]`); s += tk.text; });
+      if(r.tail.length) s += " " + r.tail.map(([c]) => `[${name(c)}]`).join("");
+      body.push(s);
+    }
+  }
+  return head.concat(body).join("\n") + "\n";
+}
+
+/* ============================================================ rendering helpers */
+const clsHTML = cs => `<span class="cls">${cs.map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${t}">${esc(lab(c))}</span>`).join("")}</span>`;
+function rowHTML(r, withChords){
+  let h = "";
+  r.tokens.forEach((tk, j) => {
+    const m = tk.text.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    const w = `<span class="w" data-j="${j}">${esc(m[2])}</span>`;
+    h += esc(m[1]);
+    h += (withChords && tk.chords.length) ? `<span class="cw">${clsHTML(tk.chords)}<span class="tx">${w}</span></span>` : w;
+    h += esc(m[3]);
+  });
+  if(withChords && r.tail.length) h += `<span class="cw tail">${clsHTML(r.tail)}<span class="tx"></span></span>`;
+  return h;
+}
+
+/* ============================================================ lead sheet */
+function renderHead(){
+  if(!TL) return;
+  $("#sTitle").textContent = TL.title || "（未命名）";
+  const k = curKey(), parts = [];
+  parts.push(`調 <b>${esc(k)}</b>${S.transpose ? `（原調 ${esc(TL.key || "?")}，移 ${S.transpose > 0 ? "+" : ""}${S.transpose}）` : ""}`);
+  if(S.capo) parts.push(`Capo <b>${S.capo}</b>（指型 ${esc(shapeKey())}）`);
+  else if(TL.capo) parts.push(`Capo <b>${TL.capo}</b>`);
+  parts.push(`拍號 <b>${TL.time_signature || 4}/4</b>`);
+  if(TL.tempo) parts.push(`速度 <b>♩=${Math.round(TL.tempo)}</b>`);
+  if(TL.strum) parts.push(`刷法 <b style="font-family:ui-monospace,monospace">${esc(TL.strum)}</b>`);
+  if(TL.duration) parts.push(`長度 <b>${fmt(TL.duration)}</b>`);
+  $("#sMeta").innerHTML = parts.map(p => `<span>${p}</span>`).join("");
+  document.title = `${TL.title || "AutoStrum"} — 歌譜`;
+}
+function renderDiagrams(){
+  if(!TL){ $("#diagrams").innerHTML = ""; return; }
+  const seen = new Set(), out = [];
+  chordEvents(TL.bars || []).forEach(([, c]) => { const n = lab(c); if(!seen.has(n) && parseChord(c)){ seen.add(n);
+    out.push(`<figure><figcaption>${esc(n)}</figcaption>${diagramSVG(shapeFor(S.capo ? shapeChord(c) : dispChord(c)))}</figure>`); } });
+  $("#diagrams").innerHTML = out.join("");
+}
+function renderSheet(){
+  const box = $("#sheet");
+  box.style.setProperty("--fs", S.font + "px");
+  box.classList.toggle("nochords", !S.chords); box.classList.toggle("cols2", S.cols === 2);
+  document.body.classList.toggle("showDiag", S.diagrams);
+  if(!SHEET){ box.innerHTML = ""; return; }
+  let h = "";
+  SHEET.groups.forEach((g, gi) => {
+    h += `<section class="grp ${g.kind}" data-gi="${gi}" data-kind="${g.kind}" data-name="${esc(g.kind === "inst" ? g.mst : (g.name || ""))}" data-header="${g.header ? 1 : 0}">`;
+    if(g.label) h += `<h3>${esc(g.label)}</h3>`;
+    if(g.kind === "inst"){
+      for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${g.chords[k][1]}">${g.chords.slice(k, k+8).map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${t}">${esc(lab(c))}</span>`).join("")}</div>`;
+    } else g.rows.forEach(r => {
+      const hasC = r.tail.length || r.tokens.some(t => t.chords.length);
+      h += `<div class="row lyl${hasC ? "" : " noc"}${r.unc ? " unc" : ""}" data-li="${r.li}" data-t="${r.start}"${r.unc ? ' title="時間為推估"' : ""}>${rowHTML(r, true)}</div>`;
+    });
+    h += "</section>";
+  });
+  if(!SHEET.groups.length) h = `<p class="empty-note">這個 timeline 沒有歌詞也沒有和弦。</p>`;
+  box.innerHTML = h;
+  renderDiagrams(); markLive(); declash(box);
+}
+function declash(root){
+  root.querySelectorAll(".lyl, .pl").forEach(line => {
+    const cws = [...line.querySelectorAll(".cw")]; cws.forEach(c => c.style.marginLeft = "");
+    for(let i = 1; i < cws.length; i++){
+      const a = cws[i-1].firstChild.getBoundingClientRect(), b = cws[i].firstChild.getBoundingClientRect();
+      if(!a.width || Math.abs(a.top - b.top) > 2) continue;
+      const fs = parseFloat(getComputedStyle(cws[i]).fontSize), over = a.right + 0.3 * fs - b.left;
+      if(over > 0) cws[i].style.marginLeft = (parseFloat(getComputedStyle(cws[i]).marginLeft) + over) / fs + "em";
+    }
+  });
+}
+window.addEventListener("resize", () => { clearTimeout(declash._t); declash._t = setTimeout(() => declash($("#sheet")), 120); });
+function updateSheetChords(){ $$("#sheet .cl").forEach(e => e.textContent = lab(e.dataset.c)); renderHead(); renderDiagrams(); declash($("#sheet")); }
+function markLive(){
+  const s = SLIDES[P.idx], set = new Set(s && s.kind === "lyr" ? s.rows.map(r => r.li) : []);
+  $$("#sheet .lyl").forEach(e => e.classList.toggle("live", set.has(+e.dataset.li)));
+  $$("#sheet .grp.inst").forEach(e => e.classList.toggle("live", !!s && s.kind === "inst" && s.gi === +e.dataset.gi));
+}
+$("#sheet").addEventListener("click", e => {
+  const row = e.target.closest(".row"); if(!row || !TL) return;
+  const t = +row.dataset.t;
+  if(row.classList.contains("lyl")){ const i = SLIDES.findIndex(s => s.kind === "lyr" && s.rows.some(r => r.li === +row.dataset.li)); if(i >= 0) gotoSlide(i, false); }
+  else { const gi = +row.closest(".grp").dataset.gi; if(GROUP_START[gi] != null) gotoSlide(GROUP_START[gi], false); }
+  if(haveAudio){ audio.currentTime = Math.max(0, t - 0.15); lastSent = 0; }
+});
+
+/* ============================================================ slides */
+function buildSlides(){
+  const keep = SLIDES[P.idx];
+  SLIDES = [{kind:"title", t:-1e9, label:"", gi:-1}]; GROUP_START = [];
+  if(SHEET) SHEET.groups.forEach((g, gi) => {
+    GROUP_START[gi] = SLIDES.length;
+    if(g.kind === "inst") for(let k = 0; k < g.chords.length; k += 8){ const cs = g.chords.slice(k, k+8); SLIDES.push({kind:"inst", gi, label:g.label, chords:cs, t:cs[0][1]}); }
+    else for(let k = 0; k < g.rows.length; k += P.lps){ const rs = g.rows.slice(k, k + P.lps); SLIDES.push({kind:"lyr", gi, label:g.label, rows:rs, t: rs[0].start - LEAD}); }
+  });
+  for(let i = 2; i < SLIDES.length; i++) if(SLIDES[i].t <= SLIDES[i-1].t) SLIDES[i].t = SLIDES[i-1].t + 0.001;
+  // stay on the same content after a lines-per-slide change
+  let idx = 0;
+  if(keep && keep.kind === "lyr"){ const li = keep.rows[0].li; idx = Math.max(0, SLIDES.findIndex(s => s.kind === "lyr" && s.rows.some(r => r.li === li))); }
+  else if(keep && keep.kind === "inst") idx = Math.max(0, SLIDES.findIndex(s => s.kind === "inst" && s.gi === keep.gi && s.t >= keep.t - 1e-6));
+  P.idx = Math.min(idx, SLIDES.length - 1);
+  renderSecChips();
+}
+const slideAt = t => Math.max(0, bsearch(SLIDES, t, s => s.t));
+let karaWords = [];
+function slideText(s){
+  if(!s) return "";
+  if(s.kind === "lyr") return s.rows[0].text;
+  if(s.kind === "inst") return `— ${s.label} —`;
+  return "";
+}
+function renderSlide(){
+  const s = SLIDES[P.idx]; karaWords = [];
+  const proj = $("#proj");
+  proj.className = `t-${P.theme}` + (P.blank ? " blank" : "") + (P.preview ? "" : " nopreview") + (karaActive() ? " kara" : "") + (proj.classList.contains("idle") ? " idle" : "");
+  updateCtl();
+  markLive();
+  if(!projecting || !s) return;
+  $("#pSec").textContent = s.label || "";
+  let h = "";
+  if(s.kind === "title"){
+    h = `<div class="ptitle">${esc(TL ? TL.title || "" : "")}</div>`;
+    if(P.chords && TL) h += `<div class="pmeta">調 ${esc(curKey())}${S.capo ? `　Capo ${S.capo}（指型 ${esc(shapeKey())}）` : ""}　${TL.time_signature || 4}/4　♩=${Math.round(TL.tempo || 0)}</div>`;
+  } else if(s.kind === "inst"){
+    h = P.chords ? `<div class="pchords">${s.chords.map(([c]) => `<span>${esc(lab(c))}</span>`).join("")}</div>` : "";
+  } else {
+    h = s.rows.map(r => `<div class="pl" data-li="${r.li}">${rowHTML(r, P.chords)}</div>`).join("");
+  }
+  const el = $("#pSlide"); el.innerHTML = h;
+  if(s.kind === "lyr") s.rows.forEach(r => { const line = el.querySelector(`.pl[data-li="${r.li}"]`);
+    line.querySelectorAll(".w").forEach(sp => { const tk = r.tokens[+sp.dataset.j]; karaWords.push({sp, start: tk.start, end: tk.end, p:-1}); }); });
+  $("#pNext").textContent = slideText(SLIDES[P.idx + 1]);
+  declash(el); fitSlide(s);
+  lastKaraT = null;
+}
+function fitSlide(s){
+  const box = $("#pStage"), el = $("#pSlide"); const W = box.clientWidth, H = box.clientHeight; if(!H || !W) return;
+  const n = s.kind === "lyr" ? s.rows.length : 1;
+  const per = s.kind === "lyr" ? (P.chords ? 1.28 + 0.62 : 1.28) : s.kind === "title" ? (P.chords ? 1.9 : 1.3) : 1.3;
+  const hi = Math.min(H * 0.92 / (n * per + (n - 1) * 0.18), H * (s.kind === "inst" ? 0.2 : 0.26));
+  const ok = px => { el.style.fontSize = px + "px"; return el.scrollWidth <= W + 1 && el.offsetHeight <= H + 1; };
+  const search = nowrap => { el.classList.toggle("nowrap", nowrap); let lo = 10, up = hi;
+    if(ok(up)) return up; for(let k = 0; k < 16; k++){ const m = (lo + up) / 2; if(ok(m)) lo = m; else up = m; } return lo; };
+  const a = search(true);
+  if(a >= hi * 0.62 || s.kind !== "lyr"){ el.classList.add("nowrap"); el.style.fontSize = a + "px"; return; }
+  const b = search(false);
+  if(b > a * 1.15){ el.classList.remove("nowrap"); el.style.fontSize = b + "px"; }
+  else { el.classList.add("nowrap"); el.style.fontSize = a + "px"; }
+}
+function gotoSlide(i, user = true){
+  if(!SLIDES.length) return;
+  i = Math.max(0, Math.min(SLIDES.length - 1, i));
+  if(user && P.mode === "auto" && haveAudio && !AUDIENCE){ // keep following the recording: seek to that slide
+    const s = SLIDES[i]; audio.currentTime = Math.max(0, i === 0 ? 0 : s.kind === "lyr" ? s.rows[0].start - 0.05 : s.t + 0.01); lastSent = 0;
+  }
+  if(i === P.idx && !user) { markLive(); return; }
+  P.idx = i; renderSlide(); pushState();
+}
+const karaActive = () => P.kara && P.mode === "auto" && (AUDIENCE ? true : haveAudio);
+function renderSecChips(){
+  if(!SHEET) { $("#pSecs").innerHTML = ""; return; }
+  $("#pSecs").innerHTML = `<span class="lab">段落</span>` + SHEET.groups.map((g, gi) =>
+    `<button data-gi="${gi}" title="${gi < 9 ? "按 " + (gi + 1) : ""}">${gi < 9 ? gi + 1 + " " : ""}${esc(g.label || "（無段名）")}</button>`).join("");
+}
+function updateCtl(){
+  $("#pCount").textContent = SLIDES.length ? `${P.idx + 1} / ${SLIDES.length}` : "– / –";
+  $("#pMode").textContent = P.mode === "auto" ? "自動（跟音檔）" : "手動";
+  $("#pMode").classList.toggle("on", P.mode === "auto"); $("#pMode").disabled = !haveAudio;
+  $("#pPlay").style.display = haveAudio ? "" : "none";
+  $("#pPlay").textContent = audio.paused ? "▶ 播放" : "❚❚ 暫停";
+  $("#pL1").classList.toggle("on", P.lps === 1); $("#pL2").classList.toggle("on", P.lps === 2);
+  $("#pChords").textContent = P.chords ? "樂團（含和弦）" : "會眾（只有歌詞）"; $("#pChords").classList.toggle("on", P.chords);
+  $("#pKara").classList.toggle("on", P.kara); $("#pPrevw").classList.toggle("on", P.preview);
+  $$("#pCtl [data-th]").forEach(b => b.classList.toggle("on", b.dataset.th === P.theme));
+  $("#pBlank").classList.toggle("on", P.blank);
+  $("#pAud").classList.toggle("on", !!(audWin && !audWin.closed));
+  const gi = SLIDES[P.idx] ? SLIDES[P.idx].gi : -1;
+  $$("#pSecs button").forEach(b => b.classList.toggle("cur", +b.dataset.gi === gi));
+  $("#pFs").textContent = document.fullscreenElement ? "結束全螢幕" : "全螢幕";
+}
+
+/* ============================================================ projection view */
+let wakeLock = null;
+function enterProjection(){
+  if(!TL){ toast("請先載入 timeline.json"); return; }
+  projecting = true; document.body.classList.add("projecting");
+  if(P.mode === "auto" && haveAudio) P.idx = slideAt(now());
+  renderSlide(); poke();
+  try{ navigator.wakeLock && navigator.wakeLock.request("screen").then(w => wakeLock = w).catch(() => {}); }catch(e){}
+}
+function exitProjection(){
+  if(AUDIENCE) return;
+  projecting = false; document.body.classList.remove("projecting");
+  if(document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
+}
+function toggleFullscreen(){
+  if(document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => toast("瀏覽器不允許全螢幕"));
+}
+document.addEventListener("fullscreenchange", () => { updateCtl(); setTimeout(() => projecting && renderSlide(), 60); });
+window.addEventListener("resize", () => { if(projecting){ clearTimeout(fitSlide._t); fitSlide._t = setTimeout(renderSlide, 80); } });
+let idleT = 0;
+function poke(){
+  const p = $("#proj"); p.classList.remove("idle"); clearTimeout(idleT);
+  idleT = setTimeout(function hide(){ if($("#pCtl").matches(":hover")){ idleT = setTimeout(hide, 1000); return; } p.classList.add("idle"); }, 2000);
+}
+["mousemove","pointerdown","touchstart"].forEach(ev => $("#proj").addEventListener(ev, poke, {passive:true}));
+$("#proj").addEventListener("dblclick", e => { if(!e.target.closest("#pCtl")) toggleFullscreen(); });
+function setP(k, v){ P[k] = v; store.set({theme:"theme", chords:"pchords", kara:"kara", lps:"lps", preview:"preview"}[k] || k, v); }
+$("#pPrev").onclick = () => gotoSlide(P.idx - 1);
+$("#pNextBtn").onclick = () => gotoSlide(P.idx + 1);
+$("#pMode").onclick = () => setMode(P.mode === "auto" ? "manual" : "auto");
+$("#pPlay").onclick = () => togglePlay();
+$("#pL1").onclick = () => setLps(1); $("#pL2").onclick = () => setLps(2);
+$("#pChords").onclick = () => { setP("chords", !P.chords); renderSlide(); pushState(); };
+$("#pKara").onclick = () => { setP("kara", !P.kara); renderSlide(); pushState(); };
+$("#pPrevw").onclick = () => { setP("preview", !P.preview); renderSlide(); pushState(); };
+$$("#pCtl [data-th]").forEach(b => b.onclick = () => { setP("theme", b.dataset.th); renderSlide(); pushState(); });
+$("#pBlank").onclick = () => toggleBlank();
+$("#pFs").onclick = toggleFullscreen; $("#pFsHint").onclick = toggleFullscreen;
+$("#pExit").onclick = exitProjection;
+$("#pAud").onclick = openAudience;
+$("#pSecs").addEventListener("click", e => { const b = e.target.closest("button"); if(b) gotoSlide(GROUP_START[+b.dataset.gi]); });
+function setLps(n){ setP("lps", n); buildSlides(); if(P.mode === "auto" && haveAudio) P.idx = slideAt(now()); renderSlide(); pushState(); }
+function setMode(m){ P.mode = (m === "auto" && haveAudio) ? "auto" : "manual"; if(P.mode === "auto") P.idx = slideAt(now()); renderSlide(); pushState(); }
+function toggleBlank(){ P.blank = !P.blank; renderSlide(); pushState(); }
+function togglePlay(){ if(!haveAudio) return; if(audio.paused) audio.play().catch(() => {}); else audio.pause(); }
+
+/* ============================================================ operator ↔ audience window */
+const BC = ("BroadcastChannel" in window) ? new BroadcastChannel("autostrum-show") : null;
+let audWin = null, lastSent = 0;
+function send(msg){
+  try{ BC && BC.postMessage(msg); }catch(e){}
+  try{
+    const tgt = AUDIENCE ? window.opener : audWin;
+    if(tgt && !tgt.closed) tgt.postMessage(Object.assign({__autostrum:1}, msg), "*");
+  }catch(e){}
+}
+function pushState(){
+  if(AUDIENCE) return;
+  send({type:"state", idx:P.idx, mode:P.mode, theme:P.theme, chords:P.chords, kara:P.kara && haveAudio, lps:P.lps,
+    preview:P.preview, blank:P.blank, transpose:S.transpose, capo:S.capo});
+}
+function pushTime(){ if(!AUDIENCE) send({type:"time", t: audio.currentTime, at: Date.now(), playing: !audio.paused, rate: audio.playbackRate}); }
+function pushTL(){ if(!AUDIENCE && TL) send({type:"tl", tl: TL}); }
+function openAudience(){
+  if(!TL){ toast("請先載入歌曲"); return; }
+  const url = location.href.split(/[?#]/)[0] + "?audience=1";
+  audWin = window.open(url, "autostrum-audience", "popup,width=1280,height=720");
+  if(!audWin){ toast("瀏覽器擋住了彈出視窗，請允許此頁開新視窗"); return; }
+  toast("已開啟觀眾視窗：拖到投影機螢幕後按「全螢幕」"); updateCtl();
+}
+let audT = null;  // audience: last time message
+function onMsg(m){
+  if(!m || typeof m !== "object") return;
+  if(AUDIENCE){
+    if(m.type === "tl"){ setTimeline(m.tl); }
+    else if(m.type === "state"){
+      const lpsChanged = m.lps !== P.lps;
+      Object.assign(P, {mode:m.mode, theme:m.theme, chords:m.chords, kara:m.kara, lps:m.lps, preview:m.preview, blank:m.blank});
+      const trChanged = m.transpose !== S.transpose || m.capo !== S.capo; S.transpose = m.transpose; S.capo = m.capo;
+      if(SHEET && (lpsChanged || !SLIDES.length || trChanged)) buildSlides();
+      P.idx = Math.max(0, Math.min(SLIDES.length - 1, m.idx)); renderSlide();
+    } else if(m.type === "time"){ audT = m; }
+  } else if(m.type === "hello"){ pushTL(); pushState(); pushTime(); }
+}
+if(BC) BC.onmessage = e => onMsg(e.data);
+window.addEventListener("message", e => { if(e.data && e.data.__autostrum) onMsg(e.data); });
+
+/* ============================================================ main loop */
+let lastCT = -1, lastPerf = 0, lastKaraT = null, lastLiveIdx = -1;
+function now(){
+  if(AUDIENCE){ if(!audT) return 0; return audT.t + (audT.playing ? (Date.now() - audT.at) / 1000 * (audT.rate || 1) : 0); }
+  const ct = audio.currentTime, p = performance.now();
+  if(audio.paused || ct !== lastCT){ lastCT = ct; lastPerf = p; return ct; }
+  return ct + Math.min(0.25, (p - lastPerf) / 1000 * audio.playbackRate);
+}
+function frame(){
+  if(TL){
+    const t = now();
+    if(!AUDIENCE && haveAudio){
+      if(!seeking) $("#seek").value = t;
+      $("#time").textContent = `${fmt(t)} / ${fmt(TL.duration || audio.duration)}`;
+      if(P.mode === "auto"){ const i = slideAt(t); if(i !== P.idx){ P.idx = i; renderSlide(); pushState(); } }
+      const pn = performance.now(); if((audWin || BC) && pn - lastSent > (audio.paused ? 1000 : 250)){ lastSent = pn; pushTime(); }
+    }
+    if(projecting && karaWords.length){
+      const on = karaActive();
+      if(on || lastKaraT !== null) for(const w of karaWords){
+        const p = !on ? 0 : t <= w.start ? 0 : t >= w.end ? 1 : (t - w.start) / Math.max(0.05, w.end - w.start);
+        if(p !== w.p){ w.p = p; w.sp.style.setProperty("--p", p.toFixed(3)); }
+      }
+      lastKaraT = on ? t : null;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================ loading */
+function loadStatus(){
+  $("#loadSt").innerHTML = `${TL ? '<span class="ok">✓ timeline</span>' : "✗ timeline"}　${haveAudio ? '<span class="ok">✓ 音檔</span>' : "— 音檔（選用）"}`;
+  if(TL) $("#welcome").style.display = "none";
+}
+function setAudioSrc(src){
+  audio.src = src; haveAudio = true; document.body.classList.add("hasAudio");
+  if(TL) P.mode = "auto";
+  loadStatus(); renderSlide(); pushState();
+}
+function loadAudioFile(f){ setAudioSrc(URL.createObjectURL(f)); }
+async function loadJsonFile(f){
+  try{ setTimeline(JSON.parse(await f.text())); }catch(e){ toast("載入失敗：" + e.message); }
+}
+function setTimeline(tl){
+  if(!tl || !Array.isArray(tl.bars) || !Array.isArray(tl.lyrics)) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+  TL = tl; S.transpose = 0; S.capo = AUDIENCE ? S.capo : 0;
+  SHEET = buildSheet(TL); P.idx = 0; SLIDES = []; buildSlides();
+  if(haveAudio && !AUDIENCE) P.mode = "auto";
+  document.body.classList.add("hasTL");
+  $("#seek").max = TL.duration || 1;
+  updateTransposeUI(); renderHead(); renderSheet(); renderSlide(); loadStatus();
+  pushTL(); pushState();
+}
+async function loadUrls(tlUrl, audioUrl){
+  try{
+    if(audioUrl) setAudioSrc(audioUrl);
+    if(tlUrl){ const r = await fetch(tlUrl); if(!r.ok) throw new Error(`HTTP ${r.status}`); setTimeline(await r.json()); }
+  }catch(e){ toast("載入失敗：" + e.message); }
+}
+async function loadLibrary(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  try{
+    const r = await fetch("/api/library", {cache:"no-store"}); if(!r.ok) return;
+    const items = await r.json(); if(!Array.isArray(items) || !items.length) return;
+    $("#libList").innerHTML = items.map((it, i) => `<button data-i="${i}"${it.timeline ? "" : " disabled"}><span>${esc(it.title || it.slug)}</span>`
+      + `<small>${it.duration ? fmt(it.duration) : ""}${it.timeline ? (it.has_lyrics ? "" : "　無歌詞") : "　尚未分析"}</small></button>`).join("");
+    $("#libList").onclick = e => { const b = e.target.closest("button"); if(!b || b.disabled) return; const it = items[+b.dataset.i];
+      haveAudio = false; loadUrls(it.timeline, it.audio); };
+    $("#lib").hidden = false;
+  }catch(e){ /* no server: picker stays hidden */ }
+}
+function handleFiles(files){
+  for(const f of files){
+    if(/\.json$/i.test(f.name)) loadJsonFile(f);
+    else if(/^audio\//.test(f.type) || /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(f.name)) loadAudioFile(f);
+  }
+}
+
+/* ============================================================ UI wiring */
+function updateTransposeUI(){
+  $("#tVal").textContent = (S.transpose > 0 ? "+" : "") + S.transpose;
+  $("#capo").innerHTML = Array.from({length:10}, (_, i) => `<option value="${i}">${i === 0 ? "無" : i}</option>`).join(""); $("#capo").value = S.capo;
+  $("#chordsBtn").classList.toggle("on", S.chords); $("#diagBtn").classList.toggle("on", S.diagrams); $("#colsBtn").classList.toggle("on", S.cols === 2);
+}
+function chordsChanged(){ updateTransposeUI(); updateSheetChords(); renderSlide(); pushState(); }
+$("#tUp").onclick = () => { S.transpose = Math.min(11, S.transpose + 1); chordsChanged(); };
+$("#tDown").onclick = () => { S.transpose = Math.max(-11, S.transpose - 1); chordsChanged(); };
+$("#capo").onchange = e => { S.capo = +e.target.value; chordsChanged(); };
+$("#fUp").onclick = () => { S.font = Math.min(44, S.font + 2); store.set("font", S.font); renderSheet(); };
+$("#fDown").onclick = () => { S.font = Math.max(12, S.font - 2); store.set("font", S.font); renderSheet(); };
+$("#chordsBtn").onclick = () => { S.chords = !S.chords; store.set("chords", S.chords); updateTransposeUI(); renderSheet(); };
+$("#diagBtn").onclick = () => { S.diagrams = !S.diagrams; store.set("diagrams", S.diagrams); updateTransposeUI(); renderSheet(); };
+$("#colsBtn").onclick = () => { S.cols = S.cols === 2 ? 1 : 2; store.set("cols", S.cols); updateTransposeUI(); renderSheet(); };
+$("#printBtn").onclick = () => window.print();
+$("#projBtn").onclick = enterProjection;
+$("#play").onclick = togglePlay;
+audio.addEventListener("play", () => { $("#play").textContent = "❚❚"; updateCtl(); pushTime(); });
+audio.addEventListener("pause", () => { $("#play").textContent = "▶"; updateCtl(); pushTime(); });
+audio.addEventListener("seeked", pushTime);
+let seeking = false;
+$("#seek").addEventListener("input", () => { seeking = true; });
+$("#seek").addEventListener("change", e => { audio.currentTime = +e.target.value; seeking = false; });
+$("#openBtn").onclick = () => { loadStatus(); $("#welcome").style.display = "flex"; };
+$("#welcome").addEventListener("click", e => { if(e.target.id === "welcome" && TL) $("#welcome").style.display = "none"; });
+$("#pickAudio").onclick = () => $("#fileAudio").click();
+$("#pickJson").onclick = () => $("#fileJson").click();
+$("#fileAudio").onchange = e => e.target.files[0] && loadAudioFile(e.target.files[0]);
+$("#fileJson").onchange = e => e.target.files[0] && loadJsonFile(e.target.files[0]);
+window.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("drag"); });
+window.addEventListener("dragleave", e => { if(e.target === document.documentElement || e.clientX <= 0) document.body.classList.remove("drag"); });
+window.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drag"); handleFiles(e.dataTransfer.files); });
+document.addEventListener("click", e => { const b = e.target.closest("button"); if(b) b.blur(); });  // keep Space for the page, not the last button
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if(AUDIENCE){ if(k === "f" || k === "F"){ toggleFullscreen(); } return; }
+  if(!projecting){
+    if(e.code === "Space" && haveAudio){ e.preventDefault(); togglePlay(); }
+    else if((k === "p" || k === "P") && TL) enterProjection();
+    return;
+  }
+  let used = true;
+  if(e.code === "Space"){ if(P.mode === "auto" && haveAudio) togglePlay(); else gotoSlide(P.idx + 1); }
+  else if(k === "ArrowRight" || k === "ArrowDown" || k === "PageDown" || k === "Enter") gotoSlide(P.idx + 1);
+  else if(k === "ArrowLeft" || k === "ArrowUp" || k === "PageUp" || k === "Backspace") gotoSlide(P.idx - 1);
+  else if(k === "Home") gotoSlide(0);
+  else if(k === "End") gotoSlide(SLIDES.length - 1);
+  else if(k === "b" || k === "B" || k === "." || k === "w" || k === "W") toggleBlank();
+  else if(k === "f" || k === "F") toggleFullscreen();
+  else if(k === "Escape") exitProjection();
+  else if(/^[1-9]$/.test(k)){ const gi = +k - 1; if(GROUP_START[gi] != null) gotoSlide(GROUP_START[gi]); }
+  else if(k === "0") gotoSlide(0);
+  else if(k === "a" || k === "A") setMode(P.mode === "auto" ? "manual" : "auto");
+  else used = false;
+  if(used) e.preventDefault();
+});
+
+/* ============================================================ boot */
+updateTransposeUI(); renderSheet(); loadStatus();
+if(AUDIENCE){
+  document.body.classList.add("audience"); projecting = true; document.body.classList.add("projecting");
+  $("#welcome").style.display = "none"; renderSlide(); poke();
+  send({type:"hello"});
+} else {
+  loadLibrary();
+  if(QS.get("timeline") || QS.get("audio")) loadUrls(QS.get("timeline"), QS.get("audio"));
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
