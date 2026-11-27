@@ -8,8 +8,15 @@
 ## [Unreleased]
 
 ### Added
-- YouTube 下載頁（進行中）
-- 歌譜檢視 / 放映頁（進行中）
+- `server.py`（只用標準庫、只綁 127.0.0.1）+ `download.html`：貼 YouTube 網址下載成 mp3（yt-dlp + imageio-ffmpeg，免系統 ffmpeg）、
+  貼歌詞在背景跑 `analyze.py`（即時 log）、曲庫清單 `/api/library`，歌曲放在 `library/<影片 id>/`
+- `show.html`：歌譜總覽（和弦標在換和弦的字上方，與 `.mst` 同規則；移調 / Capo / 列印）與放映模式
+  （16:9 大字、樂團 / 會眾、黑 / 深 / 淺主題、跟音檔自動換頁或簡報筆手動換頁、黑幕、觀眾視窗同步）
+- `player.html`：支援 `?audio=&timeline=` 直接載入；標題列連到下載頁與歌譜／放映（帶著目前的歌曲）
+- `tests/show_e2e.py`
+
+### Fixed
+- `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息
 
 ## [0.1.0] - 2026-11-27
 

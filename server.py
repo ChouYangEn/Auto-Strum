@@ -474,13 +474,25 @@ class Handler(BaseHTTPRequestHandler):
             pass  # browser aborted (normal when seeking)
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # browsers routinely abort <audio> range requests when seeking: not an error
+        import sys as _sys
+
+        if isinstance(_sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
     args = ap.parse_args(argv)
     LIBRARY.mkdir(exist_ok=True)
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    srv = Server(("127.0.0.1", args.port), Handler)
     srv.daemon_threads = True
     srv.quiet = args.quiet
     print(f"AutoStrum server: http://127.0.0.1:{args.port}/download.html  (Ctrl+C 結束)", flush=True)
