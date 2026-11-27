@@ -18,6 +18,10 @@ numpy
 opencc-python-reimplemented  # traditional -> simplified for the zh-CN alignment vocabulary
 pypinyin                     # homophone-aware matching of ASR text to lyrics
 
+# ---- YouTube download page (server.py / download.html); not needed for analyze.py itself
+yt-dlp                       # YouTube audio download (update often: pip install -U yt-dlp)
+imageio-ffmpeg               # bundled ffmpeg binary for yt-dlp's mp3 conversion (no system ffmpeg needed)
+
 # ---- optional backends (need a C compiler / extra binaries; used automatically if present)
 # madmom (beats+chords):  pip install cython && pip install git+https://github.com/CPJKU/madmom
 # Chordino:               pip install vamp  + install the "NNLS Chroma" Vamp plugin (nnls-chroma.dll/.so)

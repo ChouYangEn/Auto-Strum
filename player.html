@@ -23,6 +23,8 @@ header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:
 header .brand{font-weight:800;letter-spacing:.02em}
 header .brand b{color:var(--hl)}
 header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .navlink{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+header .navlink:hover{border-color:var(--faint)}
 header .meta .k{color:var(--fg);cursor:pointer;border-bottom:1px dashed var(--faint)}
 main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px;
   grid-template-columns:1fr 340px;grid-template-areas:"ly ly" "st ch" "ct ch" "chart chart"}
@@ -123,6 +125,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
 <header>
   <div class="brand">Auto<b>Strum</b></div>
   <div class="meta" id="meta">尚未載入</div>
+  <a class="navlink" href="download.html" title="從 YouTube 下載並分析">下載</a>
   <button id="openBtn" title="載入其他歌曲">開檔</button>
 </header>
 
@@ -832,6 +835,22 @@ window.addEventListener("keydown", e => {
 window.addEventListener("beforeunload", e => { if(TL && TL.edited){ e.preventDefault(); e.returnValue = ""; } });
 syncPatternUI(); updateTransposeUI(); loadStatus();
 requestAnimationFrame(frame);
+
+/* ============================================================ ?audio=URL&timeline=URL (when served by server.py) */
+(async () => {
+  const q = new URLSearchParams(location.search), au = q.get("audio"), tu = q.get("timeline");
+  if(!au || !tu || !/^https?:$/.test(location.protocol)) return;
+  $("#welcome").style.display = "none";
+  try{
+    const r = await fetch(tu, {cache: "no-store"});
+    if(!r.ok) throw new Error(`timeline HTTP ${r.status}`);
+    const tl = await r.json();
+    if(!tl.bars || !tl.lyrics) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+    jsonName = decodeURIComponent(new URL(tu, location.href).pathname.split("/").pop()) || jsonName;
+    audio.src = au; haveAudio = true;   // streamed (HTTP Range) so seeking works without downloading first
+    setTimeline(tl); loadStatus();
+  }catch(e){ $("#welcome").style.display = "flex"; toast("載入失敗：" + e.message); }
+})();
 </script>
 </body>
 </html>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>AutoStrum YouTube 下載</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--bad:#ff6b6b;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--faint)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--hl);color:#1a1205;border-color:var(--hl);font-weight:700}
+input[type=text],textarea{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+input[type=text]:focus,textarea:focus{outline:none;border-color:var(--hl)}
+a{color:var(--cool)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header nav{display:flex;gap:8px}
+header nav a{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px}
+header nav a:hover{border-color:var(--faint)}
+header nav a.cur{border-color:var(--hl);color:var(--hl)}
+main{max-width:980px;margin:0 auto;padding:12px 14px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.panel h2{margin:0 0 10px;font-size:15px;color:var(--dim);font-weight:600;letter-spacing:.04em}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row .grow{flex:1;min-width:200px}
+.lab{color:var(--dim);font-size:13px}
+.note{color:var(--faint);font-size:12px;margin-top:8px}
+#preview{display:none;gap:12px;align-items:center;margin-top:12px}
+#preview img{width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--panel2);flex:none}
+#preview .t{font-weight:700;line-height:1.4}
+#preview .s{color:var(--dim);font-size:13px;margin-top:4px}
+.prog{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line);flex:1;min-width:120px}
+.prog > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hl),var(--hl2));transition:width .3s}
+.prog.err > i{background:var(--bad)}
+.prog.ok > i{background:var(--ok)}
+.jobst{font-size:13px;color:var(--dim);min-width:4.5em;text-align:right;font-variant-numeric:tabular-nums}
+.jobwrap{display:none;margin-top:12px}
+pre.log{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0;font-size:12px;line-height:1.5;
+  color:#b9bec6;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace}
+#song{display:none}
+#songTitle{font-size:20px;font-weight:700;line-height:1.35}
+#songSub{color:var(--dim);font-size:13px;margin:4px 0 10px}
+#songAudio{width:100%;margin-bottom:10px}
+#lyrics{min-height:220px;resize:vertical;line-height:1.6;font-family:var(--font)}
+.openLink{display:inline-block;background:var(--ok);color:#06210f;font-weight:700;text-decoration:none;border-radius:8px;padding:7px 14px}
+.openLink.small{padding:4px 10px;font-size:13px}
+#lib{display:flex;flex-direction:column;gap:6px}
+.item{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.item.sel{border-color:var(--hl)}
+.item .info{flex:1;min-width:0}
+.item .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .ss{color:var(--dim);font-size:12px;margin-top:2px}
+.badge{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-left:6px;color:var(--faint)}
+.badge.on{color:var(--ok);border-color:#2f5b40}
+.empty{color:var(--faint);font-size:14px;padding:8px 2px}
+.err{color:var(--bad);font-size:13px;margin-top:8px;min-height:0}
+@media (max-width:640px){
+  header{padding:8px 10px;flex-wrap:wrap}
+  main{padding:8px 8px 30px;gap:8px}
+  .panel{padding:10px}
+  #preview{flex-direction:column;align-items:flex-start}
+  #preview img{width:100%}
+  .item{flex-wrap:wrap}
+  .item .info{flex-basis:100%}
+  header .meta{display:none}
+  header nav{margin-left:auto}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta">YouTube 下載 → 貼歌詞分析 → 播放器練習</div>
+  <nav>
+    <a href="download.html" class="cur">下載</a>
+    <a href="player.html">播放器</a>
+  </nav>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>1. 貼上 YouTube 網址</h2>
+    <div class="row">
+      <input id="url" class="grow" type="text" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+      <button id="previewBtn">預覽</button>
+      <button id="dlBtn" class="primary">下載 mp3</button>
+    </div>
+    <div id="preview">
+      <img id="pvThumb" alt="">
+      <div><div class="t" id="pvTitle"></div><div class="s" id="pvSub"></div></div>
+    </div>
+    <div class="err" id="urlErr"></div>
+    <div class="jobwrap" id="dlJob">
+      <div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div>
+      <pre class="log"></pre>
+    </div>
+    <div class="note">只限單一影片（不下載播放清單）。請只下載你有權使用的內容（自己的作品、已授權或個人練習合理使用範圍內）。</div>
+  </section>
+
+  <section class="panel" id="song">
+    <h2>2. 歌詞與分析</h2>
+    <div id="songTitle"></div>
+    <div id="songSub"></div>
+    <audio id="songAudio" controls preload="none"></audio>
+    <div class="lab" style="margin-bottom:6px">每行一句，照實際演唱順序（重複的副歌要重複寫），可加 <code>[Verse]</code>、<code>[Chorus]</code> 段名行。</div>
+    <textarea id="lyrics" spellcheck="false" placeholder="[Verse]&#10;第一句歌詞&#10;第二句歌詞&#10;[Chorus]&#10;…"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="anBtn" class="primary">分析</button>
+      <span class="lab" id="anHint">GPU 約 30–60 秒；第一次執行要下載模型會更久。</span>
+      <span style="flex:1"></span>
+      <a id="openPlayer" class="openLink" href="#" style="display:none">在播放器開啟</a>
+    </div>
+    <div class="err" id="anErr"></div>
+    <div class="jobwrap" id="anJob">
+      <div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div>
+      <pre class="log"></pre>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">曲庫 <span class="lab" id="libCount"></span></h2>
+      <button id="refreshBtn">重新整理</button>
+    </div>
+    <div id="lib"><div class="empty">載入中…</div></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = t => { if(t == null || isNaN(t)) return "?"; t = Math.round(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+  return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s).padStart(2,"0"); };
+const playerUrl = e => `player.html?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
+let LIB = [], current = null;
+
+async function api(path, body){
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+
+/* ---------------- jobs */
+function showJob(box, v){
+  box.style.display = "block";
+  const bar = box.querySelector(".prog"), st = box.querySelector(".jobst"), log = box.querySelector(".log");
+  bar.querySelector("i").style.width = (100 * (v.status === "done" ? 1 : v.progress || 0)).toFixed(1) + "%";
+  bar.classList.toggle("err", v.status === "error"); bar.classList.toggle("ok", v.status === "done");
+  st.textContent = {queued:"排隊中", running:Math.round(100*(v.progress||0)) + "%", done:"完成", error:"失敗"}[v.status] || v.status;
+  const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = (v.log || []).join("\n");
+  if(stick) log.scrollTop = log.scrollHeight;
+}
+function pollJob(id, box, onEnd){
+  let stop = false;
+  const tick = async () => {
+    if(stop) return;
+    try{
+      const v = await api("/api/jobs/" + id);
+      showJob(box, v);
+      if(v.status === "done" || v.status === "error"){ stop = true; onEnd(v); return; }
+    }catch(e){ box.querySelector(".jobst").textContent = "連線中斷"; }
+    setTimeout(tick, 700);
+  };
+  tick();
+}
+
+/* ---------------- step 1: preview + download */
+$("#previewBtn").onclick = async () => {
+  const url = $("#url").value.trim(); $("#urlErr").textContent = "";
+  if(!url) return;
+  $("#previewBtn").disabled = true; $("#previewBtn").textContent = "讀取中…";
+  try{
+    const i = await api("/api/info", {url});
+    $("#pvThumb").src = i.thumbnail || ""; $("#pvTitle").textContent = i.title || i.video_id;
+    $("#pvSub").textContent = `${i.uploader || ""}　${fmt(i.duration)}${i.in_library ? "　· 已在曲庫" : ""}`;
+    $("#preview").style.display = "flex";
+  }catch(e){ $("#urlErr").textContent = e.message; }
+  finally{ $("#previewBtn").disabled = false; $("#previewBtn").textContent = "預覽"; }
+};
+$("#dlBtn").onclick = async () => {
+  const url = $("#url").value.trim(); $("#urlErr").textContent = "";
+  if(!url){ $("#urlErr").textContent = "請貼上 YouTube 網址"; return; }
+  $("#dlBtn").disabled = true;
+  try{
+    const {job} = await api("/api/download", {url});
+    pollJob(job, $("#dlJob"), async v => {
+      $("#dlBtn").disabled = false;
+      if(v.status === "error"){ $("#urlErr").textContent = "下載失敗：" + (v.error || ""); return; }
+      await loadLibrary(); if(v.slug) selectSong(v.slug);
+    });
+  }catch(e){ $("#urlErr").textContent = e.message; $("#dlBtn").disabled = false; }
+};
+$("#url").addEventListener("keydown", e => { if(e.key === "Enter") $("#dlBtn").click(); });
+
+/* ---------------- step 2: lyrics + analyze */
+async function selectSong(slug){
+  const e = LIB.find(x => x.slug === slug); if(!e) return;
+  const changed = !current || current.slug !== slug;
+  current = e;
+  $("#song").style.display = "block";
+  $("#songTitle").textContent = e.title;
+  $("#songSub").innerHTML = `${esc(e.uploader || "")}　${fmt(e.duration)}　${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">YouTube</a>` : ""}　<span class="lab">library/${esc(slug)}/</span>`;
+  if(changed){
+    $("#songAudio").src = e.audio; $("#anErr").textContent = ""; $("#anJob").style.display = "none";
+    $("#lyrics").value = "";
+    if(e.has_lyrics){
+      try{ const r = await fetch(`/library/${encodeURIComponent(slug)}/${encodeURIComponent(slug)}.lyrics.txt`, {cache:"no-store"}); if(r.ok) $("#lyrics").value = await r.text(); }catch(_){}
+    }
+  }
+  updateOpen();
+  renderLibrary();
+  $("#song").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function updateOpen(){
+  const a = $("#openPlayer");
+  if(current && current.timeline){ a.href = playerUrl(current); a.style.display = "inline-block"; }
+  else a.style.display = "none";
+  $("#anBtn").textContent = current && current.timeline ? "重新分析" : "分析";
+}
+$("#anBtn").onclick = async () => {
+  if(!current) return;
+  const lyrics = $("#lyrics").value; $("#anErr").textContent = "";
+  if(!lyrics.trim()){ $("#anErr").textContent = "請先貼上歌詞"; return; }
+  $("#anBtn").disabled = true;
+  try{
+    const slug = current.slug;
+    const {job} = await api("/api/analyze", {slug, lyrics});
+    pollJob(job, $("#anJob"), async v => {
+      $("#anBtn").disabled = false;
+      if(v.status === "error") $("#anErr").textContent = "分析失敗：" + (v.error || "");
+      await loadLibrary();
+      if(current && current.slug === slug){ current = LIB.find(x => x.slug === slug) || current; updateOpen(); }
+    });
+  }catch(e){ $("#anErr").textContent = e.message; $("#anBtn").disabled = false; }
+};
+
+/* ---------------- library */
+function renderLibrary(){
+  const box = $("#lib");
+  $("#libCount").textContent = LIB.length ? `（${LIB.length} 首）` : "";
+  if(!LIB.length){ box.innerHTML = '<div class="empty">曲庫是空的。貼上網址下載第一首歌吧。</div>'; return; }
+  box.innerHTML = LIB.map(e => `<div class="item${current && current.slug === e.slug ? " sel" : ""}" data-slug="${esc(e.slug)}">
+      <div class="info"><div class="tt" title="${esc(e.title)}">${esc(e.title)}</div>
+        <div class="ss">${fmt(e.duration)}　${esc(e.uploader || "")}<span class="badge${e.has_lyrics ? " on" : ""}">歌詞</span><span class="badge${e.timeline ? " on" : ""}">已分析</span></div></div>
+      <button class="pick">${e.timeline ? "編輯" : "貼歌詞分析"}</button>
+      ${e.timeline ? `<a class="openLink small" href="${esc(playerUrl(e))}">在播放器開啟</a>` : ""}
+    </div>`).join("");
+  box.querySelectorAll(".item .pick").forEach(b => b.onclick = () => selectSong(b.closest(".item").dataset.slug));
+}
+async function loadLibrary(){
+  try{ LIB = await api("/api/library"); renderLibrary(); }
+  catch(e){ $("#lib").innerHTML = `<div class="empty">讀不到曲庫：${esc(e.message)}（請用 <code>python server.py</code> 開啟此頁）</div>`; }
+}
+$("#refreshBtn").onclick = loadLibrary;
+if(location.protocol === "file:"){
+  $("#lib").innerHTML = '<div class="empty">這個頁面需要本機伺服器：執行 <code>python server.py</code> 後開啟 http://127.0.0.1:8765/download.html</div>';
+  $("#dlBtn").disabled = $("#previewBtn").disabled = true;
+} else loadLibrary();
+</script>
+</body>
+</html>
