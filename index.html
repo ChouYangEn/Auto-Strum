@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>AutoStrum 首頁</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--bad:#ff6b6b;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{line-height:1.5}
+[hidden]{display:none !important}
+button,select,input,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  padding:6px 12px;cursor:pointer;text-decoration:none;color:var(--fg);font-size:14px;line-height:1.4;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--faint)}
+button:disabled,.btn.off{opacity:.4;cursor:default;pointer-events:none}
+button.primary,.btn.primary{background:var(--hl);color:#1a1205;border-color:var(--hl);font-weight:700}
+.btn.go{background:var(--ok);color:#06210f;border-color:var(--ok);font-weight:700}
+input[type=text],textarea{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+input[type=text]:focus,textarea:focus{outline:none;border-color:var(--hl)}
+a{color:var(--cool)}
+code,kbd{font-family:var(--mono);font-size:.92em}
+kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;white-space:nowrap}
+code{background:#0c0d10;border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header nav{display:flex;gap:8px}
+header nav a{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;white-space:nowrap}
+header nav a:hover{border-color:var(--faint)}
+header nav a.cur{border-color:var(--hl);color:var(--hl)}
+
+main{max-width:1080px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.panel > h2,.secHead h2{margin:0;font-size:16px;font-weight:700}
+.secHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.secHead .sp{flex:1}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row .grow{flex:1;min-width:200px}
+.lab{color:var(--dim);font-size:13px}
+.note{color:var(--faint);font-size:12px;margin-top:8px}
+.err{color:var(--bad);font-size:13px;margin-top:6px}
+.err:empty{display:none}
+.okmsg{color:var(--ok);font-size:13px;margin-top:6px}
+.okmsg:empty{display:none}
+
+/* banner (file:// / server unreachable) */
+.banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
+.banner b{color:#fff}
+.banner ol{margin:8px 0 0;padding-left:22px}
+
+/* hero / flow */
+.hero h1{margin:0 0 4px;font-size:22px;line-height:1.35}
+.hero .lead{color:var(--dim);margin:0 0 14px;font-size:14px}
+.flow{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;counter-reset:f}
+.flow li{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px 10px 12px}
+.flow li::before{counter-increment:f;content:counter(f);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;
+  background:var(--hl);color:#1a1205;font-weight:800;font-size:13px;margin-bottom:4px}
+.flow li.opt::before{background:var(--panel);color:var(--hl);border:1px dashed var(--hl)}
+.flow li:not(:last-child)::after{content:"›";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:18px;z-index:1}
+.flow .ft{font-weight:700;font-size:14px}
+.flow .fs{color:var(--dim);font-size:12px;margin-top:2px}
+
+/* tutorial */
+details.tut > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+details.tut > summary::-webkit-details-marker{display:none}
+details.tut > summary::before{content:"▸";color:var(--hl);transition:transform .15s;display:inline-block}
+details.tut[open] > summary::before{transform:rotate(90deg)}
+details.tut > summary .lab{font-weight:400}
+.tutBody{margin-top:12px;display:grid;gap:8px}
+details.ts{background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+details.ts > summary{cursor:pointer;padding:9px 12px;font-weight:600;list-style:none;display:flex;gap:8px;align-items:baseline}
+details.ts > summary::-webkit-details-marker{display:none}
+details.ts > summary .n{color:var(--hl);font-variant-numeric:tabular-nums;min-width:1.6em}
+details.ts > summary::after{content:"＋";margin-left:auto;color:var(--faint)}
+details.ts[open] > summary::after{content:"－"}
+.tsb{padding:0 14px 12px 14px;font-size:14px;color:#d6d2cb}
+.tsb p{margin:6px 0}
+.tsb ul,.tsb ol{margin:6px 0;padding-left:20px}
+.tsb li{margin:3px 0}
+.tsb pre{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;overflow:auto;margin:6px 0;font-family:var(--mono)}
+table.keys{border-collapse:collapse;font-size:13px;margin:6px 0;width:100%;max-width:560px}
+table.keys td{border-top:1px solid var(--line);padding:5px 8px;vertical-align:top}
+table.keys td:first-child{white-space:nowrap;width:1%}
+
+/* library cards */
+#lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.sel{border-color:var(--hl)}
+.card .ct{font-weight:700;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.card .cs{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badges{display:flex;flex-wrap:wrap;gap:5px}
+.badge{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 7px;color:var(--faint);line-height:1.6}
+.badge.on{color:var(--ok);border-color:#2f5b40}
+.badge.acc{font-weight:700}
+.badge.acc.good{color:var(--ok);border-color:#2f5b40}
+.badge.acc.mid{color:var(--warn);border-color:#5e4f2c}
+.badge.acc.low{color:var(--bad);border-color:#6b2f2f}
+.cardBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.cardBtns .btn{font-size:13px;padding:5px 10px}
+.empty{color:var(--faint);font-size:14px;padding:8px 2px}
+.addCard{border-style:dashed;align-items:center;justify-content:center;text-align:center;color:var(--dim);cursor:pointer;min-height:120px;font-size:14px}
+.addCard:hover{border-color:var(--hl);color:var(--hl)}
+.addCard b{font-size:26px;line-height:1;color:var(--hl)}
+
+/* workspace */
+#ws{border-color:#4a3c22}
+.wsHead{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.wsHead .info{flex:1;min-width:0}
+.wsKicker{color:var(--hl);font-size:12px;font-weight:700;letter-spacing:.08em}
+#wsTitle{font-size:20px;font-weight:700;line-height:1.35;word-break:break-word}
+#wsSub{color:var(--dim);font-size:13px;margin-top:2px}
+#wsAudio{width:100%;margin:4px 0 6px;height:40px}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.step{border:1px solid var(--line);border-radius:10px;background:var(--panel2);overflow:hidden}
+.step.cur{border-color:var(--hl);box-shadow:0 0 0 1px rgba(255,181,71,.25)}
+.stepHead{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.stepHead .num{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--faint);color:var(--dim);font-weight:800;font-size:13px}
+.step.cur .num{border-color:var(--hl);color:var(--hl)}
+.step.done .num{border-color:var(--ok);background:var(--ok);color:#06210f}
+.step.done .num::before{content:"✓"}
+.step.done .num span{display:none}
+.stepHead h3{margin:0;font-size:15px;flex:1;min-width:0}
+.stepHead h3 small{color:var(--dim);font-weight:400;font-size:12px;margin-left:6px}
+.stepHead .st{font-size:12px;color:var(--dim);white-space:nowrap}
+.step.done .st{color:var(--ok)}
+.step.cur .st{color:var(--hl)}
+.step fieldset{border:0;margin:0;padding:0 12px 12px 48px;min-width:0}
+.step.locked fieldset > *:not(.lockMsg){opacity:.35;pointer-events:none}
+.step.locked .stepHead{opacity:.6}
+.lockMsg{display:none;color:var(--warn);font-size:13px;margin-bottom:6px}
+.step.locked .lockMsg{display:block}
+.help{color:var(--dim);font-size:13px;margin:0 0 8px}
+.help code{font-size:12px}
+textarea.lyr{min-height:220px;resize:vertical;line-height:1.6;font-family:var(--font)}
+textarea.ref{min-height:110px;resize:vertical;font-family:var(--mono);font-size:12px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.tools .sp{flex:1}
+.count{font-size:12px;color:var(--dim)}
+#preview{display:none;gap:12px;align-items:center;margin-top:10px}
+#preview img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--panel);flex:none}
+#preview .t{font-weight:700;line-height:1.4}
+#preview .s{color:var(--dim);font-size:13px;margin-top:4px}
+.dlDone{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+
+/* jobs */
+.job{margin-top:10px}
+.prog{height:8px;background:var(--panel);border-radius:5px;overflow:hidden;border:1px solid var(--line);flex:1;min-width:120px}
+.prog > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hl),var(--hl2));transition:width .3s}
+.prog.err > i{background:var(--bad)}
+.prog.ok > i{background:var(--ok)}
+.prog.indet > i{width:35% !important;animation:indet 1.3s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+.jobst{font-size:13px;color:var(--dim);min-width:4.5em;text-align:right;font-variant-numeric:tabular-nums}
+pre.log{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0;font-size:12px;line-height:1.5;
+  color:#b9bec6;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:var(--mono)}
+
+/* reference / compare */
+.refSum{margin-top:10px;display:grid;gap:8px}
+.kv{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim)}
+.kv b{color:var(--fg);font-weight:600}
+pre.chart{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;font-size:13px;line-height:1.6;
+  max-height:200px;overflow:auto;font-family:var(--mono);white-space:pre}
+.report{margin-top:12px;display:grid;gap:10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat .k{font-size:12px;color:var(--dim)}
+.stat.main .v{color:var(--hl)}
+.tblWrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table.cmp{border-collapse:collapse;width:100%;font-size:13px}
+table.cmp th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--dim);padding:6px 8px;border-bottom:1px solid var(--line)}
+table.cmp td{padding:4px 8px;border-top:1px solid var(--line);vertical-align:top}
+table.cmp td.n{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.cmp tr.bad{background:rgba(255,107,107,.08)}
+table.cmp tr.bad td.n:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.beats{display:flex;gap:3px;flex-wrap:wrap}
+.beats span{font-family:var(--mono);font-size:12px;min-width:3.2em;padding:0 4px;border-radius:4px;background:var(--panel)}
+.beats span.x{background:rgba(255,107,107,.22);color:#ffd6d6}
+.beats span.rep{color:var(--faint)}
+a.t{color:var(--cool);cursor:pointer;text-decoration:none}
+a.t:hover{text-decoration:underline}
+.go5{display:flex;flex-wrap:wrap;gap:8px}
+.go5 .btn{padding:9px 16px;font-size:15px}
+
+@media (max-width:820px){
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow li::after{display:none}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  header{padding:8px 10px;flex-wrap:wrap;gap:8px}
+  header .meta{display:none}
+  header nav{margin-left:auto;gap:5px}
+  header nav a{padding:5px 8px;font-size:13px}
+  main{padding:10px 10px 36px;gap:10px}
+  .panel{padding:12px}
+  .hero h1{font-size:19px}
+  .step fieldset{padding:0 10px 12px 10px}
+  #preview{flex-direction:column;align-items:flex-start}
+  #preview img{width:100%}
+  #lib{grid-template-columns:minmax(0,1fr)}
+  .row .grow{min-width:0;flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta">YouTube → 歌詞 → 分析 → 練習／放映</div>
+  <nav>
+    <a href="index.html" class="cur">首頁</a>
+    <a href="download.html">下載</a>
+    <a href="player.html">播放器</a>
+    <a href="show.html">歌譜／放映</a>
+  </nav>
+</header>
+
+<main>
+  <div class="banner" id="noServer" hidden>
+    <b>請用 start.bat 啟動</b>：這個頁面需要本機伺服器才能下載、分析與讀取曲庫。
+    <ol>
+      <li>到 AutoStrum 資料夾，雙擊 <code>start.bat</code>（會開一個黑色視窗＝伺服器，請不要關）。</li>
+      <li>瀏覽器會自動打開 <code>http://127.0.0.1:8765/</code>；沒有的話手動貼上這個網址。</li>
+    </ol>
+    <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
+  </div>
+
+  <section class="panel hero">
+    <h1>從 YouTube 到刷和弦、投影歌詞</h1>
+    <p class="lead">貼一個網址、貼歌詞，自動找出拍點、和弦與逐字歌詞時間；之後在播放器跟著原曲刷，或把歌譜投影給大家唱。</p>
+    <ol class="flow">
+      <li><div class="ft">下載</div><div class="fs">貼 YouTube 網址，存成 mp3</div></li>
+      <li><div class="ft">歌詞</div><div class="fs">照演唱順序，一句一行</div></li>
+      <li><div class="ft">分析</div><div class="fs">拍點、和弦、逐字時間</div></li>
+      <li class="opt"><div class="ft">對答案 <span class="lab">選用</span></div><div class="fs">貼參考和弦，算準確率</div></li>
+      <li><div class="ft">練習／放映</div><div class="fs">播放器、歌譜、投影</div></li>
+    </ol>
+    <div class="row">
+      <button class="primary" id="newSongBtn">＋ 新增歌曲</button>
+      <button id="openTutBtn">📖 看使用教學</button>
+    </div>
+  </section>
+
+  <section class="panel" id="tutorial">
+    <details class="tut" id="tut">
+      <summary>使用教學 <span class="lab">（點開看完整步驟）</span></summary>
+      <div class="tutBody">
+
+        <details class="ts" id="t-start"><summary><span class="n">1</span>啟動 AutoStrum</summary><div class="tsb">
+          <ol>
+            <li>雙擊資料夾裡的 <code>start.bat</code>。會出現一個黑色視窗，那是<b>伺服器</b>（下載、分析都在這裡跑，訊息也會顯示在這），使用期間請不要關。</li>
+            <li>瀏覽器會自動開啟 <code>http://127.0.0.1:8765/</code>（就是這一頁）。關掉分頁後想再開，再雙擊一次 <code>start.bat</code> 即可（已經在執行時只會幫你開瀏覽器）。</li>
+            <li>要結束：在黑色視窗按 <kbd>Ctrl</kbd>+<kbd>C</kbd>，或直接關掉它。</li>
+          </ol>
+          <p>第一次使用前要先安裝 Python 環境（<code>.venv</code>），步驟見 <code>README.md</code> 的「安裝」；<code>start.bat</code> 找不到環境時也會顯示安裝指令。</p>
+          <p>所有東西都在你的電腦上執行，只綁在 127.0.0.1，不會上傳歌曲。</p>
+        </div></details>
+
+        <details class="ts" id="t-add"><summary><span class="n">2</span>新增歌曲（YouTube 網址）</summary><div class="tsb">
+          <ol>
+            <li>按上方的 <b>＋ 新增歌曲</b>，開啟「工作區」。</li>
+            <li>在步驟 1 貼上 YouTube 單一影片網址（youtube.com、youtu.be、music.youtube.com；不支援播放清單）。</li>
+            <li>可先按 <b>預覽</b> 看標題、縮圖、長度，再按 <b>下載 mp3</b>。完成後歌曲會出現在下方曲庫，工作區自動進到步驟 2。</li>
+          </ol>
+          <p class="lab">請只下載你有權使用的內容（自己的作品、已授權或個人練習合理使用範圍）。</p>
+        </div></details>
+
+        <details class="ts" id="t-lyrics"><summary><span class="n">3</span>準備歌詞</summary><div class="tsb">
+          <p>歌詞要<b>照實際演唱的順序</b>，<b>一行一句</b>；副歌唱了兩次就寫兩次。可以加段名行（選用）：</p>
+          <pre>[Verse]
+清晨的風吹過山岡
+陽光灑在小路上
+[Chorus]
+一起唱這首歌</pre>
+          <ul>
+            <li><b>從影片說明帶入</b>：把 YouTube 影片說明的原文整段貼進來（常常是中、韓、英多語混在一起，順序也不一定是演唱順序）。</li>
+            <li><b>整理歌詞</b>：自動挑出中文歌詞行，再用語音辨識聽歌，把段落排成實際演唱順序（重複的副歌會重複）。GPU 約 30 秒左右，CPU 會久一些。</li>
+            <li>整理完<b>一定要看一遍</b>：結果只放在文字框裡，還沒存檔；有錯直接改，覺得不對可按「復原」。</li>
+          </ul>
+        </div></details>
+
+        <details class="ts" id="t-analyze"><summary><span class="n">4</span>分析</summary><div class="tsb">
+          <p>在步驟 3 按 <b>分析</b>：會把文字框的歌詞存成 <code>&lt;slug&gt;.lyrics.txt</code>，然後在背景跑完整分析（人聲分離 → 拍點 → 歌詞對齊 → 和弦），進度與記錄即時顯示。</p>
+          <ul>
+            <li>一首 4 分鐘的歌：<b>GPU 約 35 秒</b>、<b>只有 CPU 約 2.5 分鐘</b>。</li>
+            <li><b>第一次分析</b>會自動下載約 <b>4.5 GB</b> 模型，視網速可能要十幾分鐘，之後就不用。</li>
+            <li>之後只改歌詞再按「重新分析」，只會重跑歌詞對齊，比較快。</li>
+          </ul>
+        </div></details>
+
+        <details class="ts" id="t-ref"><summary><span class="n">5</span>（選用）貼參考解答、比對準確率</summary><div class="tsb">
+          <p>如果網路上有這首歌的和弦（例如 Chordify 的和弦格），可以拿來對答案：</p>
+          <ol>
+            <li>在和弦表網頁上，對和弦格按右鍵 →「檢查」，在開發者工具選取的元素上按右鍵 → <b>Copy → Copy outerHTML</b>（或複製可辨識的和弦文字）。</li>
+            <li>貼到工作區步驟 4，按 <b>儲存解答並比對</b>。會顯示解答的調性、拍數、和弦表。</li>
+            <li>下方的報告：逐拍完全相同的比例（含和弦性質）、根音相同、大小調相同、整小節相同；表格裡<span style="color:var(--bad)">紅色</span>的小節就是和解答不同的地方，點時間可以直接聽那一段。</li>
+          </ol>
+          <p class="lab">準確率會顯示在曲庫卡片上。解答只是參考，網路和弦本身也可能有錯。</p>
+        </div></details>
+
+        <details class="ts" id="t-player"><summary><span class="n">6</span>在播放器練習</summary><div class="tsb">
+          <p>按卡片或步驟 5 的 <b>開啟播放器</b>：逐字變色的歌詞、目前和弦＋和弦圖、依真實拍點亮起的刷法列。</p>
+          <ul>
+            <li>速度 0.5–1.0×（不變調）、依段落 A→B 循環、移調、Capo、合成吉他。</li>
+            <li>快捷鍵：<kbd>空白</kbd> 播放／暫停、<kbd>←</kbd>/<kbd>→</kbd> 倒退／前進 5 秒、<kbd>[</kbd> <kbd>]</kbd> 上／下一小節。</li>
+          </ul>
+        </div></details>
+
+        <details class="ts" id="t-show"><summary><span class="n">7</span>歌譜／放映（投影給大家）</summary><div class="tsb">
+          <p><b>歌譜總覽</b>：整首歌依段落排好，和弦標在換和弦的字上方；可移調、Capo、調字級、列印。</p>
+          <p><b>放映模式</b>（按 <b>▶ 放映模式</b> 或 <kbd>P</kbd>）：大字投影，<b>樂團</b>（含和弦）／<b>會眾</b>（只有歌詞），主題黑／深／淺。</p>
+          <ul>
+            <li><b>自動</b>：跟著音檔換頁；<b>手動</b>：現場沒有播放錄音時用按鍵或簡報筆翻頁。</li>
+            <li><b>觀眾視窗</b>：開出只有投影畫面的第二個視窗，拖到投影機螢幕後按「全螢幕」（或雙擊）；你在筆電上繼續控制，兩邊同步。</li>
+          </ul>
+          <table class="keys">
+            <tr><td><kbd>→</kbd> <kbd>空白</kbd> <kbd>PageDown</kbd></td><td>下一頁（簡報筆的「下一張」就是 PageDown）</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>PageUp</kbd></td><td>上一頁</td></tr>
+            <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>第一頁／最後一頁</td></tr>
+            <tr><td><kbd>B</kbd> 或 <kbd>.</kbd></td><td>黑幕（再按一次回來）</td></tr>
+            <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>跳到第 N 段</td></tr>
+            <tr><td><kbd>F</kbd></td><td>全螢幕</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>離開放映</td></tr>
+          </table>
+          <p class="lab">自動模式下 <kbd>空白</kbd> 是播放／暫停，<kbd>←</kbd>/<kbd>→</kbd> 跳到上／下一頁的位置。</p>
+        </div></details>
+
+        <details class="ts" id="t-edit"><summary><span class="n">8</span>修改和弦、重新匯出</summary><div class="tsb">
+          <ol>
+            <li>在播放器點大字和弦，或開「✎ 編輯和弦」後點任一小節。</li>
+            <li>輸入 <code>G</code>（整小節）、<code>G D</code>（前後半小節）、<code>G . D .</code>（每拍一個，<code>.</code> = 延續）。</li>
+            <li>按 <b>匯出 timeline.json</b>（永遠存原調）或 <b>匯出 .mst</b>（套用目前移調與 Capo）。檔案會存到瀏覽器的「下載」資料夾。</li>
+            <li>要讓首頁、歌譜／放映也用修正後的版本：把匯出的 timeline.json 改名成 <code>&lt;slug&gt;.timeline.json</code>，覆蓋 <code>library/&lt;slug&gt;/</code> 裡的同名檔。<b>注意</b>：之後再按「重新分析」會蓋掉手動修改，請先備份。</li>
+          </ol>
+        </div></details>
+
+        <details class="ts" id="t-files"><summary><span class="n">9</span>檔案放在哪裡</summary><div class="tsb">
+          <p>每首歌一個資料夾：<code>library/&lt;slug&gt;/</code>（slug = YouTube 影片 id），在 AutoStrum 資料夾裡。</p>
+          <table class="keys">
+            <tr><td><code>&lt;slug&gt;.mp3</code></td><td>下載的音檔</td></tr>
+            <tr><td><code>meta.json</code></td><td>標題、網址、長度、上傳者、影片說明</td></tr>
+            <tr><td><code>&lt;slug&gt;.lyrics.txt</code></td><td>分析用的歌詞（按「分析」時存）</td></tr>
+            <tr><td><code>&lt;slug&gt;.timeline.json</code></td><td>分析結果（播放器、歌譜都讀這個）</td></tr>
+            <tr><td><code>.lrc</code> <code>.ass</code> <code>.mst</code></td><td>卡拉OK字幕、吉他譜草稿</td></tr>
+            <tr><td><code>&lt;slug&gt;.reference.json</code></td><td>參考解答（整理後）</td></tr>
+            <tr><td><code>&lt;slug&gt;.compare.json</code></td><td>比對報告</td></tr>
+            <tr><td><code>&lt;slug&gt;_work/</code></td><td>中間檔（分離出的人聲等），可刪，刪了下次分析會重算</td></tr>
+          </table>
+          <p>要刪除一首歌：關掉伺服器後直接刪掉它的資料夾。</p>
+        </div></details>
+
+        <details class="ts" id="t-trouble"><summary><span class="n">10</span>疑難排解</summary><div class="tsb">
+          <ul>
+            <li><b>下載失敗</b>（YouTube 常改版）：關掉伺服器，在 AutoStrum 資料夾開命令列執行<br><code>.venv\Scripts\python -m pip install -U yt-dlp</code>，再重開 <code>start.bat</code>。需要登入、年齡限制、會員限定的影片無法下載。</li>
+            <li><b>第一次分析很久</b>：正在下載約 4.5 GB 的模型（看黑色視窗或記錄），只有第一次。</li>
+            <li><b>分析時間</b>：4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘。同一時間只跑一個分析／整理歌詞，其他會排隊。</li>
+            <li><b>頁面顯示「請用 start.bat 啟動」</b>：你直接開了 html 檔，或伺服器視窗被關掉了，重新雙擊 <code>start.bat</code>。</li>
+            <li><b>歌詞時間對不上</b>：多半是歌詞順序和實際演唱不同、漏了重複的副歌，修正後重新分析。</li>
+            <li><b>和弦不對</b>：自動辨識約 8 成正確，請在播放器修改後匯出（見第 8 點）。</li>
+            <li><b>分析失敗</b>：看步驟 3 的記錄最後幾行；也可以在黑色視窗看到完整訊息。</li>
+          </ul>
+        </div></details>
+
+      </div>
+    </details>
+  </section>
+
+  <!-- ============================== workspace -->
+  <section class="panel" id="ws" hidden>
+    <div class="wsHead">
+      <div class="info">
+        <div class="wsKicker">工作區</div>
+        <div id="wsTitle">新增歌曲</div>
+        <div id="wsSub"></div>
+      </div>
+      <button id="wsClose" title="關閉工作區">✕ 關閉</button>
+    </div>
+    <audio id="wsAudio" controls preload="none" hidden></audio>
+
+    <ol class="steps">
+      <!-- step 1 -->
+      <li class="step" id="s1">
+        <div class="stepHead"><span class="num"><span>1</span></span><h3>下載<small>YouTube → mp3</small></h3><span class="st"></span></div>
+        <fieldset>
+          <div class="lockMsg"></div>
+          <div id="s1new">
+            <div class="row">
+              <input id="url" class="grow" type="text" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+              <button id="previewBtn">預覽</button>
+              <button id="dlBtn" class="primary">下載 mp3</button>
+            </div>
+            <div id="preview"><img id="pvThumb" alt=""><div><div class="t" id="pvTitle"></div><div class="s" id="pvSub"></div></div></div>
+            <div class="err" id="urlErr"></div>
+            <div class="job" id="dlJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
+            <div class="note">只限單一影片（不下載播放清單）。請只下載你有權使用的內容。</div>
+          </div>
+          <div id="s1done" class="dlDone" hidden></div>
+        </fieldset>
+      </li>
+
+      <!-- step 2 -->
+      <li class="step" id="s2">
+        <div class="stepHead"><span class="num"><span>2</span></span><h3>歌詞</h3><span class="st"></span></div>
+        <fieldset>
+          <div class="lockMsg">先完成步驟 1（下載）。</div>
+          <p class="help">照<b>實際演唱順序</b>、<b>一行一句</b>（重複的副歌要重複寫），可加 <code>[Verse]</code>、<code>[Chorus]</code> 段名行。不知道怎麼排？先按「從影片說明帶入」，再按「整理歌詞」自動排好，最後檢查一遍。</p>
+          <textarea id="lyrics" class="lyr" spellcheck="false" placeholder="[Verse]&#10;第一句歌詞&#10;第二句歌詞&#10;[Chorus]&#10;…"></textarea>
+          <div class="tools">
+            <button id="descBtn" title="把 YouTube 影片說明的原文放進文字框">⤓ 從影片說明帶入</button>
+            <button id="prepBtn" class="primary" title="擷取中文歌詞，用語音辨識排出實際演唱順序">✨ 整理歌詞</button>
+            <button id="undoBtn" hidden>↶ 復原</button>
+            <span class="sp"></span>
+            <span class="count" id="lyrCount"></span>
+          </div>
+          <div class="err" id="lyrErr"></div>
+          <div class="okmsg" id="lyrMsg"></div>
+          <div class="job" id="prepJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
+        </fieldset>
+      </li>
+
+      <!-- step 3 -->
+      <li class="step" id="s3">
+        <div class="stepHead"><span class="num"><span>3</span></span><h3>分析<small>拍點・和弦・逐字時間</small></h3><span class="st"></span></div>
+        <fieldset>
+          <div class="lockMsg">先完成步驟 1（下載）。</div>
+          <p class="help">用步驟 2 文字框裡的歌詞分析（會存成 lyrics.txt）。4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘；第一次會先下載約 4.5 GB 模型。</p>
+          <div class="row">
+            <button id="anBtn" class="primary">▶ 分析</button>
+            <span class="lab" id="anHint"></span>
+          </div>
+          <div class="err" id="anErr"></div>
+          <div class="job" id="anJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
+        </fieldset>
+      </li>
+
+      <!-- step 4 -->
+      <li class="step" id="s4">
+        <div class="stepHead"><span class="num"><span>4</span></span><h3>參考解答<small>選用・對答案</small></h3><span class="st"></span></div>
+        <fieldset>
+          <div class="lockMsg">分析完成後才能比對（步驟 3）。</div>
+          <p class="help">貼上別人的和弦答案（例如 Chordify 和弦格的 HTML），算出我們的和弦和它相同的比例，並列出不同的小節。</p>
+          <textarea id="refRaw" class="ref" spellcheck="false" placeholder="貼上和弦表（HTML 或文字）…"></textarea>
+          <div class="tools">
+            <button id="refBtn" class="primary">儲存解答並比對</button>
+            <button id="cmpBtn" hidden>重新比對</button>
+          </div>
+          <div class="err" id="refErr"></div>
+          <div class="refSum" id="refSum" hidden></div>
+          <div class="report" id="report" hidden></div>
+        </fieldset>
+      </li>
+
+      <!-- step 5 -->
+      <li class="step" id="s5">
+        <div class="stepHead"><span class="num"><span>5</span></span><h3>練習／放映</h3><span class="st"></span></div>
+        <fieldset>
+          <div class="lockMsg">分析完成後就能開啟（步驟 3）。</div>
+          <div class="go5">
+            <a class="btn go" id="goPlayer" href="#">🎸 開啟播放器</a>
+            <a class="btn primary" id="goShow" href="#">📜 歌譜／放映</a>
+          </div>
+          <p class="note">播放器：跟著原曲刷、改和弦。歌譜／放映：看整首歌譜、按 <kbd>P</kbd> 投影，簡報筆可翻頁。</p>
+        </fieldset>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============================== library -->
+  <section class="panel" id="library">
+    <div class="secHead">
+      <h2>曲庫</h2><span class="lab" id="libCount"></span>
+      <span class="sp"></span>
+      <button id="refreshBtn">↻ 重新整理</button>
+    </div>
+    <div id="lib"><div class="empty">載入中…</div></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = t => { if(t == null || isNaN(t)) return "?"; t = Math.round(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+  return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s).padStart(2,"0"); };
+const pct = x => x == null || isNaN(x) ? "–" : Math.round(100 * x) + "%";
+const q = (page, e) => `${page}?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
+const accClass = a => a >= 0.8 ? "good" : a >= 0.6 ? "mid" : "low";
+
+let LIB = [];
+const W = {slug: null, song: null, prevLyrics: null, jobs: {}};   // workspace state
+
+async function api(path, body){
+  const opt = body === undefined ? {cache:"no-store"} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+
+/* ---------------------------------------------------------------- jobs */
+function showJob(box, v){
+  box.hidden = false;
+  const bar = box.querySelector(".prog"), st = box.querySelector(".jobst"), log = box.querySelector(".log");
+  bar.querySelector("i").style.width = (100 * (v.status === "done" ? 1 : v.progress || 0)).toFixed(1) + "%";
+  bar.classList.toggle("err", v.status === "error"); bar.classList.toggle("ok", v.status === "done");
+  bar.classList.toggle("indet", v.status === "running" && v.kind === "lyrics" && (v.progress || 0) < 0.06);
+  st.textContent = {queued:"排隊中…", running:Math.round(100*(v.progress||0)) + "%", done:"完成", error:"失敗"}[v.status] || v.status;
+  const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = (v.log || []).join("\n");
+  if(stick) log.scrollTop = log.scrollHeight;
+}
+function pollJob(id, box, onEnd){
+  let stop = false, fails = 0;
+  const tick = async () => {
+    if(stop) return;
+    try{
+      const v = await api("/api/jobs/" + id); fails = 0;
+      showJob(box, v);
+      if(v.status === "done" || v.status === "error"){ stop = true; onEnd(v); return; }
+    }catch(e){
+      box.querySelector(".jobst").textContent = "連線中斷";
+      if(++fails > 20){ stop = true; onEnd({status:"error", error:"和伺服器的連線中斷（伺服器被關掉了？）"}); return; }
+    }
+    setTimeout(tick, 700);
+  };
+  tick();
+  return () => { stop = true; };
+}
+
+/* ---------------------------------------------------------------- library */
+function card(e){
+  const sel = W.slug === e.slug ? " sel" : "";
+  const ok = !!e.timeline;
+  const acc = e.accuracy != null ? `<span class="badge acc ${accClass(e.accuracy)}" title="逐拍和弦與參考解答完全相同的比例">準確率 ${pct(e.accuracy)}</span>` : "";
+  return `<div class="card${sel}" data-slug="${esc(e.slug)}">
+    <div><div class="ct" title="${esc(e.title)}">${esc(e.title)}</div>
+      <div class="cs">${fmt(e.duration)}${e.uploader ? "　" + esc(e.uploader) : ""}</div></div>
+    <div class="badges">
+      <span class="badge on">已下載</span>
+      <span class="badge${e.has_lyrics ? " on" : ""}">${e.has_lyrics ? "有歌詞" : "無歌詞"}</span>
+      <span class="badge${ok ? " on" : ""}">${ok ? "已分析" : "未分析"}</span>
+      ${e.has_reference ? '<span class="badge on">有解答</span>' : ""}${acc}
+    </div>
+    <div class="cardBtns">
+      <a class="btn go${ok ? "" : " off"}" data-act="player" href="${ok ? esc(q("player.html", e)) : "#"}"${ok ? "" : ' aria-disabled="true" tabindex="-1"'}>開啟播放器</a>
+      <a class="btn${ok ? "" : " off"}" data-act="show" href="${ok ? esc(q("show.html", e)) : "#"}"${ok ? "" : ' aria-disabled="true" tabindex="-1"'}>歌譜／放映</a>
+      <button data-act="ws">${ok ? "工作區" : "工作區（繼續）"}</button>
+    </div>
+  </div>`;
+}
+function renderLibrary(){
+  const box = $("#lib");
+  $("#libCount").textContent = LIB.length ? `${LIB.length} 首` : "";
+  box.innerHTML = LIB.map(card).join("") +
+    `<div class="card addCard" id="addCard" role="button" tabindex="0"><b>＋</b>新增歌曲<span class="lab">貼 YouTube 網址</span></div>`;
+  box.querySelectorAll('[data-act="ws"]').forEach(b => b.onclick = () => openWorkspace(b.closest(".card").dataset.slug));
+  $("#addCard").onclick = () => openWorkspace(null);
+  $("#addCard").onkeydown = ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openWorkspace(null); } };
+}
+async function loadLibrary(){
+  try{ LIB = await api("/api/library"); renderLibrary(); return true; }
+  catch(e){ serverDown(e.message); return false; }
+}
+$("#refreshBtn").onclick = async () => { await loadLibrary(); if(W.slug) refreshSong(); };
+
+/* ---------------------------------------------------------------- workspace */
+function setStep(n, state, status){
+  const li = $("#s" + n);
+  li.classList.toggle("locked", state === "locked");
+  li.classList.toggle("done", state === "done");
+  li.classList.toggle("cur", state === "cur");
+  li.querySelector("fieldset").disabled = state === "locked";
+  li.querySelector(".st").textContent = status || "";
+}
+function lyrCount(){
+  const lines = $("#lyrics").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const sec = lines.filter(s => /^\[.*\]$/.test(s)).length;
+  $("#lyrCount").textContent = lines.length ? `${lines.length - sec} 行歌詞${sec ? `・${sec} 個段名` : ""}` : "";
+}
+$("#lyrics").addEventListener("input", () => { lyrCount(); renderSteps(); });
+
+function renderSteps(){
+  const s = W.song, has = !!s, tl = !!(s && s.timeline);
+  const lyrOk = $("#lyrics").value.trim().length > 0;
+  const busy = name => !!W.jobs[name];
+  const st = {};
+  st[1] = has ? "done" : "cur";
+  st[2] = !has ? "locked" : (s.has_lyrics || tl) ? "done" : "cur";
+  st[3] = !has ? "locked" : tl ? "done" : (lyrOk ? "cur" : "open");
+  st[4] = !tl ? "locked" : s.has_reference ? "done" : "open";
+  st[5] = !tl ? "locked" : "cur";
+  // only one "current" step: the first one that is not done
+  let cur = 0; for(const n of [1,2,3,5]) if(st[n] === "cur"){ cur = n; break; }
+  for(const n of [1,2,3,4,5]) if(st[n] === "cur" && n !== cur) st[n] = "open";
+  setStep(1, st[1], has ? "完成" : busy("dl") ? "下載中…" : "從這裡開始");
+  setStep(2, st[2], !has ? "" : busy("prep") ? "整理中…" : s.has_lyrics ? "已存歌詞" : lyrOk ? "請檢查歌詞" : "待填");
+  setStep(3, st[3], !has ? "" : busy("an") ? "分析中…" : tl ? "完成" : lyrOk ? "可以分析" : "需要歌詞");
+  setStep(4, st[4], !tl ? "" : s.accuracy != null ? `準確率 ${pct(s.accuracy)}` : s.has_reference ? "已有解答" : "選用");
+  setStep(5, st[5], tl ? "可以開始" : "");
+  $("#s3 .lockMsg").textContent = "先完成步驟 1（下載）。";
+  $("#anBtn").disabled = !has || !lyrOk || busy("an") || busy("prep");
+  $("#anBtn").textContent = tl ? "↻ 重新分析" : "▶ 分析";
+  $("#anHint").textContent = !has ? "" : !lyrOk ? "請先在步驟 2 填好歌詞" : "";
+  $("#prepBtn").disabled = !has || !lyrOk || busy("prep") || busy("an");
+  $("#descBtn").disabled = !has || busy("prep");
+  $("#refBtn").disabled = !tl;
+  $("#cmpBtn").hidden = !(tl && s.has_reference);
+  for(const [id, page] of [["#goPlayer","player.html"],["#goShow","show.html"]]){
+    const a = $(id);
+    if(tl){ a.href = q(page, s); a.classList.remove("off"); a.removeAttribute("aria-disabled"); }
+    else { a.href = "#"; a.classList.add("off"); a.setAttribute("aria-disabled","true"); }
+  }
+}
+
+function renderHead(){
+  const s = W.song;
+  if(!s){
+    $("#wsTitle").textContent = "新增歌曲";
+    $("#wsSub").textContent = "從步驟 1 貼上 YouTube 網址開始。";
+    $("#wsAudio").hidden = true; $("#wsAudio").removeAttribute("src");
+    $("#s1new").hidden = false; $("#s1done").hidden = true;
+    return;
+  }
+  $("#wsTitle").textContent = s.title || s.slug;
+  $("#wsSub").innerHTML = `${esc(s.uploader || "")}${s.uploader ? "　" : ""}${fmt(s.duration)}　` +
+    (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">YouTube</a>　` : "") +
+    `<span class="lab">library/${esc(s.slug)}/</span>`;
+  const au = $("#wsAudio");
+  if(au.dataset.src !== s.audio){ au.src = s.audio; au.dataset.src = s.audio; }
+  au.hidden = false;
+  $("#s1new").hidden = true; $("#s1done").hidden = false;
+  $("#s1done").innerHTML = `<span>已下載 <code>${esc(s.slug)}.mp3</code></span><span class="lab">${fmt(s.duration)}</span>` +
+    `<button id="anotherBtn">＋ 下載另一首</button>`;
+  $("#anotherBtn").onclick = () => openWorkspace(null);
+}
+
+async function refreshSong(){
+  if(!W.slug){ W.song = null; renderHead(); renderSteps(); return; }
+  const slug = W.slug;
+  try{
+    const s = await api("/api/song/" + encodeURIComponent(slug));
+    if(W.slug !== slug) return;
+    W.song = s;
+  }catch(e){
+    if(W.slug !== slug) return;
+    W.song = null; $("#urlErr").textContent = "讀不到這首歌：" + e.message;
+  }
+  renderHead(); renderSteps(); markSelected();
+  return W.song;
+}
+
+function resetWorkspaceUI(){
+  for(const n of Object.keys(W.jobs)){ try{ W.jobs[n](); }catch(_){} }
+  W.jobs = {}; W.prevLyrics = null;
+  ["#dlJob","#prepJob","#anJob"].forEach(id => $(id).hidden = true);
+  ["#urlErr","#lyrErr","#lyrMsg","#anErr","#refErr"].forEach(id => $(id).textContent = "");
+  $("#undoBtn").hidden = true;
+  $("#refSum").hidden = true; $("#report").hidden = true; $("#refRaw").value = "";
+  $("#preview").style.display = "none";
+}
+
+async function openWorkspace(slug, {scroll = true} = {}){
+  const changed = W.slug !== slug || $("#ws").hidden;
+  if(changed) resetWorkspaceUI();
+  W.slug = slug || null;
+  if(changed) W.song = null;
+  $("#ws").hidden = false;
+  const h = slug ? "#song=" + encodeURIComponent(slug) : "#new";
+  if(location.hash !== h) history.replaceState(null, "", h);
+  if(changed){ $("#lyrics").value = ""; lyrCount(); }
+  renderHead(); renderSteps(); markSelected();
+  if(scroll) $("#ws").scrollIntoView({behavior:"smooth", block:"start"});
+  if(!slug){ setTimeout(() => $("#url").focus(), 300); return; }
+  const s = await refreshSong();
+  if(!s || W.slug !== slug) return;
+  if(changed){
+    $("#lyrics").value = s.lyrics || ""; lyrCount();
+    if(s.reference) renderRefSummary(s.reference);
+    if(s.timeline && s.has_reference) loadCompare();
+    resumeJobs(s);
+    renderSteps();
+  }
+}
+function closeWorkspace(){
+  resetWorkspaceUI();
+  W.slug = null; W.song = null;
+  $("#ws").hidden = true;
+  $("#wsAudio").pause && $("#wsAudio").pause();
+  history.replaceState(null, "", location.pathname + location.search);
+  markSelected();
+}
+$("#wsClose").onclick = closeWorkspace;
+function markSelected(){
+  document.querySelectorAll("#lib .card[data-slug]").forEach(c => c.classList.toggle("sel", !$("#ws").hidden && c.dataset.slug === W.slug));
+}
+$("#newSongBtn").onclick = () => openWorkspace(null);
+$("#openTutBtn").onclick = () => { $("#tut").open = true; $("#tutorial").scrollIntoView({behavior:"smooth"}); };
+
+function resumeJobs(s){
+  for(const j of s.jobs || []){
+    if(j.kind === "analyze") watchAnalyze(j.id);
+    else if(j.kind === "lyrics") watchPrep(j.id);
+  }
+}
+
+/* ---- step 1: preview + download */
+$("#previewBtn").onclick = async () => {
+  const url = $("#url").value.trim(); $("#urlErr").textContent = "";
+  if(!url){ $("#urlErr").textContent = "請貼上 YouTube 網址"; return; }
+  $("#previewBtn").disabled = true; $("#previewBtn").textContent = "讀取中…";
+  try{
+    const i = await api("/api/info", {url});
+    $("#pvThumb").src = i.thumbnail || ""; $("#pvTitle").textContent = i.title || i.video_id;
+    $("#pvSub").textContent = `${i.uploader || ""}　${fmt(i.duration)}${i.in_library ? "　· 已在曲庫" : ""}`;
+    $("#preview").style.display = "flex";
+  }catch(e){ $("#urlErr").textContent = e.message; }
+  finally{ $("#previewBtn").disabled = false; $("#previewBtn").textContent = "預覽"; }
+};
+$("#dlBtn").onclick = async () => {
+  const url = $("#url").value.trim(); $("#urlErr").textContent = "";
+  if(!url){ $("#urlErr").textContent = "請貼上 YouTube 網址"; return; }
+  $("#dlBtn").disabled = true;
+  try{
+    const {job} = await api("/api/download", {url});
+    W.jobs.dl = pollJob(job, $("#dlJob"), async v => {
+      delete W.jobs.dl; $("#dlBtn").disabled = false;
+      if(v.status === "error"){ $("#urlErr").textContent = "下載失敗：" + (v.error || "") + "（YouTube 改版時請更新 yt-dlp，見教學「疑難排解」）"; renderSteps(); return; }
+      await loadLibrary();
+      if(v.slug){ $("#url").value = ""; $("#preview").style.display = "none"; await openWorkspace(v.slug, {scroll:false}); }
+    });
+    renderSteps();
+  }catch(e){ $("#urlErr").textContent = e.message; $("#dlBtn").disabled = false; }
+};
+$("#url").addEventListener("keydown", e => { if(e.key === "Enter") $("#dlBtn").click(); });
+
+/* ---- step 2: lyrics */
+function replaceLyrics(text, msg){
+  const cur = $("#lyrics").value;
+  W.prevLyrics = cur; $("#undoBtn").hidden = !cur.trim();
+  $("#lyrics").value = text; lyrCount(); renderSteps();
+  $("#lyrMsg").textContent = msg || "";
+}
+$("#undoBtn").onclick = () => {
+  if(W.prevLyrics == null) return;
+  $("#lyrics").value = W.prevLyrics; W.prevLyrics = null; $("#undoBtn").hidden = true;
+  $("#lyrMsg").textContent = "已復原。"; lyrCount(); renderSteps();
+};
+$("#descBtn").onclick = async () => {
+  if(!W.slug) return;
+  const slug = W.slug;
+  $("#lyrErr").textContent = ""; $("#lyrMsg").textContent = "";
+  $("#descBtn").disabled = true; const label = $("#descBtn").textContent; $("#descBtn").textContent = "讀取影片說明…";
+  try{
+    const s = await api("/api/song/" + encodeURIComponent(slug) + "?fetch=1");
+    if(W.slug !== slug) return;
+    const d = (s.description || "").trim();
+    if(!d){ $("#lyrErr").textContent = s.description_error ? "讀不到影片說明：" + s.description_error : "這支影片的說明是空的，請自己貼上歌詞。"; return; }
+    if($("#lyrics").value.trim() && !confirm("要用影片說明取代目前文字框的內容嗎？（之後可按「復原」）")) return;
+    replaceLyrics(d, "已帶入影片說明的原文。下一步按「✨ 整理歌詞」挑出中文歌詞並排成演唱順序。");
+  }catch(e){ $("#lyrErr").textContent = e.message; }
+  finally{ $("#descBtn").textContent = label; renderSteps(); }
+};
+function watchPrep(job){
+  $("#lyrMsg").textContent = "";
+  W.jobs.prep = pollJob(job, $("#prepJob"), v => {
+    delete W.jobs.prep;
+    if(v.status === "error") $("#lyrErr").textContent = "整理失敗：" + (v.error || "");
+    else if(typeof v.result === "string"){
+      replaceLyrics(v.result, "已換成整理後的歌詞（還沒存檔）。請逐行檢查順序與錯字，沒問題就到步驟 3 按「分析」；不滿意可按「復原」。");
+      $("#lyrics").focus({preventScroll:true});
+    }
+    renderSteps();
+  });
+  renderSteps();
+}
+$("#prepBtn").onclick = async () => {
+  if(!W.slug) return;
+  const raw = $("#lyrics").value;
+  $("#lyrErr").textContent = ""; $("#lyrMsg").textContent = "";
+  if(!raw.trim()){ $("#lyrErr").textContent = "文字框是空的：先貼上原始歌詞，或按「從影片說明帶入」。"; return; }
+  try{ const {job} = await api("/api/lyrics/prepare", {slug: W.slug, raw}); watchPrep(job); }
+  catch(e){ $("#lyrErr").textContent = e.message; }
+};
+
+/* ---- step 3: analyze */
+function watchAnalyze(job){
+  const slug = W.slug;
+  W.jobs.an = pollJob(job, $("#anJob"), async v => {
+    delete W.jobs.an;
+    if(v.status === "error") $("#anErr").textContent = "分析失敗：" + (v.error || "") + "（詳細訊息見上方記錄）";
+    await loadLibrary();
+    if(W.slug === slug){
+      await refreshSong();
+      if(W.song && W.song.timeline && W.song.has_reference) loadCompare();
+    }
+  });
+  renderSteps();
+}
+$("#anBtn").onclick = async () => {
+  if(!W.slug) return;
+  const lyrics = $("#lyrics").value; $("#anErr").textContent = "";
+  if(!lyrics.trim()){ $("#anErr").textContent = "請先在步驟 2 填好歌詞"; return; }
+  $("#anBtn").disabled = true;
+  try{ const {job} = await api("/api/analyze", {slug: W.slug, lyrics}); W.song.has_lyrics = true; watchAnalyze(job); }
+  catch(e){ $("#anErr").textContent = e.message; renderSteps(); }
+};
+
+/* ---- step 4: reference + compare */
+function renderRefSummary(r){
+  const s = r.summary || {};
+  $("#refSum").hidden = false;
+  $("#refSum").innerHTML = `<div class="kv"><span>解答調性 <b>${esc(s.key || "?")}</b></span><span>拍數 <b>${esc(s.beats ?? "?")}</b></span>` +
+    `<span>小節 <b>${esc(s.bars ?? "?")}</b>（每小節 ${esc(s.beats_per_bar ?? "?")} 拍）</span>` +
+    (s.source ? `<span>來源 <b>${esc(s.source)}</b></span>` : "") + `</div>` +
+    (s.chords && s.chords.length ? `<div class="kv"><span>用到的和弦 <b>${s.chords.map(esc).join("　")}</b></span></div>` : "") +
+    `<pre class="chart">${esc(r.chart || "")}</pre>`;
+}
+function beatCells(arr, other){
+  return (arr || []).map((c, i) => {
+    const x = other && other[i] !== undefined && other[i] !== c;
+    const rep = i > 0 && arr[i-1] === c && !x;
+    return `<span class="${x ? "x" : rep ? "rep" : ""}">${esc(c)}</span>`;
+  }).join("");
+}
+function renderReport(r){
+  const box = $("#report"); box.hidden = false;
+  const ba = r.beat_accuracy || {}, key = r.key || {}, nb = r.n_beats || {};
+  const rows = r.rows || [];
+  const bad = rows.filter(x => !x.match).length;
+  box.innerHTML = `
+    <div class="stats">
+      <div class="stat main"><div class="v">${pct(ba.exact)}</div><div class="k">逐拍完全相同</div></div>
+      <div class="stat"><div class="v">${pct(ba.root)}</div><div class="k">根音相同</div></div>
+      <div class="stat"><div class="v">${pct(ba.majmin)}</div><div class="k">大小調相同</div></div>
+      <div class="stat"><div class="v">${pct(r.bar_accuracy)}</div><div class="k">整小節相同</div></div>
+    </div>
+    <div class="kv"><span>調性 我們 <b>${esc(key.ours || "?")}</b> / 解答 <b>${esc(key.ref || "?")}</b></span>
+      <span>拍數 我們 <b>${esc(nb.ours ?? "?")}</b> / 解答 <b>${esc(nb.ref ?? "?")}</b></span>
+      <span>對齊位移 <b>${esc(r.offset_beats ?? 0)}</b> 拍</span>
+      <span>不同的小節 <b style="color:${bad ? "var(--bad)" : "var(--ok)"}">${bad}</b> / ${rows.length}</span></div>
+    <label class="lab"><input type="checkbox" id="onlyBad"> 只顯示不同的小節</label>
+    <div class="tblWrap"><table class="cmp"><thead><tr><th>小節</th><th>時間</th><th>我們</th><th>解答</th></tr></thead><tbody>
+    ${rows.map(x => `<tr class="${x.match ? "" : "bad"}"><td class="n">${esc(x.bar)}</td>
+      <td class="n">${x.time != null ? `<a class="t" data-t="${+x.time}" title="從這裡播放">${fmt(x.time)}</a>` : "–"}</td>
+      <td><div class="beats">${beatCells(x.ours, x.ref)}</div></td><td><div class="beats">${beatCells(x.ref, x.ours)}</div></td></tr>`).join("")}
+    </tbody></table></div>`;
+  $("#onlyBad").onchange = ev => box.querySelectorAll("table.cmp tbody tr").forEach(tr => tr.hidden = ev.target.checked && !tr.classList.contains("bad"));
+  box.querySelectorAll("a.t").forEach(a => a.onclick = () => {
+    const au = $("#wsAudio"); au.currentTime = +a.dataset.t; au.play().catch(() => {});
+  });
+}
+async function loadCompare(){
+  const slug = W.slug; if(!slug) return;
+  $("#refErr").textContent = "";
+  try{
+    const r = await api("/api/compare/" + encodeURIComponent(slug));
+    if(W.slug !== slug) return;
+    renderReport(r);
+    if(W.song) W.song.accuracy = r.beat_accuracy ? r.beat_accuracy.exact : null;
+    renderSteps();
+    const e = LIB.find(x => x.slug === slug);
+    if(e && W.song){ e.accuracy = W.song.accuracy; e.has_reference = true; renderLibrary(); markSelected(); }
+  }catch(e){ if(W.slug === slug) $("#refErr").textContent = "比對失敗：" + e.message; }
+}
+$("#refBtn").onclick = async () => {
+  if(!W.slug) return;
+  const raw = $("#refRaw").value; $("#refErr").textContent = "";
+  if(!raw.trim()){ $("#refErr").textContent = "請先貼上參考解答"; return; }
+  $("#refBtn").disabled = true;
+  try{
+    const r = await api("/api/reference", {slug: W.slug, raw});
+    renderRefSummary(r);
+    W.song.has_reference = true;
+    await loadCompare();
+  }catch(e){ $("#refErr").textContent = e.message; }
+  finally{ renderSteps(); }
+};
+$("#cmpBtn").onclick = loadCompare;
+
+/* ---------------------------------------------------------------- boot */
+function serverDown(why){
+  $("#noServer").hidden = false;
+  $("#noServerWhy").textContent = why ? "（" + why + "）" : "";
+  $("#lib").innerHTML = '<div class="empty">需要本機伺服器才能讀取曲庫：請雙擊 <code>start.bat</code>。</div>';
+  $("#newSongBtn").disabled = true;
+}
+function routeHash(){
+  const h = location.hash;
+  const m = h.match(/^#song=([A-Za-z0-9_-]{1,64})$/);
+  if(m) openWorkspace(m[1], {scroll:false});
+  else if(h === "#new") openWorkspace(null, {scroll:false});
+  else if(h === "#tutorial") $("#tut").open = true;
+}
+if(location.protocol === "file:"){
+  serverDown("目前是直接開啟檔案（file://），不是透過伺服器");
+} else {
+  loadLibrary().then(ok => { if(ok) routeHash(); });
+  window.addEventListener("hashchange", routeHash);
+}
+</script>
+</body>
+</html>

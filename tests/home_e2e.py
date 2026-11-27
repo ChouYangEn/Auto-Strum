@@ -1,0 +1,324 @@
+"""Headless-Chrome end-to-end test of the home hub (index.html) against a real server.py.
+
+    python tests/home_e2e.py LIBRARY_DIR [shot_dir] [--reference FILE] [--port 8798] [--skip-analyze] [--skip-prepare]
+
+LIBRARY_DIR must contain an analyzed song folder `test_song/` (test_song.mp3 + test_song.lyrics.txt,
+e.g. a copy of library/test_song). Other song folders are copied too (mp3 + meta.json only).
+Everything runs on a temporary copy, so the original library is never modified.
+
+Checks: home + tutorial, library cards and badges, workspace stepper lock/unlock states,
+「從影片說明帶入」 error path, 「整理歌詞」 job → textarea + undo, analyze end-to-end,
+reference → summary + compare report (+ only-mismatch filter, library accuracy badge),
+step-5 links, 390 px / 1280 px layouts without horizontal overflow, file:// message.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+
+ROOT = Path(__file__).resolve().parents[1]
+
+ap = argparse.ArgumentParser()
+ap.add_argument("library")
+ap.add_argument("shots", nargs="?", default=str(ROOT / "tests" / "out"))
+ap.add_argument("--reference", help="reference answer to paste in step 4 (default: chord chart built from the timeline)")
+ap.add_argument("--port", type=int, default=8798)
+ap.add_argument("--skip-analyze", action="store_true")
+ap.add_argument("--skip-prepare", action="store_true")
+args = ap.parse_args()
+shots = Path(args.shots)
+shots.mkdir(parents=True, exist_ok=True)
+
+src = Path(args.library)
+tmp = Path(tempfile.mkdtemp(prefix="autostrum_home_"))
+lib = tmp / "library"
+lib.mkdir()
+for d in src.iterdir():
+    if not d.is_dir() or d.name.endswith("_work"):
+        continue
+    if d.name == "test_song":
+        shutil.copytree(d, lib / d.name)
+        for f in (lib / d.name).glob("test_song.reference.json"):
+            f.unlink()
+        for f in (lib / d.name).glob("test_song.compare.json"):
+            f.unlink()
+    elif (d / f"{d.name}.mp3").exists():
+        (lib / d.name).mkdir()
+        for f in (f"{d.name}.mp3", "meta.json"):
+            if (d / f).exists():
+                shutil.copy2(d / f, lib / d.name / f)
+assert (lib / "test_song" / "test_song.mp3").exists(), "LIBRARY_DIR needs test_song/test_song.mp3"
+SONGS = sorted(p.name for p in lib.iterdir() if (p / f"{p.name}.mp3").exists())
+TL = json.loads((lib / "test_song" / "test_song.timeline.json").read_text(encoding="utf-8"))
+LYRICS = (lib / "test_song" / "test_song.lyrics.txt").read_text(encoding="utf-8")
+
+if args.reference:
+    REF = Path(args.reference).read_text(encoding="utf-8")
+else:  # a plain chord chart of our own timeline, with a few bars changed so mismatches exist
+    cells = []
+    for i, b in enumerate(x for x in TL["bars"] if not x.get("pickup")):
+        c = b.get("chord") or "N"
+        cells.append("Em" if i % 5 == 2 else c)
+    REF = "\n".join("| " + " | ".join(cells[i:i + 4]) + " |" for i in range(0, len(cells), 4))
+
+BASE = f"http://127.0.0.1:{args.port}"
+env = dict(os.environ, PYTHONIOENCODING="utf-8")
+srv = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(args.port), "--quiet", "--library", str(lib)],
+                       cwd=str(ROOT), env=env)
+for _ in range(100):
+    try:
+        urllib.request.urlopen(BASE + "/api/library", timeout=1).read()
+        break
+    except OSError:
+        time.sleep(0.1)
+
+opt = webdriver.ChromeOptions()
+opt.add_argument("--headless=new")
+opt.add_argument("--window-size=1280,900")
+opt.add_argument("--autoplay-policy=no-user-gesture-required")
+opt.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+drv = webdriver.Chrome(options=opt)
+fails = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+    if not cond:
+        fails.append(name)
+
+
+def js(code, *a):
+    return drv.execute_script(code, *a)
+
+
+def wait(cond_js, timeout=10.0, *a):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            if js("return !!(" + cond_js + ")", *a):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.15)
+    return False
+
+
+def viewport(w, h):
+    drv.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 600})
+    time.sleep(0.3)
+
+
+def no_overflow():
+    return js("return document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+
+def shot(name, full=True):
+    p = shots / f"home_{name}.png"
+    if full:
+        h = js("return Math.min(6000, document.documentElement.scrollHeight)")
+        w = js("return window.innerWidth")
+        drv.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 600})
+        time.sleep(0.3)
+    drv.save_screenshot(str(p))
+    print("  shot", p)
+
+
+def click(sel):
+    js("document.querySelector(arguments[0]).click()", sel)
+
+
+def step_class(n):
+    return js("return document.querySelector('#s'+arguments[0]).className", n)
+
+
+try:
+    viewport(1280, 900)
+    drv.get(BASE + "/")
+    check("home loads at /", "AutoStrum" in drv.title and js("return !!document.querySelector('.hero')"))
+    check("no server banner when served", js("return document.querySelector('#noServer').hidden"))
+    check("library cards render", wait("document.querySelectorAll('#lib .card[data-slug]').length === arguments[0]", 10, len(SONGS)),
+          str(js("return document.querySelectorAll('#lib .card[data-slug]').length")) + f" vs {len(SONGS)}")
+    check("tutorial collapsed by default", not js("return document.querySelector('#tut').open"))
+    click("#openTutBtn")
+    check("tutorial expands", js("return document.querySelector('#tut').open"))
+    js("document.querySelector('#t-show').open = true")
+    check("tutorial covers shortcuts", "PageDown" in js("return document.querySelector('#t-show').innerText"))
+    tut = js("return document.querySelector('#tut').textContent")
+    for kw in ("start.bat", "YouTube", "整理歌詞", "4.5 GB", "35 秒", "2.5 分鐘", "觀眾視窗", "library/", "yt-dlp", "匯出"):
+        check(f"tutorial mentions {kw}", kw in tut)
+    check("desktop: no horizontal overflow", no_overflow())
+    shot("desktop_tutorial")
+    viewport(1280, 900)
+    js("document.querySelector('#tut').open = false; document.querySelector('#t-show').open = false")
+
+    card = "#lib .card[data-slug='test_song']"
+    check("test_song card badges", all(b in js(f"return document.querySelector(\"{card}\").innerText") for b in ("已下載", "有歌詞", "已分析")))
+    check("test_song card player link", "player.html?audio=" in js(f"return document.querySelector(\"{card} [data-act=player]\").href"))
+    check("test_song card show link", "show.html?audio=" in js(f"return document.querySelector(\"{card} [data-act=show]\").href"))
+    other = [s for s in SONGS if s != "test_song" and not (lib / s / f"{s}.timeline.json").exists()]
+    if other:
+        oc = f"#lib .card[data-slug='{other[0]}']"
+        check("unanalyzed card: player disabled", "off" in js(f"return document.querySelector(\"{oc} [data-act=player]\").className"))
+        check("unanalyzed card badge 未分析", "未分析" in js(f"return document.querySelector(\"{oc}\").innerText"))
+
+        # ---- workspace for an unanalyzed song
+        js(f"document.querySelector(\"{oc} [data-act=ws]\").click()")
+        check("workspace opens", wait("!document.querySelector('#ws').hidden && document.querySelector('#s1').classList.contains('done')"))
+        check("hash route set", drv.current_url.endswith("#song=" + other[0]))
+        check("unanalyzed: step 2 current", "cur" in step_class(2), step_class(2))
+        check("unanalyzed: analyze disabled without lyrics", js("return document.querySelector('#anBtn').disabled"))
+        check("unanalyzed: step 4 locked", "locked" in step_class(4))
+        check("unanalyzed: step 5 locked + link off", "locked" in step_class(5) and "off" in js("return document.querySelector('#goPlayer').className"))
+        js("const t=document.querySelector('#lyrics'); t.value='第一句\\n第二句'; t.dispatchEvent(new Event('input'))")
+        check("typing lyrics enables analyze + prepare", not js("return document.querySelector('#anBtn').disabled || document.querySelector('#prepBtn').disabled"))
+        check("line counter", "2 行歌詞" in js("return document.querySelector('#lyrCount').textContent"))
+        shot("desktop_ws_unanalyzed")
+        viewport(1280, 900)
+
+    # ---- new-song mode
+    click("#newSongBtn")
+    check("new song: only step 1 active", wait("document.querySelector('#s1').classList.contains('cur')")
+          and all("locked" in step_class(n) for n in (2, 3, 4, 5)))
+    check("new song: url box visible", js("return !document.querySelector('#s1new').hidden"))
+    js("document.querySelector('#url').value='https://example.com/x'")
+    click("#dlBtn")
+    check("bad url rejected", wait("document.querySelector('#urlErr').textContent.includes('youtube')", 5),
+          js("return document.querySelector('#urlErr').textContent"))
+
+    # ---- test_song workspace
+    drv.get(BASE + "/#song=test_song")
+    check("hash opens workspace", wait("document.querySelector('#wsTitle').textContent.includes('test_song')"))
+    check("analyzed: steps 1-3 done", wait("['#s1','#s2','#s3'].every(s => document.querySelector(s).classList.contains('done'))"))
+    check("analyzed: step 4 open, 5 current", "locked" not in step_class(4) and "cur" in step_class(5))
+    check("lyrics loaded into textarea", js("return document.querySelector('#lyrics').value").strip() == LYRICS.strip())
+    check("step 5 player link", "player.html?audio=%2Flibrary%2Ftest_song" in js("return document.querySelector('#goPlayer').href"))
+    check("step 5 show link", "show.html?audio=" in js("return document.querySelector('#goShow').href"))
+
+    click("#descBtn")
+    check("description: no-URL song shows error", wait("document.querySelector('#lyrErr').textContent.length > 0", 15),
+          js("return document.querySelector('#lyrErr').textContent"))
+
+    if not args.skip_prepare:
+        raw = "Lyrics / 가사\nSome English intro line\n" + LYRICS + "\n한국어 가사 한 줄\n"
+        js("const t=document.querySelector('#lyrics'); t.value=arguments[0]; t.dispatchEvent(new Event('input'))", raw)
+        click("#prepBtn")
+        check("prepare job shows progress", wait("!document.querySelector('#prepJob').hidden", 5))
+        ok = wait("document.querySelector('#prepJob .jobst').textContent === '完成' || document.querySelector('#lyrErr').textContent", 900)
+        check("prepare job finishes", ok and not js("return document.querySelector('#lyrErr').textContent"),
+              js("return document.querySelector('#lyrErr').textContent"))
+        got = js("return document.querySelector('#lyrics').value")
+        check("prepared lyrics replace textarea", got != raw and "한국어" not in got, got[:80])
+        check("undo button shown", not js("return document.querySelector('#undoBtn').hidden"))
+        print("  prepared lyrics:\n" + "\n".join("    " + ln for ln in got.splitlines()[:40]))
+        click("#undoBtn")
+        check("undo restores raw text", js("return document.querySelector('#lyrics').value") == raw)
+        check("prepared lyrics not saved to disk",
+              (lib / "test_song" / "test_song.lyrics.txt").read_text(encoding="utf-8") == LYRICS)
+        js("const t=document.querySelector('#lyrics'); t.value=arguments[0]; t.dispatchEvent(new Event('input'))", LYRICS)
+
+    if not args.skip_analyze:
+        tl_mtime = (lib / "test_song" / "test_song.timeline.json").stat().st_mtime
+        click("#anBtn")
+        check("analyze job starts", wait("!document.querySelector('#anJob').hidden", 5))
+        check("analyze button disabled while running", js("return document.querySelector('#anBtn').disabled"))
+        ok = wait("document.querySelector('#anJob .jobst').textContent === '完成' || document.querySelector('#anErr').textContent", 900)
+        check("analyze finishes", ok and not js("return document.querySelector('#anErr').textContent"),
+              js("return document.querySelector('#anErr').textContent"))
+        check("timeline rewritten", (lib / "test_song" / "test_song.timeline.json").stat().st_mtime > tl_mtime)
+        check("analyze log shown", "analyze.py" in js("return document.querySelector('#anJob .log').textContent"))
+        check("steps done after analyze", wait("document.querySelector('#s3').classList.contains('done') && !document.querySelector('#anBtn').disabled", 10))
+
+    # ---- reference + compare
+    js("document.querySelector('#refRaw').value = arguments[0]", REF)
+    click("#refBtn")
+    check("reference summary renders", wait("!document.querySelector('#refSum').hidden && document.querySelector('#refSum pre.chart').textContent.includes('|')", 30),
+          js("return document.querySelector('#refErr').textContent"))
+    check("reference saved", (lib / "test_song" / "test_song.reference.json").exists())
+    check("compare report renders", wait("!document.querySelector('#report').hidden && document.querySelectorAll('#report table.cmp tbody tr').length > 0", 60),
+          js("return document.querySelector('#refErr').textContent"))
+    n_rows = js("return document.querySelectorAll('#report table.cmp tbody tr').length")
+    n_bad = js("return document.querySelectorAll('#report table.cmp tbody tr.bad').length")
+    rep = json.loads((lib / "test_song" / "test_song.compare.json").read_text(encoding="utf-8"))
+    check("compare cached + rows match", n_rows == len(rep["rows"]) and n_bad == sum(1 for r in rep["rows"] if not r["match"]),
+          f"{n_rows} rows, {n_bad} mismatches")
+    main_pct = js("return document.querySelector('#report .stat.main .v').textContent")
+    check("overall % shown", main_pct == f"{round(100 * rep['beat_accuracy']['exact'])}%", main_pct)
+    js("const c=document.querySelector('#onlyBad'); c.checked=true; c.dispatchEvent(new Event('change'))")
+    vis = js("return [...document.querySelectorAll('#report table.cmp tbody tr')].filter(r => !r.hidden).length")
+    check("only-mismatch filter", vis == n_bad, f"{vis} visible")
+    js("const c=document.querySelector('#onlyBad'); c.checked=false; c.dispatchEvent(new Event('change'))")
+    check("step 4 done + accuracy", "done" in step_class(4) and "準確率" in js("return document.querySelector('#s4 .st').textContent"))
+    check("library card accuracy badge", wait(f"document.querySelector(\"{card}\").innerText.includes('準確率')", 5)
+          and "有解答" in js(f"return document.querySelector(\"{card}\").innerText"))
+    lib_json = json.loads(urllib.request.urlopen(BASE + "/api/library").read())
+    e = next(x for x in lib_json if x["slug"] == "test_song")
+    check("/api/library accuracy + has_reference", e["has_reference"] and abs((e["accuracy"] or -1) - rep["beat_accuracy"]["exact"]) < 1e-9)
+    check("desktop workspace: no horizontal overflow", no_overflow())
+    js("document.querySelector('#ws').scrollIntoView()")
+    shot("desktop_ws_report")
+
+    # reload: reference + report come back without re-pasting
+    viewport(1280, 900)
+    drv.get(BASE + "/#song=test_song")
+    check("reload restores reference + report", wait("!document.querySelector('#report').hidden && !document.querySelector('#refSum').hidden", 15))
+    shot("desktop_home")
+
+    # ---- mobile
+    viewport(390, 844)
+    drv.get(BASE + "/")
+    wait("document.querySelectorAll('#lib .card[data-slug]').length > 0")
+    check("mobile home: no horizontal overflow", no_overflow(), js("return document.documentElement.scrollWidth"))
+    hdr = js("const h=document.querySelector('header').getBoundingClientRect(); return h.height")
+    check("mobile header compact", hdr < 110, hdr)
+    js("document.querySelector('#tut').open = true; document.querySelector('#t-show').open = true")
+    check("mobile tutorial: no horizontal overflow", no_overflow())
+    shot("mobile_home")
+    viewport(390, 844)
+    drv.get(BASE + "/#song=test_song")
+    wait("!document.querySelector('#report').hidden", 15)
+    check("mobile workspace: no horizontal overflow", no_overflow(), js("return document.documentElement.scrollWidth"))
+    js("document.querySelector('#ws').scrollIntoView()")
+    shot("mobile_ws")
+    viewport(390, 844)
+    drv.get(BASE + "/#new")
+    wait("!document.querySelector('#ws').hidden")
+    check("mobile new-song: no horizontal overflow", no_overflow())
+    drv.save_screenshot(str(shots / "home_mobile_new.png"))
+
+    # ---- file:// fallback
+    viewport(1280, 900)
+    drv.get((ROOT / "index.html").as_uri())
+    check("file:// shows 請用 start.bat 啟動", wait("!document.querySelector('#noServer').hidden")
+          and "start.bat" in js("return document.querySelector('#noServer').innerText"))
+    drv.save_screenshot(str(shots / "home_file_url.png"))
+
+    # ---- nav links on the other pages
+    for page in ("player.html", "show.html", "download.html"):
+        drv.get(BASE + "/" + page)
+        check(f"{page} links to 首頁", js("return [...document.querySelectorAll('header a')].some(a => a.getAttribute('href') === 'index.html' && a.textContent.includes('首頁'))"))
+
+    errs = [m for m in drv.get_log("browser") if m["level"] == "SEVERE" and "favicon" not in m["message"]
+            and "404" not in m["message"] and "400" not in m["message"]]
+    check("no JS errors", not errs, "; ".join(m["message"][:160] for m in errs[:3]))
+finally:
+    drv.quit()
+    srv.terminate()
+    try:
+        srv.wait(5)
+    except subprocess.TimeoutExpired:
+        srv.kill()
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAIL'}")
+sys.exit(1 if fails else 0)
