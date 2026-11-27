@@ -161,6 +161,22 @@ API（只接受 127.0.0.1／localhost 的 Host 與 Origin，POST 必須是 `appl
 
 ---
 
+## 命令列工具（不開網頁也能用）
+
+```bash
+# 多語影片說明 → 依演唱順序排好的歌詞（會順便做人聲分離與語音辨識，結果快取給分析用）
+python tools/prepare_lyrics.py library/<id>/<id>.mp3 description.txt -o library/<id>/<id>.lyrics.txt
+# 參考解答（Chordify 和弦格 HTML 或 "| Bb | Cm7 F |" 小節文字）→ 乾淨的 JSON
+python tools/answer_clean.py music_answer -o library/<id>/<id>.reference.json
+# 分析結果 vs 參考解答：每拍正確率 + 逐小節對照
+python tools/compare_reference.py library/<id>/<id>.timeline.json library/<id>/<id>.reference.json --rows 40
+```
+
+參考解答本身也是自動產生的（Chordify 約七到九成準），而且用字較簡單（不寫 sus、slash），所以主要看 **majmin**（根音＋大小調相同）；
+exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法而偏低。實測《主我神》：majmin 87%、exact 53%、根音 88%。
+
+---
+
 ## 運作方式
 
 ```

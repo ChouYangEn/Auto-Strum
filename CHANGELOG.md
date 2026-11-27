@@ -20,6 +20,15 @@
 - `server.py`：`/api/song/<slug>`、`/api/lyrics/prepare`、`/api/reference`、`/api/compare/<slug>`；`meta.json` 存影片說明；
   曲庫多 `has_reference`／`accuracy`；`--library`、`--open` 選項；job 多 `result` 欄位
 - player / show / download 標題列加「首頁」連結；`tests/home_e2e.py`
+- 解答清理 `autostrum/reference.py` + `tools/answer_clean.py`：Chordify 和弦格 HTML 或 `| C | G |` 小節文字 → 每拍和弦、調性、小節表
+- 解答比對 `autostrum/compare.py` + `tools/compare_reference.py`：DTW 對齊拍點（容許參考答案某些段落拍格加倍／減半），
+  回報 exact / majmin / root 每拍正確率與逐小節對照
+- 歌詞整理 `autostrum/lyrics_prep.py` + `tools/prepare_lyrics.py`：從多語影片說明只取中文行，用 Whisper 逐字稿找出各段實際演唱順序
+  （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
+
+### Changed
+- 內建和弦辨識的先驗：七和弦不再扣分、sus 扣分加重（-0.10）。以使用者提供的《主我神》Chordify 解答（709 拍）與合成測試歌掃 54 組參數：
+  真歌 majmin 79% → 87%、exact 42% → 53%；合成歌 exact 83% → 87%
 
 ### Fixed
 - `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息
