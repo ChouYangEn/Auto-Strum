@@ -4,3 +4,4 @@ __pycache__/
 tests/out*/
 tests/out*.log
 tests/data/*.wav
+library/

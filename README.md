@@ -102,6 +102,26 @@ python analyze.py song.mp3 lyrics.txt
 
 ---
 
+## YouTube 下載
+
+本機小工具：貼 YouTube 網址 → 下載成 mp3 → 貼歌詞按「分析」→ 直接在播放器開啟。
+
+```bash
+python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000 可改
+# 瀏覽器開 http://127.0.0.1:8765/download.html
+```
+
+1. 貼上單一影片網址（youtube.com / youtu.be / music.youtube.com；不下載播放清單），可先「預覽」標題、縮圖、長度，再按「下載 mp3」（有進度條）。
+2. 下載完成後貼歌詞（格式同上面的 `lyrics.txt`），按「分析」：伺服器在背景執行 `analyze.py`，即時顯示 log。
+3. 完成後按「在播放器開啟」→ `player.html?audio=…&timeline=…`，不用再拖檔案。
+
+檔案放在 `library/<影片 id>/`（已加入 `.gitignore`）：`<id>.mp3`、`meta.json`（標題、網址、長度、上傳者、下載時間）、`<id>.lyrics.txt`，以及分析輸出 `<id>.timeline.json / .lrc / .ass / .mst`。下方「曲庫」列出所有已下載的歌。
+
+- 依賴：`yt-dlp` + `imageio-ffmpeg`（已列在 `requirements.txt`；後者內含 ffmpeg 執行檔，**不需另裝系統 ffmpeg**）。伺服器本身只用 Python 標準庫。
+- 一律轉成 mp3（分析流程用 soundfile 讀 mp3，不需 ffmpeg；m4a/webm 讀不了）。
+- YouTube 常改版，下載失敗時先 `pip install -U yt-dlp`。yt-dlp 建議安裝 JS runtime（deno）以取得完整格式；沒有也能下載音訊，只會顯示警告。需要登入／年齡限制／會員限定的影片無法下載。
+- 請只下載你有權使用的內容。
+
 ## 運作方式
 
 ```
