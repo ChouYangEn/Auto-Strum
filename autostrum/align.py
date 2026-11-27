@@ -452,7 +452,8 @@ def _repair_outliers(starts, ends, line_of, units, nlines):
 
 # ------------------------------------------------------------------ main entry
 def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_model="large-v3",
-                 use_asr=True, asr_prompt=False, min_conf=0.25, window_pad=2.5, log=print):
+                 use_asr=True, asr_prompt=False, min_conf=0.25, window_pad=2.5, work_dir=None,
+                 log=print):
     from .audio import load_audio
 
     if lang == "auto":
@@ -479,7 +480,12 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
     if use_asr:
         try:
             prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
-            segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
+            if work_dir is not None and not prompt:
+                from .lyrics_prep import cached_asr
+
+                segs = cached_asr(vocals_path, work_dir, lang, device, asr_model, log=log)
+            else:
+                segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
             log(f"  ASR: {len(segs)} segments (used for rough positions only)")
             asr_units = asr_token_times(segs, model, logp, lang)
             match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])

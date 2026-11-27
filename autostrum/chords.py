@@ -54,6 +54,11 @@ def _autochord(path, duration, log):
 
 
 HARM_DECAY = 0.7  # partial amplitude decay of the note templates (Chordino uses 0.7)
+# log-prior per quality (added to the template cosine); slash chords get SLASH_PRIOR extra
+QPRIOR = {"": 0.0, "m": 0.0, "7": -0.04, "maj7": -0.045, "m7": -0.04, "sus4": -0.06, "sus2": -0.07}
+SLASH_PRIOR = -0.05
+BASS_W = 0.15       # weight of the bass-register evidence for the chord's bass note
+SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
 
 
 def _note_activations(y, sr, hop, log=print):
@@ -111,7 +116,7 @@ def _builtin(path, duration, log):
 
     # states: every root x quality, in root position and with each other chord tone in the bass
     labels, temps, prior, bass_pc = [], [], [], []
-    qprior = {"": 0.0, "m": 0.0, "7": -0.04, "maj7": -0.045, "m7": -0.04, "sus4": -0.06, "sus2": -0.07}
+    qprior = QPRIOR
     for q, ivs in QUALITIES.items():
         for r in range(12):
             v = np.zeros(12)
@@ -123,13 +128,13 @@ def _builtin(path, duration, log):
                 b = (r + biv) % 12
                 temps.append(v)
                 labels.append(chord_name(r, q, None if bi == 0 else b))
-                prior.append(qprior[q] + (0.0 if bi == 0 else -0.05))
+                prior.append(qprior[q] + (0.0 if bi == 0 else SLASH_PRIOR))
                 bass_pc.append(b)
     T = np.array(temps)
     X = treble - treble.mean(0, keepdims=True)
     X = X / (np.linalg.norm(X, axis=0, keepdims=True) + 1e-9)
     bn = bass / (bass.max(0, keepdims=True) + 1e-9)
-    em = T @ X + np.array(prior)[:, None] + 0.15 * bn[np.array(bass_pc)]
+    em = T @ X + np.array(prior)[:, None] + BASS_W * bn[np.array(bass_pc)]
     ref = np.median(energy[energy > 0]) if np.any(energy > 0) else 1.0
     silent = energy < 0.05 * ref
     em = np.vstack([em, np.where(silent, 2.0, -0.3)[None]])
@@ -137,7 +142,7 @@ def _builtin(path, duration, log):
 
     # Viterbi with a flat switching penalty
     S, F = em.shape
-    pen = 0.5
+    pen = SWITCH_PEN
     delta = em[:, 0].copy()
     back = np.zeros((F, S), dtype=np.int32)
     ar = np.arange(S)
