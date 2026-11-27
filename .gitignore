@@ -1,6 +1,38 @@
+# Python
 .venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Analysis pipeline outputs (analyze.py writes <out-dir>/<stem>_work/)
 *_work/
+
+# Downloaded songs + their analysis outputs (YouTube downloader)
+library/
+
+# Tests: generated audio / outputs / screenshots (regenerate with tests/make_test_song.py)
 tests/out*/
 tests/out*.log
 tests/data/*.wav
+player_desktop.png
+player_mobile.png
+
+# Audio outside tests is user material (copyrighted songs) - never commit
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.webm
+
+# Claude Code agent worktrees / local settings
+.claude/worktrees/
+.claude/settings.local.json
+
+# Editor / OS cruft
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

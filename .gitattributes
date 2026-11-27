@@ -1,0 +1,28 @@
+# Deterministic line endings regardless of core.autocrlf:
+# text is stored and checked out as LF on every platform.
+* text=auto eol=lf
+
+*.py            text eol=lf
+*.html          text eol=lf
+*.md            text eol=lf
+*.json          text eol=lf
+*.txt           text eol=lf
+*.js            text eol=lf
+*.css           text eol=lf
+*.mst           text eol=lf
+*.lrc           text eol=lf
+*.ass           text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+download_for_me text eol=lf
+
+# Binaries: never diff/merge/convert
+*.wav   binary
+*.mp3   binary
+*.m4a   binary
+*.flac  binary
+*.ogg   binary
+*.png   binary
+*.jpg   binary
+*.ckpt  binary
+*.bin   binary
