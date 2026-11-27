@@ -146,7 +146,8 @@ def main(argv=None):
     else:
         lyrics, lang = align_lyrics(lines, vocals, duration, lang=args.lang, device=device,
                                     asr_model=args.asr_model, use_asr=not args.no_asr,
-                                    asr_prompt=args.asr_prompt, min_conf=args.min_confidence, log=log)
+                                    asr_prompt=args.asr_prompt, min_conf=args.min_confidence,
+                                    work_dir=work, log=log)
         _save(work / "align.json", {"lyrics": lyrics, "lang": lang}, key=akey)
     timings["A4_alignment"] = time.time() - t0
 
