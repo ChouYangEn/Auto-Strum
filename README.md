@@ -56,6 +56,14 @@ pip install -r requirements.txt
 
 ## 使用
 
+### 最快上手
+
+1. 照上面「安裝」建好 `.venv`（只要一次）。
+2. **雙擊 `start.bat`**：黑色視窗是伺服器記錄（別關，`Ctrl+C` 結束），瀏覽器會自動開 `http://127.0.0.1:8765/` 首頁。
+3. 照首頁的「使用教學」做：**＋ 新增歌曲** → 工作區五個步驟（下載 → 歌詞〔可「從影片說明帶入」再「整理歌詞」〕→ 分析 → 選用：貼參考解答看準確率 → 開啟播放器／歌譜放映）。曲庫卡片可直接開播放器、歌譜／放映或回到工作區。
+
+以下是命令列與各頁面的細節。
+
 ### 階段 A：分析
 
 ```bash
@@ -108,19 +116,37 @@ python analyze.py song.mp3 lyrics.txt
 
 ```bash
 python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000 可改
-# 瀏覽器開 http://127.0.0.1:8765/download.html
+#   --open             自動開瀏覽器；埠上已經有 AutoStrum 在跑就只開瀏覽器（start.bat 用這個）
+#   --library DIR      曲庫資料夾（預設 ./library）
+# 瀏覽器開 http://127.0.0.1:8765/   （首頁：教學 + 曲庫 + 工作區；download.html 是舊的單頁版本）
 ```
 
 1. 貼上單一影片網址（youtube.com / youtu.be / music.youtube.com；不下載播放清單），可先「預覽」標題、縮圖、長度，再按「下載 mp3」（有進度條）。
 2. 下載完成後貼歌詞（格式同上面的 `lyrics.txt`），按「分析」：伺服器在背景執行 `analyze.py`，即時顯示 log。
 3. 完成後按「在播放器開啟」→ `player.html?audio=…&timeline=…`，不用再拖檔案。
 
-檔案放在 `library/<影片 id>/`（已加入 `.gitignore`）：`<id>.mp3`、`meta.json`（標題、網址、長度、上傳者、下載時間）、`<id>.lyrics.txt`，以及分析輸出 `<id>.timeline.json / .lrc / .ass / .mst`。下方「曲庫」列出所有已下載的歌。
+檔案放在 `library/<影片 id>/`（已加入 `.gitignore`）：`<id>.mp3`、`meta.json`（標題、網址、長度、上傳者、下載時間、影片說明）、`<id>.lyrics.txt`，分析輸出 `<id>.timeline.json / .lrc / .ass / .mst`，以及選用的 `<id>.reference.json`、`<id>.compare.json`。下方「曲庫」列出所有已下載的歌。
 
 - 依賴：`yt-dlp` + `imageio-ffmpeg`（已列在 `requirements.txt`；後者內含 ffmpeg 執行檔，**不需另裝系統 ffmpeg**）。伺服器本身只用 Python 標準庫。
 - 一律轉成 mp3（分析流程用 soundfile 讀 mp3，不需 ffmpeg；m4a/webm 讀不了）。
 - YouTube 常改版，下載失敗時先 `pip install -U yt-dlp`。yt-dlp 建議安裝 JS runtime（deno）以取得完整格式；沒有也能下載音訊，只會顯示警告。需要登入／年齡限制／會員限定的影片無法下載。
 - 請只下載你有權使用的內容。
+
+API（只接受 127.0.0.1／localhost 的 Host 與 Origin，POST 必須是 `application/json`）：
+
+| 端點 | 說明 |
+|---|---|
+| `POST /api/info {"url"}` | 影片標題、長度、縮圖、是否已在曲庫 |
+| `POST /api/download {"url"}` → `{"job"}` | 下載成 mp3；`meta.json` 另存影片說明 `description` |
+| `POST /api/analyze {"slug","lyrics"}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py` |
+| `POST /api/lyrics/prepare {"slug","raw"}` → `{"job"}` | 從多語原文擷取中文歌詞、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py`，共用 `<slug>_work` 的人聲分離與 ASR 快取）；結果在 job 的 `result`，**不會自動存檔** |
+| `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（如 Chordify 和弦格 HTML），存 `<slug>.reference.json` |
+| `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
+| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
+| `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
+| `GET /api/library` | 曲庫清單（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
+
+分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
 
 ## 歌譜檢視與放映（show.html）
 
@@ -200,6 +226,7 @@ python tests/make_test_song.py tests/data en       # 英文版
 python analyze.py tests/data/test_song.wav tests/data/test_song.lyrics.txt --out-dir tests/out
 python tests/evaluate.py tests/out/test_song.timeline.json tests/data/test_song.truth.json tests/data/test_song.lyrics.txt
 python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline.json   # 需 pip install selenium + Chrome
+python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
 ```
 
 最近一次結果（`evaluate.py`；抽樣 = 隨機 20 字）：

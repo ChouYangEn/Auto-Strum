@@ -14,6 +14,12 @@
   （16:9 大字、樂團 / 會眾、黑 / 深 / 淺主題、跟音檔自動換頁或簡報筆手動換頁、黑幕、觀眾視窗同步）
 - `player.html`：支援 `?audio=&timeline=` 直接載入；標題列連到下載頁與歌譜／放映（帶著目前的歌曲）
 - `tests/show_e2e.py`
+- 首頁 `index.html`（`/`）：「怎麼運作」流程、可收合的使用教學、曲庫卡片（狀態徽章、準確率、開播放器／歌譜放映／工作區）、
+  單首歌的工作區五步驟（下載 → 歌詞〔從影片說明帶入、整理歌詞〕→ 分析 → 參考解答比對 → 練習／放映）；用 file:// 開啟時提示用 start.bat
+- `start.bat`：雙擊啟動伺服器並開瀏覽器（已在執行就只開瀏覽器；沒有 `.venv` 時顯示安裝步驟）
+- `server.py`：`/api/song/<slug>`、`/api/lyrics/prepare`、`/api/reference`、`/api/compare/<slug>`；`meta.json` 存影片說明；
+  曲庫多 `has_reference`／`accuracy`；`--library`、`--open` 選項；job 多 `result` 欄位
+- player / show / download 標題列加「首頁」連結；`tests/home_e2e.py`
 
 ### Fixed
 - `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息

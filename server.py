@@ -1,24 +1,31 @@
 #!/usr/bin/env python
 """AutoStrum local server: static files + YouTube download + analysis jobs.
 
-    python server.py [--port 8765]
+    python server.py [--port 8765] [--library DIR] [--open]
 
-Then open http://127.0.0.1:8765/download.html
+Then open http://127.0.0.1:8765/   (home: tutorial + library + per-song workspace)
 
 Binds to 127.0.0.1 only. Standard library + yt-dlp / imageio-ffmpeg (imported lazily, only
 when a download is requested). Library layout (relative to this file):
 
     library/<slug>/<slug>.mp3          slug = YouTube video id
-    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at"}
+    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"}
     library/<slug>/<slug>.lyrics.txt   written by /api/analyze
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
+    library/<slug>/<slug>.reference.json  cleaned reference chords (POST /api/reference)
+    library/<slug>/<slug>.compare.json    cached accuracy report (GET /api/compare/<slug>)
 
 API:
     POST /api/info      {"url"}            -> {"title","duration","thumbnail","uploader","video_id"}
     POST /api/download  {"url"}            -> {"job": id}
     POST /api/analyze   {"slug","lyrics"}  -> {"job": id}
-    GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind"}
-    GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",...}]
+    POST /api/lyrics/prepare {"slug","raw"} -> {"job": id}   job result = arranged lyrics text (not saved)
+    POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
+    GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
+    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags (+ YouTube description, fetched if ?fetch=1)
+    GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
+    GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
+                                               "has_reference","accuracy" (majmin),"accuracy_exact",...}]
 """
 from __future__ import annotations
 
@@ -67,7 +74,8 @@ ANALYZE_SEM = threading.Semaphore(1)   # one GPU analysis at a time
 
 def new_job(kind: str, slug: str | None = None) -> dict:
     job = {"id": uuid.uuid4().hex[:12], "kind": kind, "status": "queued", "progress": 0.0,
-           "log": collections.deque(maxlen=300), "slug": slug, "error": None, "created": time.time()}
+           "log": collections.deque(maxlen=300), "slug": slug, "error": None, "result": None,
+           "created": time.time()}
     with JOBS_LOCK:
         JOBS[job["id"]] = job
     return job
@@ -84,7 +92,7 @@ def job_view(job: dict, n: int = 40) -> dict:
     with JOBS_LOCK:
         return {"id": job["id"], "kind": job["kind"], "status": job["status"],
                 "progress": round(float(job["progress"]), 4), "log": list(job["log"])[-n:],
-                "slug": job["slug"], "error": job["error"]}
+                "slug": job["slug"], "error": job["error"], "result": job.get("result")}
 
 
 def run_job(job: dict, sem: threading.Semaphore, fn):
@@ -210,7 +218,8 @@ def download_job(url: str):
             raise RuntimeError("找不到轉出的 mp3（ffmpeg 轉檔失敗？）")
         meta = {"slug": vid, "title": info.get("title") or vid, "url": info.get("webpage_url") or url,
                 "video_id": vid, "duration": info.get("duration"), "uploader": info.get("uploader"),
-                "downloaded_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+                "downloaded_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "description": info.get("description") or ""}
         old = read_meta(out)
         if old.get("downloaded_at") and mp3.exists():
             meta["downloaded_at"] = old["downloaded_at"]
@@ -225,6 +234,25 @@ def download_job(url: str):
 STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done:", 0.98)]
 
 
+def run_proc(job: dict, cmd: list, on_line) -> int:
+    """Run a Python helper as a child process (so GPU memory is freed when it ends), streaming
+    its output lines (tqdm \r-bars split) to on_line(line). Returns the exit code."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                            bufsize=1, **kw)
+    job["pid"] = proc.pid
+    for line in proc.stdout:
+        for part in line.split("\r"):  # tqdm bars
+            part = part.strip()
+            if part:
+                on_line(part)
+    return proc.wait()
+
+
 def analyze_job(slug: str, title: str | None):
     def fn(job):
         d = LIBRARY / slug
@@ -232,25 +260,15 @@ def analyze_job(slug: str, title: str | None):
                "--out-dir", str(d)]
         if title:
             cmd += ["--title", title]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         job_log(job, "執行 analyze.py …")
-        kw = {}
-        if os.name == "nt":
-            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-                                bufsize=1, **kw)
-        job["pid"] = proc.pid
-        for line in proc.stdout:
-            for part in line.split("\r"):  # tqdm bars
-                part = part.strip()
-                if not part:
-                    continue
-                job_log(job, part)
-                for tag, p in STAGES:
-                    if part.startswith(tag):
-                        job["progress"] = max(job["progress"], p)
-        rc = proc.wait()
+
+        def on_line(part):
+            job_log(job, part)
+            for tag, p in STAGES:
+                if part.startswith(tag):
+                    job["progress"] = max(job["progress"], p)
+
+        rc = run_proc(job, cmd, on_line)
         if rc != 0:
             raise RuntimeError(f"analyze.py 結束碼 {rc}")
         if not (d / f"{slug}.timeline.json").exists():
@@ -259,7 +277,195 @@ def analyze_job(slug: str, title: str | None):
     return fn
 
 
+PREPARE = ROOT / "tools" / "prepare_lyrics.py"
+
+
+def lyrics_prep_job(slug: str, raw: str):
+    def fn(job):
+        d = LIBRARY / slug
+        work = d / f"{slug}_work"  # same work dir as analyze.py: stems + asr.json are shared
+        work.mkdir(parents=True, exist_ok=True)
+        raw_p, out_p = work / f"_prep_{job['id']}.raw.txt", work / f"_prep_{job['id']}.out.txt"
+        raw_p.write_text(raw, encoding="utf-8")
+        cmd = [sys.executable, "-u", str(PREPARE), str(d / f"{slug}.mp3"), str(raw_p), "-o", str(out_p),
+               "--work-dir", str(work)]
+        job["progress"] = 0.02
+        job_log(job, "整理歌詞：擷取中文歌詞行，並用語音辨識排出實際演唱順序 …")
+        st = {"stage": "sep", "done": False}
+
+        def on_line(line):
+            if st["done"]:  # the script echoes the result text after "sung order"; keep the log short
+                if line.startswith("->"):
+                    job_log(job, line)
+                return
+            job_log(job, line)
+            if line.startswith("sung order:") or "sung order:" in line[:20]:
+                job["progress"] = max(job["progress"], 0.97)
+                st["done"] = True
+            elif "stanza(s)" in line:
+                job["progress"] = max(job["progress"], 0.03)
+            elif "[cache] vocals" in line:
+                st["stage"] = "asr"
+                job["progress"] = max(job["progress"], 0.40)
+            elif "[cache] asr" in line:
+                st["stage"] = "match"
+                job["progress"] = max(job["progress"], 0.85)
+            elif line.startswith("stanza "):
+                st["stage"] = "match"
+                job["progress"] = min(0.96, max(job["progress"], 0.85) + 0.02)
+            elif st["stage"] == "sep":
+                m = re.search(r"(\d{1,3})%\|", line)  # demucs tqdm bar
+                if m:
+                    job["progress"] = max(job["progress"], 0.40 * min(100, int(m.group(1))) / 100)
+                    if int(m.group(1)) >= 100:
+                        st["stage"] = "asr"
+            elif st["stage"] == "asr":  # no fine-grained ASR progress: creep towards 85 %
+                job["progress"] = max(job["progress"], min(0.84, max(job["progress"], 0.42) + 0.01))
+
+        try:
+            rc = run_proc(job, cmd, on_line)
+            if rc != 0:
+                raise RuntimeError(f"prepare_lyrics.py 結束碼 {rc}")
+            text = out_p.read_text(encoding="utf-8") if out_p.exists() else ""
+        finally:
+            raw_p.unlink(missing_ok=True)
+            out_p.unlink(missing_ok=True)
+        if not text.strip():
+            raise RuntimeError("整理結果是空的")
+        job["result"] = text.replace("\r\n", "\n").strip() + "\n"
+        n = sum(1 for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("["))
+        job_log(job, f"完成：{n} 行歌詞（尚未存檔，請檢查後再按「分析」）")
+
+    return fn
+
+
+def job_busy(slug: str, kinds=("analyze", "lyrics")) -> bool:
+    with JOBS_LOCK:
+        return any(j["kind"] in kinds and j["slug"] == slug and j["status"] in ("queued", "running")
+                   for j in JOBS.values())
+
+
+def active_jobs(slug: str) -> list[dict]:
+    """Queued/running jobs of a song, so a reloaded page can resume showing their progress."""
+    with JOBS_LOCK:
+        jobs = [j for j in JOBS.values() if j["slug"] == slug and j["status"] in ("queued", "running")]
+    return [{"id": j["id"], "kind": j["kind"], "status": j["status"]} for j in jobs]
+
+
 # ------------------------------------------------------------------ library
+
+def song_dir(slug) -> Path:
+    if not isinstance(slug, str) or not SLUG_RE.match(slug):
+        raise ValueError("slug 不合法")
+    return LIBRARY / slug
+
+
+def read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def cached_compare(d: Path, slug: str):
+    """The cached compare report if it is newer than both inputs, else None."""
+    c = d / f"{slug}.compare.json"
+    t = _mtime(c)
+    if not t or t < _mtime(d / f"{slug}.timeline.json") or t < _mtime(d / f"{slug}.reference.json"):
+        return None
+    return read_json(c)
+
+
+def compare_song(slug: str) -> dict | None:
+    d = song_dir(slug)
+    tl_p, ref_p = d / f"{slug}.timeline.json", d / f"{slug}.reference.json"
+    if not tl_p.exists() or not ref_p.exists():
+        return None
+    rep = cached_compare(d, slug)
+    if rep is None:
+        from autostrum.compare import compare_timeline
+
+        tl, ref = read_json(tl_p), read_json(ref_p)
+        if tl is None or ref is None:
+            raise ValueError("timeline.json 或 reference.json 讀取失敗")
+        rep = compare_timeline(tl, ref)
+        (d / f"{slug}.compare.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rep
+
+
+def accuracy_of(rep, kind: str = "majmin") -> float | None:
+    """Headline accuracy: per-beat chord match at major/minor level (the reference vocabulary is
+    simpler than ours, so 'exact' is shown as a secondary number)."""
+    try:
+        return float(rep["beat_accuracy"][kind])
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+def reference_view(d: Path, slug: str) -> dict | None:
+    ref = read_json(d / f"{slug}.reference.json")
+    if ref is None:
+        return None
+    from autostrum import reference
+
+    return {"summary": reference.summary(ref), "chart": reference.chart_text(ref)}
+
+
+def fetch_description(d: Path, meta: dict) -> str:
+    url = meta.get("url")
+    if not url:
+        raise ValueError("這首歌沒有 YouTube 網址，無法取得影片說明")
+    info = fetch_info(validate_url(url))
+    meta["description"] = info.get("description") or ""
+    (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return meta["description"]
+
+
+def song_view(slug: str, fetch: bool = False) -> dict | None:
+    d = song_dir(slug)
+    if not (d / f"{slug}.mp3").exists():
+        return None
+    m = read_meta(d)
+    out = dict(m)
+    out.setdefault("slug", slug)
+    out.setdefault("title", slug)
+    err = None
+    if fetch and not m.get("description"):
+        try:
+            fetch_description(d, m)
+            out["description"] = m["description"]
+        except Exception as e:  # noqa: BLE001 - shown to the user
+            err = str(e) or e.__class__.__name__
+    tl = d / f"{slug}.timeline.json"
+    lyr = d / f"{slug}.lyrics.txt"
+    out.update({
+        "audio": f"/library/{slug}/{slug}.mp3",
+        "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
+        "has_lyrics": lyr.exists(),
+        "lyrics": lyr.read_text(encoding="utf-8") if lyr.exists() else "",
+        "description_error": err,
+        "has_reference": (d / f"{slug}.reference.json").exists(),
+        "jobs": active_jobs(slug),
+    })
+    rep = cached_compare(d, slug) if tl.exists() else None
+    out["accuracy"] = accuracy_of(rep)
+    out["accuracy_exact"] = accuracy_of(rep, "exact")
+    if out["has_reference"]:
+        try:
+            out["reference"] = reference_view(d, slug)
+        except Exception as e:  # noqa: BLE001 - module missing / bad file: UI just hides the summary
+            out["reference"] = None
+            out["reference_error"] = str(e)
+    return out
+
+
 
 def read_meta(d: Path) -> dict:
     try:
@@ -284,8 +490,13 @@ def library_list() -> list[dict]:
             "audio": f"/library/{slug}/{slug}.mp3",
             "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
             "has_lyrics": (d / f"{slug}.lyrics.txt").exists(),
+            "has_reference": (d / f"{slug}.reference.json").exists(),
+            "_rep": cached_compare(d, slug) if tl.exists() else None,
             "_t": m.get("downloaded_at") or "",
         })
+    for e in out:
+        r = e.pop("_rep")
+        e["accuracy"], e["accuracy_exact"] = accuracy_of(r), accuracy_of(r, "exact")
     out.sort(key=lambda e: e.pop("_t"), reverse=True)
     return out
 
@@ -348,6 +559,22 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/library":
             return self._json(library_list())
+        m = re.fullmatch(r"/api/song/([A-Za-z0-9_-]{1,64})", path)
+        if m:
+            fetch = "fetch=1" in (urlparse(self.path).query or "")
+            if fetch and (not self._origin_ok() or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                return self._err(403, "forbidden origin")
+            v = song_view(m.group(1), fetch=fetch)
+            return self._json(v) if v else self._err(404, "曲庫中沒有這首歌")
+        m = re.fullmatch(r"/api/compare/([A-Za-z0-9_-]{1,64})", path)
+        if m:
+            try:
+                rep = compare_song(m.group(1))
+            except ValueError as e:
+                return self._err(400, str(e))
+            except Exception as e:  # noqa: BLE001
+                return self._err(500, f"比對失敗：{e}")
+            return self._json(rep) if rep is not None else self._err(404, "需要先分析並貼上參考解答")
         m = re.fullmatch(r"/api/jobs/([0-9a-f]{1,32})", path)
         if m:
             job = JOBS.get(m.group(1))
@@ -397,16 +624,44 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if not isinstance(lyrics, str) or not lyrics.strip():
                     raise ValueError("請先貼上歌詞")
-                with JOBS_LOCK:
-                    busy = any(j["kind"] == "analyze" and j["slug"] == slug and j["status"] in ("queued", "running")
-                               for j in JOBS.values())
-                if busy:
-                    return self._err(409, "這首歌正在分析中")
+                if job_busy(slug):
+                    return self._err(409, "這首歌正在分析／整理歌詞中")
                 text = lyrics.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
                 (d / f"{slug}.lyrics.txt").write_text(text, encoding="utf-8")
                 job = new_job("analyze", slug)
                 run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title")))
                 return self._json({"job": job["id"]})
+            if path == "/api/lyrics/prepare":
+                slug, raw = body.get("slug"), body.get("raw")
+                d = song_dir(slug)
+                if not (d / f"{slug}.mp3").exists():
+                    return self._err(404, "曲庫中沒有這首歌")
+                if not isinstance(raw, str) or not raw.strip():
+                    raise ValueError("請先貼上（或從影片說明帶入）原始歌詞")
+                if job_busy(slug):
+                    return self._err(409, "這首歌正在分析／整理歌詞中")
+                job = new_job("lyrics", slug)
+                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw))  # shares the GPU slot
+                return self._json({"job": job["id"]})
+            if path == "/api/reference":
+                slug, raw = body.get("slug"), body.get("raw")
+                d = song_dir(slug)
+                if not (d / f"{slug}.mp3").exists():
+                    return self._err(404, "曲庫中沒有這首歌")
+                if not isinstance(raw, str) or not raw.strip():
+                    raise ValueError("請先貼上參考解答")
+                from autostrum import reference
+
+                try:
+                    ref = reference.clean_reference(raw)
+                except ValueError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    raise ValueError(f"看不懂這份解答：{e}") from e
+                (d / f"{slug}.reference.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1),
+                                                          encoding="utf-8")
+                (d / f"{slug}.compare.json").unlink(missing_ok=True)
+                return self._json({"summary": reference.summary(ref), "chart": reference.chart_text(ref)})
         except ValueError as e:
             return self._err(400, str(e))
         return self._err(404, "unknown endpoint")
@@ -417,15 +672,16 @@ class Handler(BaseHTTPRequestHandler):
         parts = [p for p in rel.replace("\\", "/").split("/") if p]
         if any(p in ("..", ".") or p.startswith(".") or ":" in p for p in parts):
             return self._err(404, "not found")
-        target = (ROOT.joinpath(*parts)).resolve() if parts else ROOT / "index.html"
+        base = ROOT
+        if parts and parts[0] == "library":  # the song library may live elsewhere (--library)
+            base, parts = LIBRARY.resolve(), parts[1:]
+        target = (base.joinpath(*parts)).resolve() if parts else base / "index.html"
         try:
-            target.relative_to(ROOT)
+            target.relative_to(base)
         except ValueError:
             return self._err(404, "not found")
         if target.is_dir():
             target = target / "index.html"
-        if rel == "index.html" and not target.exists():
-            return self._send(302, b"", "text/plain", {"Location": "/download.html"})
         if not target.is_file():
             return self._err(404, "not found")
         ctype = MIME.get(target.suffix.lower(), "application/octet-stream")
@@ -476,6 +732,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second server bind the same port silently; we want EADDRINUSE.
+    allow_reuse_address = os.name != "nt"
 
     def handle_error(self, request, client_address):
         # browsers routinely abort <audio> range requests when seeking: not an error
@@ -486,16 +744,52 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def already_running(port: int) -> bool:
+    """True if an AutoStrum server answers on this port."""
+    import http.client
+
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        c.request("GET", "/api/library")
+        r = c.getresponse()
+        r.read()
+        return (r.getheader("Server") or "").startswith("AutoStrum")
+    except OSError:
+        return False
+
+
 def main(argv=None):
+    global LIBRARY
     ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
+    ap.add_argument("--library", default=str(LIBRARY), help="song library folder (default: ./library)")
+    ap.add_argument("--open", action="store_true",
+                    help="open the browser; if AutoStrum already runs on the port, just open it and exit")
     args = ap.parse_args(argv)
-    LIBRARY.mkdir(exist_ok=True)
-    srv = Server(("127.0.0.1", args.port), Handler)
+    LIBRARY = Path(args.library).resolve()
+    LIBRARY.mkdir(parents=True, exist_ok=True)
+    url = f"http://127.0.0.1:{args.port}/"
+    try:
+        srv = Server(("127.0.0.1", args.port), Handler)
+    except OSError as e:
+        if already_running(args.port):
+            print(f"AutoStrum 已經在執行中：{url}", flush=True)
+            if args.open:
+                import webbrowser
+
+                webbrowser.open(url)
+            return 0
+        print(f"無法使用埠 {args.port}（{e}）。請改用 --port 其他號碼。", file=sys.stderr, flush=True)
+        return 1
     srv.daemon_threads = True
     srv.quiet = args.quiet
-    print(f"AutoStrum server: http://127.0.0.1:{args.port}/download.html  (Ctrl+C 結束)", flush=True)
+    print(f"AutoStrum server: {url}  (Ctrl+C 結束)", flush=True)
+    print(f"曲庫資料夾：{LIBRARY}", flush=True)
+    if args.open:
+        import webbrowser
+
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
