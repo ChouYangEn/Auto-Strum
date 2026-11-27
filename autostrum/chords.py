@@ -55,7 +55,7 @@ def _autochord(path, duration, log):
 
 HARM_DECAY = 0.7  # partial amplitude decay of the note templates (Chordino uses 0.7)
 # log-prior per quality (added to the template cosine); slash chords get SLASH_PRIOR extra
-QPRIOR = {"": 0.0, "m": 0.0, "7": -0.04, "maj7": -0.045, "m7": -0.04, "sus4": -0.06, "sus2": -0.07}
+QPRIOR = {"": 0.0, "m": 0.0, "7": 0.0, "maj7": -0.005, "m7": 0.0, "sus4": -0.10, "sus2": -0.11}  # tuned: see CHANGELOG
 SLASH_PRIOR = -0.05
 BASS_W = 0.15       # weight of the bass-register evidence for the chord's bass note
 SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
