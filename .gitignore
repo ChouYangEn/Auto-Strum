@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*_work/
+tests/out*/
+tests/out*.log
+tests/data/*.wav

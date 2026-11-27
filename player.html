@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AutoStrum Player</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--faint)}
+button.on{background:var(--hl);color:#1a1205;border-color:var(--hl)}
+select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=number]{width:5.2em}
+input[type=range]{accent-color:var(--hl)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .meta .k{color:var(--fg);cursor:pointer;border-bottom:1px dashed var(--faint)}
+main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px;
+  grid-template-columns:1fr 340px;grid-template-areas:"ly ly" "st ch" "ct ch" "chart chart"}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+#lyrics{grid-area:ly;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center}
+#secLabel{color:var(--dim);font-size:13px;letter-spacing:.08em;text-transform:uppercase;min-height:1.2em}
+#lyCur{font-size:clamp(26px,5.2vw,46px);font-weight:700;line-height:1.35;min-height:1.4em}
+#lyNext{font-size:clamp(16px,2.6vw,22px);color:var(--faint);min-height:1.4em}
+.w{--p:0;background:linear-gradient(90deg,var(--hl) calc(var(--p)*100%),var(--fg) calc(var(--p)*100%));
+  -webkit-background-clip:text;background-clip:text;color:transparent;white-space:pre-wrap}
+.w.sung{--p:1}
+.w.unc{text-decoration:underline dotted var(--faint);text-underline-offset:6px}
+#lyCur.empty{color:var(--faint);font-size:20px;font-weight:400}
+#chordPanel{grid-area:ch;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+.chordNow{grid-column:1/3;display:flex;align-items:center;gap:14px}
+#chordName{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;cursor:pointer;color:var(--hl);min-width:2ch}
+#chordName:hover{text-decoration:underline dotted}
+#chordSub{color:var(--dim);font-size:13px;line-height:1.5}
+#diagram svg{width:100%;max-width:170px;height:auto;display:block;margin:auto}
+.nextBox{border-left:1px solid var(--line);padding-left:10px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.nextBox .lab{color:var(--dim);font-size:12px}
+#nextName{font-size:26px;font-weight:700}
+#nextIn{color:var(--dim);font-size:12px;min-height:1.2em}
+#nextDiagram svg{width:100%;max-width:110px;height:auto;opacity:.75}
+#strum{grid-area:st}
+#strumHead{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin-bottom:8px}
+#lane{position:relative;display:grid;gap:6px}
+.slot{aspect-ratio:1/1.25;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:flex;
+  flex-direction:column;align-items:center;justify-content:center;font-size:clamp(22px,4.4vw,40px);font-weight:800;
+  color:var(--faint);transition:background .12s,color .12s,transform .08s;position:relative}
+.slot .bn{position:absolute;bottom:4px;font-size:11px;font-weight:500;color:var(--faint)}
+.slot.down{color:#c9cdd3}.slot.up{color:#9fb6c9}
+.slot.rest{color:#3a3f47}
+.slot.done{opacity:.55}
+.slot.hit{background:var(--hl);color:#1a1205;transform:scale(1.06);border-color:var(--hl)}
+.slot.hit .bn{color:#4a3510}
+.slot.beat{border-top:3px solid var(--faint)}
+.slot.ghost{visibility:hidden}
+#cursor{position:absolute;top:-6px;bottom:-6px;width:3px;border-radius:2px;background:var(--cool);pointer-events:none;
+  box-shadow:0 0 10px var(--cool);left:0;opacity:.85}
+#barInfo{margin-top:8px;color:var(--dim);font-size:12px;display:flex;gap:14px;flex-wrap:wrap}
+#controls{grid-area:ct;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row .lab{color:var(--dim);font-size:13px}
+#play{width:52px;height:40px;font-size:20px;background:var(--hl);color:#1a1205;border:0}
+#seek{flex:1;min-width:120px}
+#time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;min-width:92px}
+#chart{grid-area:chart}
+#chartHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap}
+#chartHead .lab{color:var(--dim);font-size:13px}
+#bars{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:relative;max-height:46vh;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.bar{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;cursor:pointer;min-height:58px;
+  display:flex;flex-direction:column;gap:2px;position:relative}
+.bar .n{font-size:10px;color:var(--faint)}
+.bar .c{display:flex;gap:6px;font-weight:700;font-size:17px}
+.bar .c span+span{border-left:1px solid var(--line);padding-left:6px}
+.bar .t{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .s{position:absolute;right:6px;top:4px;font-size:10px;color:var(--cool)}
+.bar.cur{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
+.bar.edited .c{color:var(--ok)}
+.bar.inloop{background:#262b22}
+body.editing .bar{border-style:dashed}
+body.editing .bar:hover{border-color:var(--ok)}
+#welcome{position:fixed;inset:0;background:rgba(10,11,13,.94);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+#welcome .card{max-width:520px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;text-align:center}
+#welcome h1{margin:0 0 6px;font-size:26px}#welcome h1 b{color:var(--hl)}
+#welcome p{color:var(--dim);font-size:14px;line-height:1.6}
+#welcome .pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+#welcome .st{font-size:13px;color:var(--dim);min-height:1.4em}
+#welcome .st .ok{color:var(--ok)}
+body.drag #welcome .card{outline:2px dashed var(--hl);outline-offset:6px}
+dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:440px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0 0 6px}
+dialog p{color:var(--dim);font-size:13px;line-height:1.55;margin:6px 0}
+dialog input{width:100%;font-size:20px;padding:8px 10px}
+dialog .row{justify-content:flex-end;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+  padding:8px 14px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+@media (max-width:820px){
+  main{grid-template-columns:1fr;grid-template-areas:"ly" "ch" "st" "ct" "chart";padding:8px 8px 30px;gap:8px}
+  .panel{padding:10px}
+  #lyrics{min-height:130px}
+  #chordPanel{grid-template-columns:1.3fr 1fr}
+  .chordNow{grid-column:1/2;flex-direction:column;align-items:flex-start;gap:4px}
+  #diagram{grid-column:2/3;grid-row:1/3}
+  #diagram svg{max-width:130px}
+  .nextBox{grid-column:1/2;border-left:0;padding-left:0;flex-direction:row;gap:10px;align-items:baseline}
+  #nextDiagram{display:none}
+  #bars{grid-template-columns:repeat(2,1fr)}
+  header{padding:8px 10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta" id="meta">尚未載入</div>
+  <button id="openBtn" title="載入其他歌曲">開檔</button>
+</header>
+
+<main>
+  <section id="lyrics" class="panel">
+    <div id="secLabel"></div>
+    <div id="lyCur" class="empty">—</div>
+    <div id="lyNext"></div>
+  </section>
+
+  <section id="chordPanel" class="panel">
+    <div class="chordNow">
+      <div id="chordName" title="點擊修改這一小節的和弦">–</div>
+      <div id="chordSub"></div>
+    </div>
+    <div id="diagram"></div>
+    <div class="nextBox">
+      <div class="lab">下一個</div>
+      <div id="nextName">–</div>
+      <div id="nextIn"></div>
+      <div id="nextDiagram"></div>
+    </div>
+  </section>
+
+  <section id="strum" class="panel">
+    <div id="strumHead"><span id="patLabel">刷法</span><span id="bpmLabel"></span></div>
+    <div id="lane"></div>
+    <div id="barInfo"></div>
+  </section>
+
+  <section id="controls" class="panel">
+    <div class="row">
+      <button id="play" title="播放 / 暫停 (空白鍵)">▶</button>
+      <input id="seek" type="range" min="0" max="1" step="0.01" value="0">
+      <span id="time">0:00 / 0:00</span>
+    </div>
+    <div class="row">
+      <span class="lab">速度</span>
+      <input id="speed" type="range" min="0.5" max="1" step="0.05" value="1">
+      <span id="speedVal">1.00×</span>
+      <span class="lab" style="margin-left:8px">循環</span>
+      <select id="loopA" title="A：起始段落"></select>
+      <span class="lab">→</span>
+      <select id="loopB" title="B：結束段落"></select>
+      <button id="loopBtn">循環</button>
+    </div>
+    <div class="row">
+      <span class="lab">移調</span>
+      <button id="tDown">−</button><span id="tVal" style="min-width:2.4em;text-align:center">0</span><button id="tUp">＋</button>
+      <span class="lab" style="margin-left:8px">Capo</span>
+      <select id="capo"></select>
+      <span class="lab" style="margin-left:8px">和弦提前</span>
+      <input id="lead" type="number" min="0" max="2000" step="50" value="250"><span class="lab">ms</span>
+    </div>
+    <div class="row">
+      <span class="lab">刷法</span>
+      <select id="patSel"></select>
+      <input id="patCustom" type="text" maxlength="16" placeholder="自訂，如 D-DU-UDU" style="width:10.5em;font-family:ui-monospace,monospace">
+    </div>
+    <div class="row">
+      <button id="synthBtn" title="用 Web Audio 在每個刷點合成吉他聲（預設關）">🎸 合成吉他：關</button>
+      <input id="synthVol" type="range" min="0" max="1" step="0.05" value="0.5" title="合成音量">
+      <span class="lab" style="margin-left:8px" title="耳機/藍牙延遲時，把畫面往後推">畫面延遲</span>
+      <input id="latency" type="number" min="-500" max="1000" step="10" value="0"><span class="lab">ms</span>
+    </div>
+  </section>
+
+  <section id="chart" class="panel">
+    <div id="chartHead">
+      <span class="lab">和弦譜（點小節＝跳轉；編輯模式下點小節＝改和弦）</span>
+      <div class="row">
+        <button id="editBtn">✎ 編輯和弦</button>
+        <button id="expJson">匯出 timeline.json</button>
+        <button id="expMst">匯出 .mst</button>
+      </div>
+    </div>
+    <div id="bars"></div>
+  </section>
+</main>
+
+<div id="welcome">
+  <div class="card">
+    <h1>Auto<b>Strum</b> 練習播放器</h1>
+    <p>拖入 <b>歌曲音檔</b>（mp3 / wav）與 <b>song.timeline.json</b>，或用下面按鈕選取。<br>全部在瀏覽器內執行，不會上傳任何檔案。</p>
+    <div class="pick">
+      <button id="pickAudio">選音檔…</button>
+      <button id="pickJson">選 timeline.json…</button>
+    </div>
+    <div class="st" id="loadSt"></div>
+    <p style="margin-top:14px"><kbd>空白</kbd> 播放/暫停　<kbd>←</kbd><kbd>→</kbd> 前後 5 秒　<kbd>[</kbd><kbd>]</kbd> 上/下一小節</p>
+  </div>
+</div>
+<input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
+<input id="fileJson" type="file" accept=".json,application/json" hidden>
+
+<dialog id="editDlg">
+  <h3 id="edTitle">修改和弦</h3>
+  <p id="edHelp"></p>
+  <input id="edInput" type="text" list="chordList" autocomplete="off" spellcheck="false">
+  <datalist id="chordList"></datalist>
+  <div class="row">
+    <button id="edCancel">取消</button>
+    <button id="edOk" class="on">套用</button>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ============================================================ chord utilities */
+const SHARP = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT  = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const BASEPC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const QUALS = {"":[0,4,7],"m":[0,3,7],"7":[0,4,7,10],"maj7":[0,4,7,11],"m7":[0,3,7,10],"sus4":[0,5,7],"sus2":[0,2,7]};
+const FLAT_KEYS = new Set(["F","Bb","Eb","Ab","Db","Gb","Dm","Gm","Cm","Fm","Bbm","Ebm"]);
+const MAJ_KEYS = ["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const MIN_KEYS = ["Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+const QMAP = {"":"","maj":"","major":"","5":"","6":"","add9":"","add2":"","aug":"","+":"",
+  "m":"m","min":"m","-":"m","m6":"m","madd9":"m","dim":"m","°":"m","o":"m","mmaj7":"m","dim7":"m",
+  "7":"7","9":"7","11":"7","13":"7","dom7":"7","maj7":"maj7","maj9":"maj7","M7":"maj7","Δ":"maj7","Δ7":"maj7",
+  "m7":"m7","min7":"m7","m9":"m7","m11":"m7","m7b5":"m7","ø":"m7","hdim7":"m7",
+  "sus4":"sus4","sus":"sus4","7sus4":"sus4","sus2":"sus2","2":"sus2"};
+const mod12 = n => ((n % 12) + 12) % 12;
+function notePc(s){
+  if(!s) return null; const b = BASEPC[s[0].toUpperCase()]; if(b == null) return null;
+  let pc = b; for(const ch of s.slice(1)){ if(ch==="#"||ch==="♯") pc++; else if(ch==="b"||ch==="♭") pc--; else break; }
+  return mod12(pc);
+}
+function simplifyQ(q){
+  q = (q||"").trim(); if(q in QMAP) return QMAP[q]; const k = q.toLowerCase(); if(k in QMAP) return QMAP[k];
+  if(k.includes("sus")) return k.includes("2") ? "sus2" : "sus4";
+  if(k.startsWith("maj")) return /7|9|11|13/.test(k) ? "maj7" : "";
+  if(k.startsWith("m")) return /7|9|11|13/.test(k) ? "m7" : "m";
+  if(/^(7|9|11|13)/.test(k)) return "7";
+  return "";
+}
+function parseChord(name){
+  if(!name) return null; const s = String(name).trim();
+  if(/^(N|N\.C\.?|NC|X|-)$/i.test(s)) return null;
+  const [rp, bp] = s.split("/"); const m = rp.match(/^([A-Ga-g])([#b♯♭]?)(.*)$/); if(!m) return null;
+  const root = notePc(m[1].toUpperCase()+m[2]); let bass = bp ? notePc(bp.trim()) : null; if(bass === root) bass = null;
+  return {root, q: simplifyQ(m[3]), bass};
+}
+const isChordToken = s => /^(N|N\.C\.?|NC)$/i.test(s) || parseChord(s) != null;
+function chordName(c, flats){ const N = flats ? FLAT : SHARP; return N[c.root] + c.q + (c.bass != null ? "/" + N[c.bass] : ""); }
+function transposeKey(key, n){
+  const c = parseChord(key); if(!c) return key || ""; const r = mod12(c.root + n);
+  return (c.q === "m" || c.q === "m7") ? MIN_KEYS[r] : MAJ_KEYS[r];
+}
+function transposeChord(name, n, key){
+  const c = parseChord(name); if(!c) return "N.C.";
+  return chordName({root: mod12(c.root+n), q: c.q, bass: c.bass == null ? null : mod12(c.bass+n)}, FLAT_KEYS.has(key));
+}
+
+/* ============================================================ chord shapes */
+const OPEN_SRC = {
+  "C":"x32010","C7":"x32310","Cmaj7":"x32000","Csus2":"x30033","Csus4":"x33011",
+  "D":"xx0232","Dm":"xx0231","D7":"xx0212","Dmaj7":"xx0222","Dm7":"xx0211","Dsus2":"xx0230","Dsus4":"xx0233",
+  "E":"022100","Em":"022000","E7":"020100","Emaj7":"021100","Em7":"022030","Esus4":"022200",
+  "F":"133211","Fmaj7":"xx3210","Fsus2":"xx3011",
+  "G":"320003","G7":"320001","Gmaj7":"320002","Gsus4":"330013","Gsus2":"3x0233",
+  "A":"x02220","Am":"x02210","A7":"x02020","Amaj7":"x02120","Am7":"x02010","Asus2":"x02200","Asus4":"x02230",
+  "B7":"x21202","Bm":"x24432","Bm7":"x20202",
+  "D/F#":"200232","G/B":"x20003","C/G":"332010","A/C#":"x42220","C/E":"032010","D/A":"x00232","Am/G":"3x2210",
+  "F/C":"x33211","G/F#":"2x0003","C/B":"x20010","A/E":"002220","Em/G":"322000","D/C":"x3x232","F/A":"x03211",
+  "E/G#":"4x2100","Bm/A":"x04432","Am/C":"x32210","Em/B":"x22000","G/D":"xx0003","Dsus4/A":"x00233","Asus4/E":"002230",
+};
+const OPEN = {};
+for(const [k,v] of Object.entries(OPEN_SRC)){ const c = parseChord(k); OPEN[chordName(c,false)] = [...v].map(ch => ch === "x" ? -1 : +ch); }
+const ESHAPE = {"":[0,2,2,1,0,0],"m":[0,2,2,0,0,0],"7":[0,2,0,1,0,0],"maj7":[0,-1,1,1,0,-1],"m7":[0,2,0,0,0,0],"sus4":[0,2,2,2,0,0]};
+const ASHAPE = {"":[-1,0,2,2,2,0],"m":[-1,0,2,2,1,0],"7":[-1,0,2,0,2,0],"maj7":[-1,0,2,1,2,0],"m7":[-1,0,2,0,1,0],"sus4":[-1,0,2,2,3,0],"sus2":[-1,0,2,2,0,0]};
+const OPEN_MIDI = [40,45,50,55,59,64];
+function shapeFor(name){
+  const c = parseChord(name); if(!c) return null;
+  const key = chordName(c, false);
+  if(OPEN[key]) return {frets: OPEN[key].slice(), name};
+  const base = chordName({root:c.root, q:c.q, bass:null}, false);
+  let frets = null, barre = 0;
+  if(OPEN[base]) frets = OPEN[base].slice();
+  else {
+    const opts = [];
+    if(ESHAPE[c.q]){ const r = mod12(c.root - 4); opts.push({r, s: ESHAPE[c.q]}); }
+    if(ASHAPE[c.q]){ const r = mod12(c.root - 9); opts.push({r, s: ASHAPE[c.q]}); }
+    opts.sort((a,b) => (a.r||12) - (b.r||12));
+    const o = opts.find(o => o.r > 0) || opts[0];
+    frets = o.s.map(f => f < 0 ? -1 : f + o.r); barre = o.r;
+  }
+  let bassText = null;
+  if(c.bass != null){
+    // try to put the bass note on the 6th or 5th string inside the shape's reach
+    const pos = frets.filter(f => f > 0); const lo = pos.length ? Math.min(...pos) : 0, hi = pos.length ? Math.max(...pos) : 3;
+    let placed = false;
+    for(const s of [0,1]){
+      const f = mod12(c.bass - OPEN_MIDI[s]);
+      const fits = (f === 0) || (f >= Math.max(1, lo - 1) && f <= Math.max(hi, lo + 3)) || (hi <= 3 && f <= 4);
+      const higherFree = s === 0 || frets[0] === -1;
+      if(fits && higherFree && (s === 1 || true)){
+        if(s === 1) frets[0] = -1;
+        frets[s] = f; placed = true; break;
+      }
+    }
+    if(!placed) bassText = (FLAT_KEYS.has(curKey()) ? FLAT : SHARP)[c.bass];
+  }
+  return {frets, barre, bassText, name};
+}
+function diagramSVG(shape, big){
+  if(!shape) return "";
+  const W = 120, H = 150, x0 = 22, dx = 16, y0 = 30, dy = 22, nF = 5;
+  const fr = shape.frets; const pos = fr.filter(f => f > 0);
+  const maxF = pos.length ? Math.max(...pos) : 0, minF = pos.length ? Math.min(...pos) : 0;
+  const base = maxF <= nF ? 1 : minF;
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${shape.name}">`;
+  const stroke = "#8b919b";
+  for(let i=0;i<=nF;i++) s += `<line x1="${x0}" y1="${y0+i*dy}" x2="${x0+5*dx}" y2="${y0+i*dy}" stroke="${stroke}" stroke-width="${i===0&&base===1?4:1}"/>`;
+  for(let j=0;j<6;j++) s += `<line x1="${x0+j*dx}" y1="${y0}" x2="${x0+j*dx}" y2="${y0+nF*dy}" stroke="${stroke}" stroke-width="1"/>`;
+  if(base > 1) s += `<text x="${x0-6}" y="${y0+dy*0.68}" font-size="11" text-anchor="end" fill="#ece8e1">${base}fr</text>`;
+  // barre
+  const bf = shape.barre || 0;
+  const atMin = fr.map((f,j) => f === minF && minF > 0 ? j : -1).filter(j => j >= 0);
+  const noOpen = fr.filter(f => f >= 0).every(f => f >= minF);
+  if(minF > 0 && noOpen && (atMin.length >= 3 || (bf === minF && atMin.length >= 2))){
+    const a = atMin[0], b = atMin[atMin.length-1], y = y0 + (minF-base+0.5)*dy;
+    s += `<rect x="${x0+a*dx-6}" y="${y-6}" width="${(b-a)*dx+12}" height="12" rx="6" fill="#ffb547"/>`;
+  }
+  fr.forEach((f,j) => {
+    const x = x0 + j*dx;
+    if(f < 0) s += `<text x="${x}" y="${y0-9}" font-size="12" text-anchor="middle" fill="#8b919b">×</text>`;
+    else if(f === 0) s += `<circle cx="${x}" cy="${y0-13}" r="4" fill="none" stroke="#ece8e1" stroke-width="1.4"/>`;
+    else s += `<circle cx="${x}" cy="${y0+(f-base+0.5)*dy}" r="6.2" fill="#ffb547"/>`;
+  });
+  if(shape.bassText) s += `<text x="${W/2}" y="${H-4}" font-size="12" text-anchor="middle" fill="#7cc7ff">bass: ${shape.bassText}</text>`;
+  return s + "</svg>";
+}
+
+/* ============================================================ state */
+const audio = new Audio();
+audio.preload = "auto"; audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;
+const PRESETS = [
+  ["D-DU-UDU","D-DU-UDU　民謠標準"],["D-D-D-D-","D-D-D-D-　四分音符"],["DUDUDUDU","DUDUDUDU　八分音符"],
+  ["D--UDUDU","D--UDUDU　切分"],["B-DUB-DU","B-DUB-DU　低音+刷"],["D-DUXUDU","D-DUXUDU　切音（X）"],
+  ["D-D-DU","D-D-DU　3/4"],["B-D-D-","B-D-D-　3/4 華爾滋"],
+];
+const S = Object.assign({transpose:0, capo:0, lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0},
+  JSON.parse(localStorage.getItem("autostrum.settings") || "{}"), {synth:false, transpose:0, capo:0});
+const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency}));
+let TL = null, jsonName = "song.timeline.json";
+const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set()};
+const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
+const dispChord = c => transposeChord(c, S.transpose, curKey());
+const shapeKey = () => transposeKey(curKey(), -S.capo);
+const shapeChord = c => transposeChord(c, S.transpose - S.capo, shapeKey());
+
+function bsearch(arr, t, get){ // last index with get(arr[i]) <= t, or -1
+  let lo = 0, hi = arr.length - 1, ans = -1;
+  while(lo <= hi){ const m = (lo + hi) >> 1; if(get(arr[m]) <= t){ ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans;
+}
+const fmt = t => { t = Math.max(0, t||0); const m = Math.floor(t/60), s = Math.floor(t%60); return `${m}:${String(s).padStart(2,"0")}`; };
+function toast(msg){ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1800); }
+
+/* ============================================================ derived data */
+function rebuildEvents(){
+  D.events = []; D.beats = [];
+  TL.bars.forEach((b, bi) => {
+    b.beats.forEach((t, k) => D.beats.push({t, bar:bi, k}));
+    const ch = (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat:0, chord:b.chord || "N"}];
+    ch.forEach(c => { const ab = Math.min(c.at_beat|0, b.beats.length-1); D.events.push({t:b.beats[ab], chord:c.chord, bar:bi, at:ab}); });
+  });
+  D.events.sort((a,b) => a.t - b.t);
+}
+function rebuildStrums(){
+  const pat = S.pattern || "D-DU-UDU"; D.strums = [];
+  TL.bars.forEach((b, bi) => {
+    const n = b.beats.length, off = b.beat_offset || 0;
+    for(let k = 0; k < 2*n; k++){
+      const i = k >> 1, t0 = b.beats[i], t1 = i+1 < n ? b.beats[i+1] : b.end;
+      D.strums.push({t: (k & 1) ? (t0+t1)/2 : t0, sym: pat[(k + 2*off) % pat.length], bar: bi, slot: k + 2*off});
+    }
+  });
+  D.laneBar = -1; resetSynthCursor();
+}
+function chordAt(t){ const i = bsearch(D.events, t, e => e.t); return i < 0 ? null : {i, ...D.events[i]}; }
+
+/* ============================================================ lyrics */
+function lineRange(l){ return [l.words[0].start, l.words[l.words.length-1].end]; }
+function renderLine(el, l){
+  el.innerHTML = ""; el.classList.toggle("empty", !l);
+  if(!l){ el.textContent = "♪"; return []; }
+  return l.words.map(w => { const s = document.createElement("span"); s.className = "w" + (w.uncertain ? " unc" : ""); s.textContent = w.text; el.appendChild(s); return s; });
+}
+let wordSpans = [];
+function updateLyrics(t){
+  const L = D.lines; if(!L.length) return;
+  let i = bsearch(L, t + 0.6, l => l.words[0].start);
+  if(i !== D.curLine){
+    D.curLine = i;
+    const cur = L[i] || null, nxt = L[i+1] || null;
+    wordSpans = renderLine($("#lyCur"), cur);
+    $("#lyNext").textContent = nxt ? nxt.line : "";
+    if(i < 0){ $("#lyCur").textContent = "前奏…"; $("#lyNext").textContent = L[0].line; }
+    $("#secLabel").textContent = cur ? (cur.section || "") + (cur.uncertain ? "　· 時間為推估" : "") : (L[0].section || "");
+  }
+  const cur = L[i]; if(!cur) return;
+  cur.words.forEach((w, k) => {
+    const sp = wordSpans[k]; if(!sp) return;
+    let p = t <= w.start ? 0 : t >= w.end ? 1 : (t - w.start) / Math.max(0.05, w.end - w.start);
+    if(sp._p !== p){ sp._p = p; sp.style.setProperty("--p", p.toFixed(3)); }
+  });
+}
+
+/* ============================================================ chords panel */
+let lastChordKey = "";
+function updateChord(t){
+  const tl = t + S.lead/1000;
+  const c = chordAt(tl);
+  let next = null, ni = c ? c.i + 1 : 0;
+  while(ni < D.events.length){ if(!c || D.events[ni].chord !== c.chord){ next = D.events[ni]; break; } ni++; }
+  const key = `${c ? c.i : -1}|${next ? next.t : -1}|${S.transpose}|${S.capo}|${c ? c.chord : ""}`;
+  if(key !== lastChordKey){
+    lastChordKey = key;
+    const name = c ? c.chord : "N";
+    const disp = dispChord(name), shape = shapeChord(name);
+    $("#chordName").textContent = S.capo ? shape : disp;
+    $("#chordSub").innerHTML = S.capo ? `Capo ${S.capo} 指型<br>實際：${disp}` : (parseChord(name) ? "" : "無和弦");
+    $("#diagram").innerHTML = diagramSVG(shapeFor(shape), true);
+    if(next){
+      const nshape = shapeChord(next.chord);
+      $("#nextName").textContent = S.capo ? nshape : dispChord(next.chord);
+      $("#nextDiagram").innerHTML = diagramSVG(shapeFor(nshape));
+    } else { $("#nextName").textContent = "–"; $("#nextDiagram").innerHTML = ""; }
+  }
+  if(next){
+    const nb = bsearch(D.beats, next.t + 0.001, b => b.t) - bsearch(D.beats, t, b => b.t);
+    $("#nextIn").textContent = nb > 0 ? `${nb} 拍後` : "現在換！";
+  } else $("#nextIn").textContent = "";
+}
+
+/* ============================================================ strum lane */
+let laneSlots = [], laneEvents = [];
+const SYM = {D:"↓", U:"↑", B:"●", X:"✕", "-":"·"};
+function buildLane(bi){
+  const lane = $("#lane"), b = TL.bars[bi]; if(!b) return;
+  const off = b.beat_offset || 0, n = b.beats.length + off, slots = 2*n;
+  lane.style.gridTemplateColumns = `repeat(${slots}, 1fr)`;
+  lane.innerHTML = '<div id="cursor"></div>'; laneSlots = []; laneEvents = [];
+  const evs = D.strums.filter(s => s.bar === bi);
+  for(let k = 0; k < slots; k++){
+    const ev = evs.find(e => e.slot === k);
+    const d = document.createElement("div");
+    const sym = ev ? ev.sym : "-";
+    d.className = "slot" + (k % 2 === 0 ? " beat" : "") + (!ev ? " ghost" : sym === "-" ? " rest" : sym === "U" ? " up" : " down");
+    d.innerHTML = `${SYM[sym] || sym}<span class="bn">${k % 2 === 0 ? (k/2 + 1) : "&"}</span>`;
+    lane.appendChild(d); laneSlots[k] = d; laneEvents[k] = ev || null;
+  }
+  D.laneBar = bi;
+  $("#bpmLabel").textContent = `第 ${bi + 1} 小節 · ${b.bpm ? b.bpm.toFixed(0) : "?"} BPM${b.pickup ? " · 弱起" : ""}`;
+}
+function updateStrum(t){
+  if(!TL.bars.length) return;
+  let bi = bsearch(TL.bars, t, b => b.start); if(bi < 0) bi = 0;
+  if(bi !== D.laneBar) buildLane(bi);
+  const b = TL.bars[bi], off = b.beat_offset || 0, n = b.beats.length;
+  const si = bsearch(D.strums, t, s => s.t);
+  laneSlots.forEach((el, k) => {
+    const ev = laneEvents[k];
+    const hit = ev && si >= 0 && D.strums[si] === ev && ev.sym !== "-" && t - ev.t < 0.6 * ((b.end - b.start) / (2*n));
+    const done = ev && ev.t <= t && !hit;
+    el.classList.toggle("hit", !!hit); el.classList.toggle("done", !!done);
+  });
+  // cursor: piece-wise linear between real beat times
+  let i = bsearch(b.beats, t, x => x); let frac = 0;
+  if(i < 0){ i = 0; frac = 0; } else { const t1 = i + 1 < n ? b.beats[i+1] : b.end; frac = Math.min(1, Math.max(0, (t - b.beats[i]) / (t1 - b.beats[i]))); }
+  const pos = (i + off + frac) / (n + off);
+  const cur = $("#cursor"); if(cur) cur.style.left = `calc(${(pos*100).toFixed(2)}% - 1px)`;
+  if(bi !== D.curBar){
+    D.curBar = bi;
+    $$(".bar.cur").forEach(e => e.classList.remove("cur"));
+    const el = document.querySelector(`.bar[data-i="${bi}"]`);
+    if(el){
+      el.classList.add("cur");
+      const box = $("#bars"), top = el.offsetTop;   // scroll only the chart box, never the page
+      if(top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({top: top - box.clientHeight / 3, behavior: "smooth"});
+    }
+    const changes = (b.chord_changes || []).map(c => dispChord(c.chord)).join(" → ");
+    $("#barInfo").innerHTML = `<span>和弦：${changes}</span><span>${TL.time_signature || 4}/4</span>`;
+  }
+}
+
+/* ============================================================ chord chart */
+function barText(b){
+  const ch = b.chord_changes || [{at_beat:0, chord:b.chord}]; const n = b.beats.length;
+  if(ch.length === 1) return dispChord(ch[0].chord);
+  if(ch.length === 2 && ch[0].at_beat === 0 && ch[1].at_beat === n/2) return ch.map(c => dispChord(c.chord)).join(" ");
+  const out = []; let k = 0;
+  for(let i = 0; i < n; i++){ if(k < ch.length && ch[k].at_beat === i){ out.push(dispChord(ch[k].chord)); k++; } else out.push("."); }
+  return out.join(" ");
+}
+function renderChart(){
+  const box = $("#bars"); box.innerHTML = "";
+  const secStarts = new Map(); (TL.sections || []).forEach(s => {
+    const bi = bsearch(TL.bars, s.start + 0.01, b => b.start); if(bi >= 0 && !secStarts.has(bi)) secStarts.set(bi, s.label || s.name);
+  });
+  // lyric snippet per bar
+  const words = []; D.lines.forEach(l => l.words.forEach(w => words.push(w)));
+  let wi = 0;
+  const loop = D.loop;
+  TL.bars.forEach((b, bi) => {
+    let txt = ""; while(wi < words.length && words[wi].start < b.end){ if(words[wi].start >= b.start - 0.15) txt += words[wi].text; wi++; }
+    const d = document.createElement("div"); d.className = "bar" + (D.edited.has(bi) ? " edited" : "") + (bi === D.curBar ? " cur" : "")
+      + (loop && b.start >= loop.a - 0.01 && b.start < loop.b - 0.01 ? " inloop" : "");
+    d.dataset.i = bi;
+    const ch = b.chord_changes || [{chord:b.chord}];
+    d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${dispChord(c.chord)}</span>`).join("")}</div>`
+      + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${secStarts.get(bi)}</div>` : "");
+    d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
+    box.appendChild(d);
+  });
+}
+
+/* ============================================================ editing */
+let editBar = -1;
+function openEditor(bi){
+  editBar = bi; const b = TL.bars[bi];
+  $("#edTitle").textContent = `修改第 ${bi + 1} 小節和弦`;
+  $("#edHelp").innerHTML = `本小節 ${b.beats.length} 拍。輸入 1 個和弦＝整小節；2 個＝前後半小節；`
+    + `${b.beats.length} 個＝每拍一個（用 <b>.</b> 表示延續）。以目前顯示的調（移調 ${S.transpose >= 0 ? "+" : ""}${S.transpose}）輸入，不含 Capo。<br>N＝無和弦。`;
+  $("#edInput").value = barText(b);
+  const dl = $("#chordList"); if(!dl.childElementCount){
+    const k = curKey(), set = new Set(); D.events.forEach(e => set.add(dispChord(e.chord)));
+    ["","m","7","maj7","m7","sus4","sus2"].forEach(q => (FLAT_KEYS.has(k) ? FLAT : SHARP).forEach(r => set.add(r + q)));
+    dl.innerHTML = [...set].map(s => `<option value="${s}">`).join("");
+  }
+  $("#editDlg").showModal(); setTimeout(() => $("#edInput").select(), 30);
+}
+function applyEdit(){
+  const b = TL.bars[editBar]; if(!b) return;
+  const toks = $("#edInput").value.trim().split(/[\s|,]+/).filter(Boolean);
+  if(!toks.length){ toast("請輸入和弦"); return; }
+  const bad = toks.filter(t => !(t === "." || t === "%" || isChordToken(t)));
+  if(bad.length){ toast("看不懂：" + bad.join(" ")); return; }
+  if(toks[0] === "." || toks[0] === "%"){ toast("第一個不能是延續符號"); return; }
+  const n = b.beats.length, m = toks.length;
+  const at = i => m === 1 ? 0 : m === n ? i : (m === 2 && n % 2 === 0) ? i * n / 2 : Math.floor(i * n / m);
+  const key = TL.key || "C", out = [];
+  toks.forEach((t, i) => {
+    if(t === "." || t === "%") return;
+    const c = /^(N|N\.C\.?|NC)$/i.test(t) ? "N" : transposeChord(t, -S.transpose, key);
+    if(out.length && out[out.length-1].chord === c) return;
+    const ab = at(i); if(out.length && out[out.length-1].at_beat === ab) out[out.length-1].chord = c; else out.push({at_beat: ab, chord: c});
+  });
+  b.chord_changes = out; b.chord = out[0].chord; D.edited.add(editBar);
+  TL.edited = true; rebuildEvents(); lastChordKey = ""; D.curBar = -1; renderChart();
+  $("#editDlg").close(); toast(`第 ${editBar + 1} 小節 → ${toks.join(" ")}`);
+}
+
+/* ============================================================ export */
+function download(name, text, type){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function chordEventsForMst(bars, n){
+  const ev = []; let last = null;
+  bars.forEach(b => (b.chord_changes || [{at_beat:0, chord:b.chord}]).forEach(c => {
+    const t = b.beats[Math.min(c.at_beat|0, b.beats.length-1)];
+    if(!parseChord(c.chord)){ last = null; return; }
+    const name = transposeChord(c.chord, n, transposeKey(TL.key || "C", n));
+    if(name !== last){ ev.push([t, name]); last = name; }
+  }));
+  return ev;
+}
+function buildMst(){ // JS port of autostrum/export.py build_mst
+  const ts = TL.time_signature || 4, beat = 60 / Math.max(30, TL.tempo || 90), tol = 0.6 * beat, barLen = beat * ts;
+  const head = [`title: ${TL.title || ""}`, `key: ${curKey()}`, `time: ${ts}/4`, `tempo: ${Math.round(TL.tempo || 90)}`,
+    `capo: ${S.capo}`, `strum: ${S.pattern}`, ""];
+  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(TL.bars, S.transpose);
+  const inline = lines.map(() => []), pre = lines.map(() => []), post = [];
+  const gaps = new Map();
+  for(const [t, c] of events){
+    const i = lines.findIndex(l => l.words[0].start - tol <= t && t <= l.words[l.words.length-1].end + tol);
+    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c]); continue; }
+    let g = lines.findIndex(l => l.words[0].start > t); if(g < 0) g = lines.length;
+    if(!gaps.has(g)) gaps.set(g, []); gaps.get(g).push([t, c]);
+  }
+  for(let [g, evs] of gaps){
+    const ns = g < lines.length ? lines[g].words[0].start : null;
+    const pe = g > 0 ? lines[g-1].words[lines[g-1].words.length-1].end : null;
+    const hasStart = g < lines.length ? inline[g].some(([k]) => k === 0) : true;
+    if(ns != null && !hasStart && ns - evs[evs.length-1][0] <= barLen + tol){ inline[g].unshift([0, evs[evs.length-1][1]]); evs = evs.slice(0, -1); }
+    for(const [t, c] of evs){
+      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c]);
+      else if(g < lines.length) pre[g].push(c); else post.push(c);
+    }
+  }
+  const chordLine = cs => { const r = []; for(let k = 0; k < cs.length; k += 8) r.push(cs.slice(k, k+8).map(c => `[${c}]`).join(" ")); return r; };
+  const body = []; let section = null;
+  lines.forEach((ln, i) => {
+    if(pre[i].length){ body.push(i === 0 ? "[Intro]" : "[Interlude]"); body.push(...chordLine(pre[i])); section = null; }
+    if(ln.section && ln.section !== section){ if(body.length && body[body.length-1] !== "") body.push(""); body.push(`[${ln.section}]`); section = ln.section; }
+    const ins = {}; inline[i].forEach(([k, c]) => (ins[k] = ins[k] || []).push(c));
+    let s = ""; ln.words.forEach((x, j) => { (ins[j] || []).forEach(c => s += `[${c}]`); s += x.text; });
+    if(ins[ln.words.length]) s += " " + ins[ln.words.length].map(c => `[${c}]`).join("");
+    body.push(s);
+  });
+  if(post.length) body.push("", "[Outro]", ...chordLine(post));
+  return head.concat(body).join("\n") + "\n";
+}
+const stemName = () => jsonName.replace(/\.timeline\.json$|\.json$/i, "");
+
+/* ============================================================ synth guitar (Web Audio, Karplus-Strong) */
+let actx = null, master = null; const ksCache = new Map(); let synthIdx = 0;
+function ensureAudioCtx(){
+  if(actx) return; actx = new (window.AudioContext || window.webkitAudioContext)();
+  master = actx.createGain(); master.gain.value = S.vol;
+  const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
+  master.connect(lp); lp.connect(actx.destination);
+}
+function ksBuffer(midi){
+  if(ksCache.has(midi)) return ksCache.get(midi);
+  const sr = actx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12), N = Math.max(2, Math.round(sr / f)), len = Math.floor(sr * 1.8);
+  const buf = actx.createBuffer(1, len, sr), y = buf.getChannelData(0);
+  let prev = 0; for(let i = 0; i < N; i++){ const r = Math.random()*2-1; y[i] = 0.5*r + 0.5*prev; prev = r; }
+  for(let i = N; i < len; i++) y[i] = 0.498 * (y[i-N] + y[i-N-1]) * 0.999 + (i < N+1 ? 0 : 0);
+  let mx = 0; for(let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(y[i])); for(let i = 0; i < len; i++) y[i] /= (mx || 1);
+  ksCache.set(midi, buf); return buf;
+}
+function pluck(midi, when, gain, dur){
+  const src = actx.createBufferSource(); src.buffer = ksBuffer(midi);
+  const g = actx.createGain(); g.gain.setValueAtTime(gain, when); g.gain.setTargetAtTime(0, when + dur, 0.06);
+  src.connect(g); g.connect(master); src.start(when); src.stop(when + dur + 0.5);
+}
+function noiseChuck(when){
+  const len = Math.floor(actx.sampleRate * 0.05), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for(let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.exp(-i / (len/5));
+  const src = actx.createBufferSource(); src.buffer = buf; const bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.8;
+  const g = actx.createGain(); g.gain.value = 0.7; src.connect(bp); bp.connect(g); g.connect(master); src.start(when);
+}
+function playStrum(ev, when, rate){
+  const c = chordAt(ev.t + 0.001); if(!c || !parseChord(c.chord)) { if(ev.sym === "X") noiseChuck(when); return; }
+  const shape = shapeFor(c.chord); if(!shape) return;   // concert pitch, capo 0: sounds like the record
+  const notes = shape.frets.map((f, s) => f < 0 ? null : OPEN_MIDI[s] + f).filter(x => x != null);
+  const beatDur = 60 / (TL.tempo || 90) / rate;
+  if(ev.sym === "D") notes.forEach((m, k) => pluck(m, when + k * 0.011 / rate, 0.33, beatDur * 0.9));
+  else if(ev.sym === "U") notes.slice(-4).reverse().forEach((m, k) => pluck(m, when + k * 0.01 / rate, 0.22, beatDur * 0.5));
+  else if(ev.sym === "B") pluck(notes[0], when, 0.45, beatDur * 0.95);
+  else if(ev.sym === "X") noiseChuck(when);
+}
+function resetSynthCursor(){ synthIdx = Math.max(0, bsearch(D.strums, audio.currentTime - 0.001, s => s.t) + 1); }
+function scheduleSynth(t){
+  if(!S.synth || !actx || audio.paused) return;
+  const rate = audio.playbackRate, look = 0.15;
+  while(synthIdx < D.strums.length && D.strums[synthIdx].t < t + look * rate){
+    const ev = D.strums[synthIdx++]; const dt = (ev.t - t) / rate;
+    if(dt < -0.03 || ev.sym === "-") continue;
+    playStrum(ev, actx.currentTime + Math.max(0, dt) + S.latency/1000, rate);
+  }
+}
+
+/* ============================================================ main loop */
+let lastCT = -1, lastPerf = 0, lastT = 0;
+function now(){
+  const ct = audio.currentTime, p = performance.now();
+  if(audio.paused || ct !== lastCT){ lastCT = ct; lastPerf = p; return ct; }
+  return ct + Math.min(0.25, (p - lastPerf) / 1000 * audio.playbackRate);
+}
+function frame(){
+  if(TL){
+    const raw = now();
+    if(Math.abs(raw - lastT) > 0.4 || raw < lastT - 0.05) resetSynthCursor();
+    lastT = raw;
+    if(D.loop && !audio.paused && raw >= D.loop.b){ audio.currentTime = D.loop.a; lastT = D.loop.a; resetSynthCursor(); }
+    const t = raw - S.latency / 1000;
+    updateLyrics(t); updateChord(t); updateStrum(t); scheduleSynth(raw);
+    if(!seeking){ $("#seek").value = raw; }
+    $("#time").textContent = `${fmt(raw)} / ${fmt(TL.duration || audio.duration)}`;
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================ loading */
+let haveAudio = false;
+function loadStatus(){
+  $("#loadSt").innerHTML = `${haveAudio ? '<span class="ok">✓ 音檔</span>' : "✗ 音檔"}　${TL ? '<span class="ok">✓ timeline</span>' : "✗ timeline"}`;
+  if(haveAudio && TL) $("#welcome").style.display = "none";
+}
+function loadAudioFile(f){ audio.src = URL.createObjectURL(f); haveAudio = true; loadStatus(); }
+async function loadJsonFile(f){
+  try{
+    const tl = JSON.parse(await f.text());
+    if(!tl.bars || !tl.lyrics) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+    jsonName = f.name; setTimeline(tl); loadStatus();
+  }catch(e){ toast("載入失敗：" + e.message); }
+}
+function setTimeline(tl){
+  TL = tl; TL.bars.forEach(b => { if(b.end == null){ const n = b.beats.length; b.end = b.beats[n-1] + (n > 1 ? b.beats[n-1] - b.beats[n-2] : 0.5); } });
+  for(let i = 0; i < TL.bars.length - 1; i++) if(TL.bars[i].end == null) TL.bars[i].end = TL.bars[i+1].start;
+  D.lines = TL.lyrics.filter(l => l.words && l.words.length);
+  D.edited = new Set(); D.loop = null; D.curLine = -2; D.curBar = -1; lastChordKey = "";
+  if(!TL.sections) TL.sections = computeSections();
+  rebuildEvents(); rebuildStrums(); renderChart(); fillLoopSelects();
+  $("#seek").max = TL.duration || 1;
+  $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　調 <span class="k" id="keyLab" title="點擊修改調性">${curKey() || "?"}</span>　${TL.time_signature || 4}/4　♩≈${Math.round(TL.tempo || 0)}`
+    + `　${TL.analysis ? "和弦:" + (TL.analysis.chord_backend || "-") : ""}`;
+  $("#keyLab").onclick = () => { const k = prompt("調性（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setMeta(); } };
+  if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
+  syncPatternUI(); updateTransposeUI();
+}
+function setMeta(){ const k = $("#keyLab"); if(k) k.textContent = curKey(); lastChordKey = ""; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function computeSections(){
+  const out = []; D.lines.forEach(l => { const n = l.section || "Song"; if(!out.length || out[out.length-1].name !== n){
+    const bi = bsearch(TL.bars, l.words[0].start, b => b.start); out.push({name:n, start: bi >= 0 ? TL.bars[bi].start : 0}); } });
+  out.forEach((s, i) => s.end = i + 1 < out.length ? out[i+1].start : TL.duration);
+  const seen = {}; out.forEach(s => { seen[s.name] = (seen[s.name] || 0) + 1; s.label = seen[s.name] > 1 ? `${s.name} ${seen[s.name]}` : s.name; });
+  return out;
+}
+function fillLoopSelects(){
+  const opts = TL.sections.map((s, i) => `<option value="${i}">${esc(s.label || s.name)} (${fmt(s.start)})</option>`).join("");
+  $("#loopA").innerHTML = opts; $("#loopB").innerHTML = opts;
+  $("#loopBtn").classList.remove("on");
+}
+function setLoop(on){
+  if(!on){ D.loop = null; $("#loopBtn").classList.remove("on"); renderChart(); return; }
+  let a = +$("#loopA").value, b = +$("#loopB").value; if(b < a){ [a, b] = [b, a]; $("#loopA").value = a; $("#loopB").value = b; }
+  const A = TL.sections[a], B = TL.sections[b];
+  D.loop = {a: A.start, b: B.end}; $("#loopBtn").classList.add("on");
+  if(audio.currentTime < D.loop.a || audio.currentTime >= D.loop.b){ audio.currentTime = D.loop.a; resetSynthCursor(); }
+  renderChart(); toast(`循環 ${A.label || A.name} → ${B.label || B.name}`);
+}
+
+/* ============================================================ UI wiring */
+function syncPatternUI(){
+  const sel = $("#patSel"); sel.innerHTML = PRESETS.map(([p, l]) => `<option value="${p}">${l}</option>`).join("") + `<option value="__custom">自訂…</option>`;
+  const preset = PRESETS.find(([p]) => p === S.pattern);
+  sel.value = preset ? S.pattern : "__custom"; $("#patCustom").value = S.pattern;
+  $("#patLabel").textContent = `刷法 ${S.pattern}`;
+}
+function setPattern(p){
+  p = (p || "").toUpperCase().replace(/\s/g, "");
+  if(!/^[DUBX-]{2,16}$/.test(p)){ toast("刷法只能用 D U B X - ，2–16 格"); return; }
+  const ts = TL ? TL.time_signature || 4 : 4;
+  if(p.length !== 2 * ts) toast(`提示：${ts}/4 一小節是 ${2*ts} 格，目前 ${p.length} 格會循環套用`);
+  S.pattern = p; saveSettings(); syncPatternUI(); if(TL) rebuildStrums();
+}
+function updateTransposeUI(){
+  $("#tVal").textContent = (S.transpose > 0 ? "+" : "") + S.transpose;
+  $("#capo").innerHTML = Array.from({length:10}, (_, i) => `<option value="${i}">${i === 0 ? "無" : i}</option>`).join(""); $("#capo").value = S.capo;
+  lastChordKey = ""; if(TL){ setMeta(); renderChart(); D.curBar = -1; }
+  $("#chordList").innerHTML = "";
+}
+$("#play").onclick = async () => {
+  if(!haveAudio){ toast("請先載入音檔"); return; }
+  if(audio.paused){ if(actx && actx.state === "suspended") await actx.resume(); resetSynthCursor(); audio.play(); } else audio.pause();
+};
+audio.addEventListener("play", () => $("#play").textContent = "❚❚");
+audio.addEventListener("pause", () => $("#play").textContent = "▶");
+let seeking = false;
+$("#seek").addEventListener("input", () => { seeking = true; });
+$("#seek").addEventListener("change", e => { audio.currentTime = +e.target.value; seeking = false; resetSynthCursor(); D.curLine = -2; });
+$("#speed").oninput = e => { audio.playbackRate = +e.target.value; $("#speedVal").textContent = (+e.target.value).toFixed(2) + "×"; resetSynthCursor(); };
+$("#loopBtn").onclick = () => setLoop(!D.loop);
+$("#loopA").onchange = $("#loopB").onchange = () => { if(D.loop) setLoop(true); };
+$("#tUp").onclick = () => { S.transpose = Math.min(11, S.transpose + 1); updateTransposeUI(); };
+$("#tDown").onclick = () => { S.transpose = Math.max(-11, S.transpose - 1); updateTransposeUI(); };
+$("#capo").onchange = e => { S.capo = +e.target.value; lastChordKey = ""; };
+$("#lead").value = S.lead; $("#lead").onchange = e => { S.lead = Math.max(0, +e.target.value || 0); saveSettings(); };
+$("#latency").value = S.latency; $("#latency").onchange = e => { S.latency = +e.target.value || 0; saveSettings(); };
+$("#patSel").onchange = e => { if(e.target.value === "__custom") $("#patCustom").focus(); else setPattern(e.target.value); };
+$("#patCustom").onchange = e => setPattern(e.target.value);
+$("#synthBtn").onclick = () => {
+  S.synth = !S.synth; if(S.synth){ ensureAudioCtx(); actx.resume(); resetSynthCursor(); }
+  $("#synthBtn").classList.toggle("on", S.synth); $("#synthBtn").textContent = `🎸 合成吉他：${S.synth ? "開" : "關"}`;
+};
+$("#synthVol").value = S.vol; $("#synthVol").oninput = e => { S.vol = +e.target.value; if(master) master.gain.value = S.vol; saveSettings(); };
+$("#editBtn").onclick = () => { const on = document.body.classList.toggle("editing"); $("#editBtn").classList.toggle("on", on); toast(on ? "編輯模式：點小節改和弦" : "已離開編輯模式"); };
+$("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - S.latency/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
+$("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
+$("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); applyEdit(); } });
+$("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); };
+$("#expMst").onclick = () => { if(!TL) return; download(`${stemName()}.mst`, buildMst(), "text/plain"); };
+$("#openBtn").onclick = () => { $("#welcome").style.display = "flex"; haveAudio = false; loadStatus(); };
+$("#pickAudio").onclick = () => $("#fileAudio").click();
+$("#pickJson").onclick = () => $("#fileJson").click();
+$("#fileAudio").onchange = e => e.target.files[0] && loadAudioFile(e.target.files[0]);
+$("#fileJson").onchange = e => e.target.files[0] && loadJsonFile(e.target.files[0]);
+function handleFiles(files){
+  for(const f of files){
+    if(/\.json$/i.test(f.name)) loadJsonFile(f);
+    else if(/^audio\//.test(f.type) || /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(f.name)) loadAudioFile(f);
+  }
+}
+window.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("drag"); });
+window.addEventListener("dragleave", e => { if(e.target === document.documentElement || e.clientX <= 0) document.body.classList.remove("drag"); });
+window.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drag"); handleFiles(e.dataTransfer.files); });
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("#editDlg").open) return;
+  if(e.code === "Space"){ e.preventDefault(); $("#play").click(); }
+  else if(e.key === "ArrowLeft"){ audio.currentTime = Math.max(0, audio.currentTime - 5); resetSynthCursor(); }
+  else if(e.key === "ArrowRight"){ audio.currentTime = audio.currentTime + 5; resetSynthCursor(); }
+  else if(TL && (e.key === "[" || e.key === "]")){
+    let bi = bsearch(TL.bars, audio.currentTime + 0.05, b => b.start); bi = Math.max(0, Math.min(TL.bars.length - 1, bi + (e.key === "]" ? 1 : -1)));
+    audio.currentTime = TL.bars[bi].start; resetSynthCursor();
+  }
+});
+window.addEventListener("beforeunload", e => { if(TL && TL.edited){ e.preventDefault(); e.returnValue = ""; } });
+syncPatternUI(); updateTransposeUI(); loadStatus();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

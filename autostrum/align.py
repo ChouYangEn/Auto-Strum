@@ -1,0 +1,646 @@
+"""Step A4: lyrics forced alignment (text from lyrics.txt is ground truth).
+
+Pipeline
+  1. wav2vec2 CTC emissions for the whole vocals track (WhisperX's alignment model).
+  2. WhisperX ASR -> rough segments. The recognised *text is never output*; it is only
+     matched (pinyin-aware DP) against the lyrics to find approximate line positions.
+  3. One global CTC Viterbi forced alignment of the full lyric token sequence, where every
+     line is constrained to a (generous) time window derived from step 2.
+  4. Token end times extended by vocal activity; low-confidence lines are linearly
+     interpolated from neighbouring lines and flagged ``uncertain``.
+Chinese: one CJK character = one token. Latin script: one word = one token.
+"""
+from __future__ import annotations
+
+import math
+import re
+from difflib import SequenceMatcher
+from functools import lru_cache
+
+import numpy as np
+
+FRAME = 0.02  # wav2vec2 frame hop (320 samples @ 16 kHz)
+
+CJK = r"[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]"
+WORD = r"[A-Za-z0-9À-ɏ'’]+(?:-[A-Za-z0-9À-ɏ'’]+)*"
+UNIT_RE = re.compile(f"{CJK}|{WORD}")
+CJK_RE = re.compile(CJK)
+SECTION_RE = re.compile(r"^\s*[\[【]\s*([^\]】]+?)\s*[\]】]\s*$")
+
+
+# ------------------------------------------------------------------ lyrics parsing
+def tokenize_line(line: str):
+    """Split a line into tokens whose display texts concatenate back to the exact line.
+
+    Returns list of (display_text, core_unit). Punctuation / spaces are glued to the
+    neighbouring unit so the karaoke text is 100% identical to the input.
+    """
+    units = list(UNIT_RE.finditer(line))
+    if not units:
+        return [(line, line.strip())] if line.strip() else []
+    toks = []
+    for k, m in enumerate(units):
+        start = 0 if k == 0 else m.start()
+        end = units[k + 1].start() if k + 1 < len(units) else len(line)
+        toks.append((line[start:end], m.group(0)))
+    return toks
+
+
+def parse_lyrics(text: str):
+    lines, section = [], None
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = SECTION_RE.match(s)
+        if m:
+            section = m.group(1).strip()
+            continue
+        toks = tokenize_line(s)
+        if toks:
+            lines.append({"line": s, "section": section, "tokens": toks})
+    return lines
+
+
+def detect_language(lines) -> str:
+    txt = "".join(l["line"] for l in lines)
+    cjk = len(CJK_RE.findall(txt))
+    latin = len(re.findall(r"[A-Za-z]", txt))
+    if cjk == 0:
+        return "en"
+    if re.search(r"[぀-ヿ]", txt):
+        return "ja"
+    if re.search(r"[가-힯]", txt):
+        return "ko"
+    return "zh" if cjk >= latin / 4 else "en"
+
+
+# ------------------------------------------------------------------ normalisation
+@lru_cache(maxsize=1)
+def _t2s():
+    try:
+        import opencc
+
+        cc = opencc.OpenCC("t2s")
+        return cc.convert
+    except Exception:  # noqa: BLE001
+        return lambda s: s
+
+
+def norm_unit(u: str, lang: str) -> str:
+    if CJK_RE.fullmatch(u):
+        return _t2s()(u)[:1] if lang == "zh" else u
+    return u.lower().replace("’", "'")
+
+
+@lru_cache(maxsize=20000)
+def _pinyins(ch: str):
+    try:
+        from pypinyin import Style, pinyin
+
+        return frozenset(pinyin(ch, style=Style.NORMAL, heteronym=True)[0])
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
+def unit_similarity(a: str, b: str) -> float:
+    if a == b:
+        return 2.0
+    if CJK_RE.fullmatch(a) and CJK_RE.fullmatch(b):
+        pa, pb = _pinyins(a), _pinyins(b)
+        return 1.3 if pa and pa & pb else -1.0
+    if len(a) > 1 and len(b) > 1 and SequenceMatcher(None, a, b).ratio() >= 0.6:
+        return 1.0
+    return -1.0
+
+
+# ------------------------------------------------------------------ model / emissions
+class AlignModel:
+    def __init__(self, lang: str, device: str, model_name: str | None = None, log=print):
+        import torch
+
+        self.torch = torch
+        self.device = device
+        self.kind = None
+        try:
+            import whisperx
+
+            self.model, meta = whisperx.load_align_model(language_code=lang, device=device,
+                                                         model_name=model_name)
+            self.dictionary = {k.lower(): v for k, v in meta["dictionary"].items()}
+            self.kind = meta["type"]
+            log(f"  align model: whisperx/{self.kind} ({lang})")
+        except Exception as e:  # noqa: BLE001 - fall back to plain transformers
+            from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
+
+            name = model_name or {
+                "zh": "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn",
+                "en": "jonatasgrosman/wav2vec2-large-xlsr-53-english",
+                "ja": "jonatasgrosman/wav2vec2-large-xlsr-53-japanese",
+            }.get(lang, "jonatasgrosman/wav2vec2-large-xlsr-53-english")
+            log(f"  whisperx align model unavailable ({e}); using transformers {name}")
+            proc = Wav2Vec2Processor.from_pretrained(name)
+            self.model = Wav2Vec2ForCTC.from_pretrained(name).to(device)
+            self.dictionary = {k.lower(): v for k, v in proc.tokenizer.get_vocab().items()}
+            self.kind = "huggingface"
+        self.model.eval()
+        self.blank = 0
+        for cand in ("[pad]", "<pad>"):
+            if cand in self.dictionary:
+                self.blank = self.dictionary[cand]
+                break
+        self.sep = self.dictionary.get("|")
+
+    def emissions(self, audio16k: np.ndarray, chunk_s: float = 12.0, ctx_s: float = 2.0,
+                  offsets=(0.0, 1 / 3, 2 / 3), log=print):
+        """Log-posteriors for the whole track. wav2vec2 degrades on long inputs, so the track
+        is cut into short chunks (+context); grids shifted by a fraction of a chunk are
+        averaged to smooth out chunk-boundary effects."""
+        outs = [self._emissions_grid(audio16k, chunk_s, ctx_s, o * chunk_s) for o in offsets]
+        return np.mean(outs, axis=0) if len(outs) > 1 else outs[0]
+
+    def _emissions_grid(self, audio16k, chunk_s, ctx_s, offset):
+        torch = self.torch
+        sr = 16000
+        n = len(audio16k)
+        total = int(math.ceil(n / sr / FRAME))
+        out = None
+        dur = n / sr
+        cs = 0.0
+        first = True
+        while cs < dur:
+            ce = min(dur, cs + (chunk_s - offset if first and offset > 0 else chunk_s))
+            first = False
+            a = max(0.0, cs - ctx_s)
+            b = min(dur, ce + ctx_s)
+            x = audio16k[int(a * sr): int(b * sr)].astype(np.float32)
+            if len(x) < 800:
+                x = np.pad(x, (0, 800 - len(x)))
+            if self.kind == "huggingface":
+                x = (x - x.mean()) / (x.std() + 1e-7)
+            with torch.inference_mode():
+                t = torch.from_numpy(x)[None].to(self.device)
+                if self.kind == "torchaudio":
+                    em, _ = self.model(t)
+                else:
+                    em = self.model(t).logits
+                em = torch.log_softmax(em.float(), dim=-1)[0].cpu().numpy()
+            if out is None:
+                out = np.full((total, em.shape[1]), -1e4, dtype=np.float32)
+                out[:, self.blank] = 0.0
+            f0, f1 = int(round(cs / FRAME)), min(total, int(round(ce / FRAME)))
+            local = np.clip(np.arange(f0, f1) - int(round(a / FRAME)), 0, len(em) - 1)
+            out[f0:f1] = em[local]
+            cs = ce
+        return out
+
+    def unit_ids(self, unit: str, lang: str):
+        """Model label ids for one lyric unit; [-1] (wildcard) if nothing is in the vocabulary."""
+        u = norm_unit(unit, lang)
+        ids = [self.dictionary[c] for c in u if c in self.dictionary]
+        return ids or [-1]
+
+
+# ------------------------------------------------------------------ CTC forced alignment
+def ctc_viterbi(logp: np.ndarray, seq, blank: int, lo=None, hi=None, star_penalty: float = 1.0):
+    """Viterbi CTC alignment. seq: label ids (-1 = wildcard). lo/hi: allowed frame range per
+    label (inclusive). Returns per-label (first_frame, last_frame, mean_prob) or None."""
+    T = logp.shape[0]
+    L = len(seq)
+    if L == 0 or T < L:
+        return None
+    seq = np.asarray(seq)
+    nonblank = np.ones(logp.shape[1], bool)
+    nonblank[blank] = False
+    star = logp[:, nonblank].max(1) - star_penalty
+    em_tok = np.where(seq[None, :] >= 0, logp[:, np.maximum(seq, 0)], star[:, None]).astype(np.float32)
+    em_blank = logp[:, blank].astype(np.float32)
+    S = 2 * L + 1
+    NEG = np.float32(-1e30)
+    skip = np.zeros(S, bool)
+    for k in range(1, L):
+        skip[2 * k + 1] = seq[k] < 0 or seq[k - 1] < 0 or seq[k] != seq[k - 1]
+    if lo is None:
+        lo = np.zeros(L, int)
+        hi = np.full(L, T - 1, int)
+    lo, hi = np.asarray(lo), np.asarray(hi)
+    delta = np.full(S, NEG, np.float32)
+    delta[0] = em_blank[0]
+    if lo[0] <= 0:
+        delta[1] = em_tok[0, 0]
+    back = np.zeros((T, S), np.int8)
+    tok_states = np.arange(1, S, 2)
+    em = np.empty(S, np.float32)
+    for t in range(1, T):
+        c1 = np.empty(S, np.float32)
+        c1[0] = NEG
+        c1[1:] = delta[:-1]
+        c2 = np.full(S, NEG, np.float32)
+        c2[2:] = np.where(skip[2:], delta[:-2], NEG)
+        best = delta.copy()
+        bp = np.zeros(S, np.int8)
+        m = c1 > best
+        best[m] = c1[m]
+        bp[m] = 1
+        m = c2 > best
+        best[m] = c2[m]
+        bp[m] = 2
+        em[0::2] = em_blank[t]
+        allowed = (lo <= t) & (t <= hi)
+        em[tok_states] = np.where(allowed, em_tok[t], NEG)
+        delta = best + em
+        back[t] = bp
+    s = S - 1 if delta[S - 1] >= delta[S - 2] else S - 2
+    if delta[s] < -1e29:
+        return None
+    states = np.empty(T, np.int32)
+    for t in range(T - 1, -1, -1):
+        states[t] = s
+        s -= int(back[t, s])  # python int: avoid int8 overflow under NumPy 2 promotion
+    res = []
+    probs = np.exp(em_tok)
+    for k in range(L):
+        fr = np.flatnonzero(states == 2 * k + 1)
+        if len(fr) == 0:
+            return None
+        res.append((int(fr[0]), int(fr[-1]), float(probs[fr, k].mean())))
+    return res
+
+
+def _build_sequence(model: AlignModel, token_units, lang):
+    """token_units: list of unit strings (one per token). -> (seq ids, seq->token map)."""
+    seq, owner = [], []
+    use_sep = model.sep is not None and lang not in ("zh", "ja")
+    for k, u in enumerate(token_units):
+        if use_sep and k > 0:
+            seq.append(model.sep)
+            owner.append(-1)
+        for i in model.unit_ids(u, lang):
+            seq.append(i)
+            owner.append(k)
+    return seq, owner
+
+
+def _token_spans(res, owner, n_tokens):
+    spans = [None] * n_tokens
+    for (f0, f1, p), k in zip(res, owner):
+        if k < 0:
+            continue
+        if spans[k] is None:
+            spans[k] = [f0, f1, [p]]
+        else:
+            spans[k][1] = f1
+            spans[k][2].append(p)
+    return [(s[0], s[1], float(np.mean(s[2]))) for s in spans]
+
+
+# ------------------------------------------------------------------ ASR (rough positions)
+def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, log=print):
+    import whisperx
+
+    compute = "float16" if device == "cuda" else "int8"
+    opts = {"initial_prompt": prompt} if prompt else None
+
+    def load():
+        try:
+            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
+                                       asr_options=opts, vad_method="silero")
+        except TypeError:  # older whisperx without vad_method
+            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
+                                       asr_options=opts)
+
+    try:
+        asr = load()
+    except OSError as e:
+        # Windows without Developer Mode: the first HF download can trip over symlink
+        # creation (WinError 1314) even though the files arrived; a second load works.
+        log(f"  ASR model load failed once ({str(e)[:120]}); retrying")
+        asr = load()
+    res = asr.transcribe(audio16k, batch_size=8, language=lang)
+    segs = [s for s in res.get("segments", []) if s.get("text", "").strip()]
+    del asr
+    try:
+        import gc
+
+        import torch
+
+        gc.collect()
+        torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001
+        pass
+    return segs
+
+
+def asr_token_times(segs, model: AlignModel, logp, lang):
+    """Align each ASR segment's own text inside its window -> [(unit_norm, time)]."""
+    out = []
+    T = logp.shape[0]
+    for sg in segs:
+        units = [m.group(0) for m in UNIT_RE.finditer(sg["text"])]
+        if not units:
+            continue
+        a = max(0, int((sg["start"] - 0.5) / FRAME))
+        b = min(T, int((sg["end"] + 0.5) / FRAME))
+        seq, owner = _build_sequence(model, units, lang)
+        res = ctc_viterbi(logp[a:b], seq, model.blank)
+        if res is None:  # fall back to linear spread
+            for i, u in enumerate(units):
+                out.append((norm_unit(u, lang), sg["start"] + (sg["end"] - sg["start"]) * i / len(units)))
+            continue
+        for (f0, _, _), u in zip(_token_spans(res, owner, len(units)), units):
+            out.append((norm_unit(u, lang), (a + f0) * FRAME))
+    return out
+
+
+def dp_match(lyr, asr, gap=-0.6):
+    """Needleman-Wunsch over unit strings. Returns {lyric_index: asr_index} for positive matches."""
+    n, m = len(lyr), len(asr)
+    if n == 0 or m == 0:
+        return {}
+    keys = {k: i for i, k in enumerate(set(lyr) | set(asr))}
+    li = np.array([keys[x] for x in lyr])
+    ai = np.array([keys[x] for x in asr])
+    sim = np.where(li[:, None] == ai[None, :], 2.0, np.nan)
+    uniq_l, uniq_a = sorted(set(lyr)), sorted(set(asr))
+    simtab = {(a, b): unit_similarity(a, b) for a in uniq_l for b in uniq_a if a != b}
+    for i in range(n):
+        row = sim[i]
+        for j in np.flatnonzero(np.isnan(row)):
+            row[j] = simtab[(lyr[i], asr[j])]
+    H = np.zeros((n + 1, m + 1))
+    H[1:, 0] = gap * np.arange(1, n + 1)
+    H[0, 1:] = gap * np.arange(1, m + 1)
+    P = np.zeros((n + 1, m + 1), np.int8)
+    for i in range(1, n + 1):
+        Hi, Hp, si = H[i], H[i - 1], sim[i - 1]
+        diag = Hp[:-1] + si
+        up = Hp[1:] + gap
+        for j in range(1, m + 1):
+            d, u, l = diag[j - 1], up[j - 1], Hi[j - 1] + gap
+            if d >= u and d >= l:
+                Hi[j], P[i, j] = d, 0
+            elif u >= l:
+                Hi[j], P[i, j] = u, 1
+            else:
+                Hi[j], P[i, j] = l, 2
+    i, j, match = n, m, {}
+    while i > 0 and j > 0:
+        if P[i, j] == 0:
+            if sim[i - 1, j - 1] > 0:
+                match[i - 1] = j - 1
+            i, j = i - 1, j - 1
+        elif P[i, j] == 1:
+            i -= 1
+        else:
+            j -= 1
+    return match
+
+
+def _token_ranks(logp, seq, res, owner, n_tokens, blank):
+    """Median (over a token's labels) of the best rank of the label among non-blank labels
+    within +-2 frames of its aligned position."""
+    nb = np.ones(logp.shape[1], bool)
+    nb[blank] = False
+    per = [[] for _ in range(n_tokens)]
+    T = logp.shape[0]
+    for (f0, f1, _), lab, k in zip(res, seq, owner):
+        if k < 0 or lab < 0:
+            continue
+        a, b = max(0, f0 - 2), min(T, f1 + 3)
+        win = logp[a:b]
+        r = (win[:, nb] > win[:, lab:lab + 1]).sum(1).min()
+        per[k].append(int(r))
+    big = float(logp.shape[1])
+    return np.array([float(np.median(p)) if p else big for p in per])
+
+
+def _repair_outliers(starts, ends, line_of, units, nlines):
+    """Fix two CTC pathologies in place; returns a mask of re-timed tokens.
+
+    1. head/tail tokens of a line flung far away (huge gap vs. the line's median gap)
+    2. repeated identical characters (e.g. 輕輕, 啦啦) collapsed onto one emission spike
+    """
+    rep = np.zeros(len(starts), bool)
+    for li in range(nlines):
+        idx = np.flatnonzero(line_of == li)
+        n = len(idx)
+        if n < 3:
+            continue
+        gaps = np.diff(starts[idx])
+        med = max(0.15, float(np.median(gaps)))
+        g = int(np.argmax(gaps))
+        if gaps[g] > max(2.5, 5 * med):
+            if n - g - 1 <= g + 1:  # tail is the stray part -> extrapolate forward
+                for q in range(g + 1, n):
+                    starts[idx[q]] = starts[idx[q - 1]] + med
+                    ends[idx[q]] = starts[idx[q]] + 0.9 * med
+                    rep[idx[q]] = True
+            else:  # head is stray -> extrapolate backward
+                for q in range(g, -1, -1):
+                    starts[idx[q]] = starts[idx[q + 1]] - med
+                    ends[idx[q]] = starts[idx[q]] + 0.9 * med
+                    rep[idx[q]] = True
+        for q in range(1, n - 1):
+            a, b, c = idx[q - 1], idx[q], idx[q + 1]
+            if (units[a] == units[b] and starts[c] - starts[a] > 0.3
+                    and starts[b] - starts[a] < 0.3 * (starts[c] - starts[b])):
+                starts[b] = 0.5 * (starts[a] + starts[c])
+                ends[a] = min(ends[a], starts[b])
+                rep[b] = True
+    return rep
+
+
+# ------------------------------------------------------------------ main entry
+def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_model="large-v3",
+                 use_asr=True, asr_prompt=False, min_conf=0.25, window_pad=2.5, log=print):
+    from .audio import load_audio
+
+    if lang == "auto":
+        lang = detect_language(lines)
+    log(f"  lyrics language: {lang}")
+    if not lines:
+        return [], lang
+    audio, _ = load_audio(vocals_path, sr=16000, mono=True)
+    model = AlignModel(lang, device, log=log)
+    logp = model.emissions(audio, log=log)
+    T = logp.shape[0]
+
+    flat = []  # (line_idx, token_idx_in_line, display, unit)
+    for li, l in enumerate(lines):
+        for ti, (disp, unit) in enumerate(l["tokens"]):
+            flat.append((li, ti, disp, unit))
+    units = [u for _, _, _, u in flat]
+    line_of = np.array([f[0] for f in flat])
+    nlines = len(lines)
+
+    # ---- rough line windows from ASR
+    win = [(0.0, duration)] * nlines
+    anchored = [False] * nlines
+    if use_asr:
+        try:
+            prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
+            segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
+            log(f"  ASR: {len(segs)} segments (used for rough positions only)")
+            asr_units = asr_token_times(segs, model, logp, lang)
+            match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])
+            est = [None] * nlines
+            for li in range(nlines):
+                idx = np.flatnonzero(line_of == li)
+                hits = [(k, asr_units[match[k]][1]) for k in idx if k in match]
+                if len(hits) >= max(1, math.ceil(0.25 * len(idx))):
+                    t_first = hits[0][1] - (hits[0][0] - idx[0]) * 0.35
+                    t_last = hits[-1][1] + (idx[-1] - hits[-1][0]) * 0.35 + 0.5
+                    est[li] = (t_first, max(t_last, t_first + 0.3))
+            # discard non-monotonic anchors
+            last_start = -1e9
+            for li in range(nlines):
+                if est[li] is not None:
+                    if est[li][0] < last_start - 1.0:
+                        est[li] = None
+                    else:
+                        last_start = est[li][0]
+            for li in range(nlines):
+                if est[li] is not None:
+                    win[li] = (est[li][0] - window_pad, est[li][1] + window_pad)
+                    anchored[li] = True
+            for li in range(nlines):
+                if not anchored[li]:
+                    prev = max([est[k][0] for k in range(li) if est[k]], default=0.0)
+                    nxt = min([est[k][1] for k in range(li + 1, nlines) if est[k]], default=duration)
+                    win[li] = (prev, nxt)
+            log(f"  anchored {sum(anchored)}/{nlines} lines from ASR")
+        except Exception as e:  # noqa: BLE001
+            log(f"  ASR unavailable ({type(e).__name__}: {str(e)[:200]}); global alignment only")
+
+    wild = [model.unit_ids(u, lang) == [-1] for u in units]
+    k_rank = max(1.0, 20.0 * logp.shape[1] / 3500.0)  # vocabulary-size scaling
+    n_tok = len(units)
+
+    def align_pass(active_lines):
+        """Constrained global CTC alignment of the tokens of active_lines only."""
+        toks = [k for k in range(n_tok) if line_of[k] in active_lines]
+        seq, own = _build_sequence(model, [units[k] for k in toks], lang)
+        res = None
+        for pad_mult in (1, 3, None):
+            if pad_mult is None:
+                lo = hi = None
+            else:
+                extra = (pad_mult - 1) * window_pad
+                lo = np.array([max(0, int((win[line_of[toks[o]]][0] - extra) / FRAME)) if o >= 0 else 0
+                               for o in own])
+                hi = np.array([min(T - 1, int((win[line_of[toks[o]]][1] + extra) / FRAME))
+                               if o >= 0 else T - 1 for o in own])
+            res = ctc_viterbi(logp, seq, model.blank, lo, hi)
+            if res is not None:
+                break
+            log("  constrained alignment infeasible, relaxing windows")
+        if res is None:
+            raise RuntimeError("forced alignment failed (audio shorter than lyrics?)")
+        spans = _token_spans(res, own, len(toks))
+        rk = _token_ranks(logp, seq, res, own, len(toks), model.blank)
+        return toks, spans, rk
+
+    def line_conf_of(rank_arr, li):
+        good = [rank_arr[k] for k in np.flatnonzero(line_of == li) if not wild[k]]
+        # Rank-based confidence: where the lyric character ranks among all labels at its
+        # CTC spike. Absolute posteriors vary wildly with voice / singing style; the rank
+        # does not (correct text: median rank ~0-30, wrong text: ~100-3000 for zh).
+        return float(1.0 / (1.0 + np.median(good) / k_rank)) if good else 0.0
+
+    starts = np.zeros(n_tok)
+    ends = np.zeros(n_tok)
+    rank = np.full(n_tok, float(logp.shape[1]))
+    active_lines = set(range(nlines))
+    low = [False] * nlines
+    line_conf = [0.0] * nlines
+    for attempt in range(2):
+        toks, spans, rk = align_pass(active_lines)
+        for j, k in enumerate(toks):
+            starts[k] = spans[j][0] * FRAME
+            ends[k] = (spans[j][1] + 1) * FRAME
+            rank[k] = rk[j]
+        newly_low = []
+        for li in sorted(active_lines):
+            idx = np.flatnonzero(line_of == li)
+            line_conf[li] = line_conf_of(rank, li)
+            implausible = ends[idx[-1]] - starts[idx[0]] > 3.0 * len(idx) + 2.0
+            if line_conf[li] < min_conf or implausible:
+                newly_low.append(li)
+        if not newly_low or len(newly_low) == len(active_lines):
+            break
+        for li in newly_low:
+            low[li] = True
+        active_lines -= set(newly_low)
+        # unsung / misaligned lines may have stolen audio from their neighbours:
+        # re-align without them, then interpolate them into the remaining gaps
+        log(f"  re-aligning without {len(newly_low)} low-confidence line(s)")
+    force_uncertain = False
+    if not active_lines or (len(newly_low) == len(active_lines) and attempt == 0):
+        log("  WARNING: every line is low-confidence; keeping raw alignment (flagged uncertain)")
+        force_uncertain = True
+        low = [False] * nlines
+    score = 1.0 / (1.0 + rank / k_rank)  # 1 = target is the top label at its spike
+
+    repaired = _repair_outliers(starts, ends, line_of, units, nlines)
+    for li in range(nlines):
+        if low[li]:
+            repaired[line_of == li] = False
+    if repaired.any():
+        log(f"  timing outliers repaired: {int(repaired.sum())} tokens")
+
+    # ---- interpolate low-confidence lines between their confident neighbours
+    li = 0
+    while li < nlines:
+        if not low[li]:
+            li += 1
+            continue
+        lj = li
+        while lj < nlines and low[lj]:
+            lj += 1
+        idx = np.flatnonzero((line_of >= li) & (line_of < lj))
+        pe = ends[np.flatnonzero(line_of == li - 1)[-1]] if li > 0 else 0.0
+        ns = starts[np.flatnonzero(line_of == lj)[0]] if lj < nlines else duration
+        avail = max(0.2, ns - pe - 0.4)
+        n = len(idx)
+        step = min(avail / n, 0.6)
+        block = step * n
+        hint = 0.5 * (pe + ns) - 0.5 * block  # centre the block in the gap
+        t0 = max(pe + 0.2, min(hint, ns - 0.2 - block))
+        for q, k in enumerate(idx):
+            starts[k] = t0 + q * step
+            ends[k] = starts[k] + step * 0.95
+        li = lj
+    log(f"  low-confidence lines interpolated: {sum(low)}")
+
+    # ---- end times: extend through vocal activity; continuous wipe inside a line
+    hop = 160
+    fr = audio[: len(audio) // hop * hop].reshape(-1, hop)
+    rms = np.sqrt((fr ** 2).mean(1) + 1e-12)
+    active = rms > 0.12 * np.percentile(rms, 95)
+    for k in range(n_tok):
+        if low[line_of[k]]:
+            continue
+        nxt = starts[k + 1] if k + 1 < n_tok else duration
+        same_line = k + 1 < n_tok and line_of[k + 1] == line_of[k]
+        cap = min(nxt, ends[k] + 2.5)
+        j = int(ends[k] / 0.01)
+        while j < len(active) and j * 0.01 < cap and active[j]:
+            j += 1
+        e = max(ends[k], min(cap, j * 0.01))
+        if same_line and nxt - e < 1.0:  # continuous karaoke wipe unless a real rest
+            e = nxt
+        ends[k] = max(starts[k] + 0.05, min(e, nxt) if same_line else e)
+
+    out_lines = []
+    for li, l in enumerate(lines):
+        idx = np.flatnonzero(line_of == li)
+        words = []
+        for k in idx:
+            unc = bool(low[li] or wild[k] or repaired[k] or force_uncertain)
+            words.append({"text": flat[k][2], "start": round(float(starts[k]), 3),
+                          "end": round(float(ends[k]), 3), "uncertain": unc,
+                          "score": float(f"{score[k]:.3g}")})
+        out_lines.append({"line": l["line"], "section": l["section"],
+                          "uncertain": bool(low[li] or force_uncertain),
+                          "confidence": float(f"{line_conf[li]:.3g}"), "words": words})
+    return out_lines, lang

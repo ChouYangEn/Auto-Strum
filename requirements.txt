@@ -1,0 +1,24 @@
+# AutoStrum — all pip-installable (Python 3.10–3.13).
+# 1) Install PyTorch first, matching your hardware:
+#    GPU (NVIDIA, CUDA 12.6):
+#      pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+#    CPU only:
+#      pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+# 2) Then: pip install -r requirements.txt
+
+whisperx==3.8.6            # ASR (rough positions) + wav2vec2 alignment models
+demucs>=4.0.1              # htdemucs vocal separation
+beat-this @ https://github.com/CPJKU/beat_this/archive/main.zip   # beats + downbeats (no compiler needed)
+einops
+rotary-embedding-torch
+librosa>=0.10
+soundfile>=0.12            # reads mp3 without ffmpeg (libsndfile >= 1.1)
+scipy
+numpy
+opencc-python-reimplemented  # traditional -> simplified for the zh-CN alignment vocabulary
+pypinyin                     # homophone-aware matching of ASR text to lyrics
+
+# ---- optional backends (need a C compiler / extra binaries; used automatically if present)
+# madmom (beats+chords):  pip install cython && pip install git+https://github.com/CPJKU/madmom
+# Chordino:               pip install vamp  + install the "NNLS Chroma" Vamp plugin (nnls-chroma.dll/.so)
+# autochord:              pip install autochord   (also needs vamp)

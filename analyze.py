@@ -1,0 +1,222 @@
+#!/usr/bin/env python
+"""AutoStrum analysis (stage A).
+
+    python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu]
+
+Outputs <stem>.timeline.json, <stem>.lrc, <stem>.ass, <stem>.mst next to the song (or in
+--out-dir). Intermediate stems and caches go to <out-dir>/<stem>_work/.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import os
+import time
+import warnings
+from pathlib import Path
+
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=FutureWarning)
+
+from autostrum import __version__
+from autostrum.export import DEFAULT_STRUM
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def _cache(path: Path, deps, key=None):
+    """Return cached JSON at path if it is newer than all deps (and key matches)."""
+    if not path.exists():
+        return None
+    mt = path.stat().st_mtime
+    if any(Path(d).stat().st_mtime > mt for d in deps):
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if key is not None and data.get("_key") != key:
+        return None
+    return data
+
+
+def _code(*modules):
+    """Hash of analysis source files, so caches are invalidated when the code changes."""
+    h = hashlib.sha1()
+    for m in modules:
+        h.update((Path(__file__).parent / "autostrum" / f"{m}.py").read_bytes())
+    return h.hexdigest()[:10]
+
+
+def _save(path: Path, data, key=None):
+    if key is not None:
+        data = dict(data, _key=key)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("audio", type=Path, help="mp3 / wav / flac")
+    ap.add_argument("lyrics", type=Path, help="lyrics.txt (one line per sung line, [Section] lines allowed)")
+    ap.add_argument("--out-dir", type=Path, default=None)
+    ap.add_argument("--title", default=None)
+    ap.add_argument("--device", default="auto", help="auto | cuda | cpu")
+    ap.add_argument("--beat-backend", default="auto", choices=["auto", "madmom", "beat_this", "librosa"])
+    ap.add_argument("--chord-backend", default="auto",
+                    choices=["auto", "chordino", "madmom", "autochord", "builtin"])
+    ap.add_argument("--no-chords", action="store_true", help="skip chord detection (A3)")
+    ap.add_argument("--lang", default="auto", help="auto | zh | en | ja ...")
+    ap.add_argument("--asr-model", default="large-v3", help="Whisper model for rough positioning")
+    ap.add_argument("--no-asr", action="store_true", help="skip ASR; pure global forced alignment")
+    ap.add_argument("--asr-prompt", action="store_true", help="give Whisper the lyrics as initial prompt")
+    ap.add_argument("--min-confidence", type=float, default=0.25,
+                    help="0..1 rank-based line confidence; lines below are interpolated + flagged")
+    ap.add_argument("--demucs-model", default="htdemucs")
+    ap.add_argument("--shifts", type=int, default=1, help="demucs test-time shifts (quality vs time)")
+    ap.add_argument("--strum", default=DEFAULT_STRUM)
+    ap.add_argument("--capo", type=int, default=0)
+    ap.add_argument("--force", action="store_true", help="ignore caches")
+    args = ap.parse_args(argv)
+
+    from autostrum.audio import load_audio, pick_device
+    from autostrum.beats import build_bars, track_beats
+    from autostrum.chordutil import estimate_key, respell
+    from autostrum.export import compute_sections, write_ass, write_lrc, write_mst, write_timeline
+
+    audio = args.audio.resolve()
+    out_dir = (args.out_dir or audio.parent).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = audio.stem
+    work = out_dir / f"{stem}_work"
+    work.mkdir(exist_ok=True)
+    device = pick_device(args.device)
+    title = args.title or stem
+    lyrics_text = args.lyrics.read_text(encoding="utf-8-sig")
+    timings = {}
+    log(f"AutoStrum {__version__} | device={device} | {audio.name}")
+
+    y, sr = load_audio(audio, sr=None, mono=True)
+    duration = round(len(y) / sr, 3)
+    del y
+
+    # ---------------- A1 separation
+    t0 = time.time()
+    log("[A1] vocal separation (demucs)")
+    from autostrum.separate import separate
+
+    if args.force:
+        for p in ("vocals.wav", "no_vocals.wav"):
+            (work / p).unlink(missing_ok=True)
+    vocals, rest = separate(audio, work, device=device, model_name=args.demucs_model,
+                            shifts=args.shifts, force=args.force, log=log)
+    timings["A1_separation"] = time.time() - t0
+
+    # ---------------- A2 beats / bars
+    t0 = time.time()
+    log("[A2] beats & downbeats")
+    bc = None if args.force else _cache(work / "beats.json", [rest], key=args.beat_backend + _code("beats"))
+    if bc:
+        log(f"  [cache] beats.json ({bc['backend']})")
+        beats, downbeats, beat_backend = bc["beats"], bc["downbeats"], bc["backend"]
+    else:
+        beats, downbeats, beat_backend = track_beats(rest, args.beat_backend, device, log=log)
+        beats, downbeats = [float(b) for b in beats], [float(d) for d in downbeats]
+        _save(work / "beats.json", {"beats": beats, "downbeats": downbeats, "backend": beat_backend},
+              key=args.beat_backend + _code("beats"))
+    bars, ts = build_bars(beats, downbeats, duration)
+    bpms = sorted(b["bpm"] for b in bars if not b.get("pickup"))
+    tempo = bpms[len(bpms) // 2] if bpms else 90.0
+    log(f"  {len(bars)} bars, {ts}/4, median tempo {tempo:.1f} BPM")
+    timings["A2_beats"] = time.time() - t0
+
+    # ---------------- A4 lyrics alignment
+    t0 = time.time()
+    log("[A4] lyrics forced alignment")
+    from autostrum.align import align_lyrics, parse_lyrics
+
+    lines = parse_lyrics(lyrics_text)
+    akey = hashlib.sha1((lyrics_text + f"|{args.lang}|{args.no_asr}|{args.asr_prompt}|"
+                         f"{args.asr_model}|{args.min_confidence}|{_code('align')}").encode()).hexdigest()
+    ac = None if args.force else _cache(work / "align.json", [vocals, args.lyrics], key=akey)
+    if ac:
+        log("  [cache] align.json")
+        lyrics, lang = ac["lyrics"], ac["lang"]
+    else:
+        lyrics, lang = align_lyrics(lines, vocals, duration, lang=args.lang, device=device,
+                                    asr_model=args.asr_model, use_asr=not args.no_asr,
+                                    asr_prompt=args.asr_prompt, min_conf=args.min_confidence, log=log)
+        _save(work / "align.json", {"lyrics": lyrics, "lang": lang}, key=akey)
+    timings["A4_alignment"] = time.time() - t0
+
+    # ---------------- A3 chords
+    t0 = time.time()
+    chord_backend = None
+    if args.no_chords:
+        log("[A3] chords skipped (--no-chords)")
+        for b in bars:
+            b["chord"] = "N"
+            b["chord_changes"] = [{"at_beat": 0, "chord": "N"}]
+    else:
+        log("[A3] chord recognition")
+        from autostrum.chords import detect_chords, snap_to_bars
+
+        cc = None if args.force else _cache(work / "chords.json", [rest], key=args.chord_backend + _code("chords"))
+        if cc:
+            log(f"  [cache] chords.json ({cc['backend']})")
+            segs, chord_backend = [tuple(s) for s in cc["segments"]], cc["backend"]
+        else:
+            segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log)
+            _save(work / "chords.json", {"segments": segs, "backend": chord_backend},
+                  key=args.chord_backend + _code("chords"))
+        snap_to_bars(segs, bars)
+    timings["A3_chords"] = time.time() - t0
+
+    # ---------------- key + spelling
+    weighted = []
+    for b in bars:
+        ch = b["chord_changes"]
+        for i, c in enumerate(ch):
+            a = b["beats"][min(c["at_beat"], len(b["beats"]) - 1)]
+            e = b["beats"][ch[i + 1]["at_beat"]] if i + 1 < len(ch) else b["end"]
+            weighted.append((c["chord"], e - a))
+    key = estimate_key(weighted) if not args.no_chords else ""
+    if key:
+        for b in bars:
+            for c in b["chord_changes"]:
+                c["chord"] = respell(c["chord"], key)
+            b["chord"] = b["chord_changes"][0]["chord"]
+    log(f"  key: {key or '-'}")
+
+    tl = {
+        "version": 1,
+        "title": title,
+        "duration": duration,
+        "time_signature": ts,
+        "tempo": round(float(tempo), 1),
+        "key": key,
+        "capo": args.capo,
+        "strum": args.strum,
+        "language": lang,
+        "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend,
+                     "device": device, "generator": f"AutoStrum {__version__}",
+                     "seconds": {k: round(v, 1) for k, v in timings.items()}},
+        "sections": compute_sections(lyrics, bars, duration),
+        "bars": bars,
+        "lyrics": lyrics,
+    }
+    base = str(out_dir / stem)
+    write_timeline(Path(base + ".timeline.json"), tl)
+    write_lrc(Path(base + ".lrc"), tl)
+    write_ass(Path(base + ".ass"), tl)
+    write_mst(Path(base + ".mst"), tl)
+    n_unc = sum(1 for l in lyrics if l.get("uncertain"))
+    log(f"done: {base}.timeline.json / .lrc / .ass / .mst  "
+        f"({len(lyrics)} lines, {n_unc} uncertain)")
+    log("timings: " + ", ".join(f"{k}={v:.1f}s" for k, v in timings.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
