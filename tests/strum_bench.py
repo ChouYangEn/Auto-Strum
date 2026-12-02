@@ -3,7 +3,7 @@ mix through A5), as a table, with the CP2 thresholds of docs/plans/2026-12-strum
 
     python tests/strum_bench.py [--songs strum_pop,strum_shuffle,strum_folk] [--levels L1,L2]
                                 [--work DIR] [--device auto|cuda|cpu] [--code DIR] [--lang zh|en]
-                                [--json OUT] [--regen] [--no-vocals] [-v]
+                                [--json OUT] [--regen] [--no-vocals] [--holdout] [-v]
 
 Levels (both on the truth's bars and sections, so beat tracking and lyric sections stay out)
   L1    <song>.guitar.wav (the guitar exactly as it is in the mix) -> strum.detect_strums ->
@@ -14,6 +14,9 @@ Levels (both on the truth's bars and sections, so beat tracking and lyric sectio
   full  analyze.py end to end (beats, lyric sections, A5; --no-asr --no-chords) -> timeline ->
         strum_eval. Slow (alignment model); only when asked for.
 Songs are made in --work by tests/make_test_song.py when missing or out of date (--regen: always).
+--holdout scores the hold-out songs instead (make_test_song.HOLDOUT_SONGS: new patterns / tempos /
+grid changes, and the three songs played with other seeds). They are never used for tuning: a
+change that only helps the three songs above shows up here as a gap.
 L2 separations are cached in <work>/<song>_work/ like analyze.py does.
 
 --code DIR scores another worktree's autostrum/ and analyze.py with this bench, e.g.
@@ -25,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import inspect
 import json
 import random
 import subprocess
@@ -130,7 +134,9 @@ def check_committed(stem, work: Path, log):
 def run_l1(C, stem, work, truth, bars, sections, ts, default, log):
     quiet = (lambda *a, **k: None)
     t0 = time.time()
-    res = C.S.detect_strums(work / f"{stem}.guitar.wav", bars, ts, presence=FULL_PRESENCE, log=quiet)
+    # the sections as analyze.py's A5 passes them (code without the parameter: --code of an older worktree)
+    kw = {"sections": sections} if "sections" in inspect.signature(C.S.detect_strums).parameters else {}
+    res = C.S.detect_strums(work / f"{stem}.guitar.wav", bars, ts, presence=FULL_PRESENCE, log=quiet, **kw)
     t1 = time.time()
     pats = C.P.summarize_sections(sections, bars, res, ts, default, presence=FULL_PRESENCE)
     meta = {"version": 1, "source": "guitar_stem", "backend": C.S.BACKEND, "pattern_backend": C.P.BACKEND,
@@ -202,6 +208,8 @@ def main(argv=None):
     ap.add_argument("--lang", default="zh", choices=["zh", "en"], help="vocals of the songs")
     ap.add_argument("--no-vocals", action="store_true", help="make the songs without TTS vocals")
     ap.add_argument("--regen", action="store_true", help="make the songs again")
+    ap.add_argument("--holdout", action="store_true",
+                    help="score the hold-out songs (make_test_song.HOLDOUT_SONGS, never used for tuning) instead of --songs")
     ap.add_argument("--tol", type=float, default=0.05)
     ap.add_argument("--json", type=Path, help="write every result here (default <work>/bench.json)")
     ap.add_argument("-v", "--verbose", action="store_true", help="per-section rows, A5 log")
@@ -220,7 +228,8 @@ def main(argv=None):
     log(f"strum bench: code {a.code or ROOT} (strum {C.S.BACKEND}, pattern {C.P.BACKEND}), device {device}, "
         f"work {work}")
     results, rows, errors = {}, [], 0
-    for name in [s.strip() for s in a.songs.split(",") if s.strip()]:
+    names = list(C.M.HOLDOUT_SONGS) if a.holdout else [s.strip() for s in a.songs.split(",") if s.strip()]
+    for name in names:
         stem = ensure_song(C, name, work, a.lang, not a.no_vocals, a.regen, log)
         check_committed(stem, work, log)
         truth = json.loads((work / f"{stem}.truth.json").read_text(encoding="utf-8"))

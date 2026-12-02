@@ -3,15 +3,36 @@
 Step A5 (strum analysis) adds separate_stems(): a second pass with the 6-source model
 htdemucs_6s for the guitar stem (plus piano / bass / other for chord work), cached in the work
 folder, and how much guitar the song has (guitar_presence). Vocals stay with htdemucs (A1).
+
+Reproducible: demucs' test-time shift (`shifts`) moves the song by a random offset of up to
+0.5 s drawn from Python's global `random`, so two separations of the same song differed (and
+with them beats, chords and strokes downstream). Both separations draw it from a fixed seed
+(SEED) and leave the caller's random state as it was (_seeded).
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import random
 from pathlib import Path
 
 import numpy as np
 
 from .audio import load_audio, save_wav
+
+SEED = 0  # demucs' random shift offsets: the same stems every time a song is separated
+
+
+@contextlib.contextmanager
+def _seeded(seed: int = SEED):
+    """Python's global random seeded for the block (demucs.apply draws its shift offsets from
+    it), then restored, so callers' random sequences are not affected."""
+    state = random.getstate()
+    random.seed(seed)
+    try:
+        yield
+    finally:
+        random.setstate(state)
 
 
 def separate(audio_path: Path, out_dir: Path, device: str = "cpu", model_name: str = "htdemucs",
@@ -39,7 +60,7 @@ def separate(audio_path: Path, out_dir: Path, device: str = "cpu", model_name: s
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std() + 1e-8
     x = (x - mean) / std
-    with torch.no_grad():
+    with torch.no_grad(), _seeded():
         sources = apply_model(model, x[None], device=device, shifts=shifts, split=True,
                               overlap=0.25, progress=True)[0]
     sources = sources * std + mean
@@ -147,7 +168,7 @@ def separate_stems(audio_path: Path, out_dir: Path, device: str = "cpu", model_n
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std() + 1e-8
     x = (x - mean) / std
-    with torch.no_grad():
+    with torch.no_grad(), _seeded():
         sources = apply_model(model, x[None], device=device, shifts=shifts, split=True,
                               overlap=0.25, progress=False)[0]
     sources = (sources * std + mean).cpu().numpy()

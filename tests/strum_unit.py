@@ -304,6 +304,38 @@ def grid_per_segment():
 
 
 @test
+def sections_choose_the_grid():
+    """sections= (analyze.py passes the lyric sections): a two-bar 16th part that is a section of
+    its own gets the 16 grid (a grid change costs SWITCH_SECTION at a section boundary, SWITCH
+    inside a section), no segment spans two sections, and viterbi_segments takes one cost or one
+    per bar."""
+    parts = [(6, 8, "D-DU-UDU", CHORDS, None), (2, 16, "D-DUD-DUD-DUD-DU", CHORDS, None),
+             (6, 8, "D-DU-UDU", CHORDS, None)]
+    y, bars, doc = make_song(parts, bpm=84, seed=11)
+    secs = [{"name": s["name"], "start": s["start"], "end": s["end"]} for s in doc["sections"]]
+    res = S.detect_strums(y, bars, 4, sr=SR, presence=PRESENT, sections=secs, log=lambda *a: None)
+    grids = [b.grid for b in res.bars]
+    check(grids == [8] * 6 + [16] * 2 + [8] * 6, f"grids with sections {grids}")
+    idx = [set(ix) for ix in G.section_bars(secs, bars)]
+    for seg in res.meta["segments"]:
+        a, z = seg["bars"]
+        check(any(set(range(a, z)) <= ix for ix in idx), f"segment {seg['bars']} spans sections")
+    s = scores(res, bars, doc)
+    check(s["f1"] >= 0.95, fmt(s))
+    plain = detect(y, bars)
+    ll = np.zeros((6, 2))
+    ll[:, 1] = -5.0
+    ll[2:4, 1] = 5.0                      # two bars favour hypothesis 1 by 10 nats in all
+    check(S.viterbi_segments(ll, 8.0) == [0] * 6 and S.viterbi_segments(ll, np.full(6, 8.0)) == [0] * 6,
+          "two switches of 8 nats cost more than 10")
+    cost = np.full(6, 8.0)
+    cost[[2, 4]] = 2.0                    # section boundaries before bars 2 and 4
+    check(S.viterbi_segments(ll, cost) == [0, 0, 1, 1, 0, 0], f"{S.viterbi_segments(ll, cost)}")
+    return (f"grids {''.join('a' if g == 8 else 'b' for g in grids)} "
+            f"(without sections {''.join('a' if b.grid == 8 else 'b' for b in plain.bars)}), {fmt(s)}")
+
+
+@test
 def all_down():
     """All-down eighths (rock) after an alternating part, six songs: the pendulum prior must not
     turn the off-beats into up strokes. The alternating part is the reference that tells the
@@ -340,6 +372,35 @@ def down_is_audio_only():
     check(np.mean(ups) < 0.4 and np.mean(downs) > 0.6,
           f"down on up slots {np.mean(ups):.2f}, on down slots {np.mean(downs):.2f}")
     return f"mean down: up strokes {np.mean(ups):.2f}, down strokes {np.mean(downs):.2f}"
+
+
+@test
+def no_reference_no_slot_direction():
+    """Without a clearly alternating 8th part to calibrate on (here: triplets), the per-slot `down`
+    carries no evidence (0.5): measured against the segment's own pendulum groups it would only
+    echo the pendulum. Event directions still follow the pendulum."""
+    y, bars, doc = make_song([(8, 12, "D-UD-UD-UD-U", CHORDS, None)], bpm=90, seed=3)
+    res = detect(y, bars)
+    downs = np.concatenate([b.down for b in res.bars])
+    check(np.allclose(downs, 0.5), f"per-slot down {np.unique(np.round(downs, 2))[:8]}")
+    s = scores(res, bars, doc)
+    check(s["dir"] >= 0.85, fmt(s))
+    return fmt(s)
+
+
+@test
+def chucks_make_it_strum():
+    """A boom-chuck (D-XU-UXU): the strokes around the chucks restrike stopped or ringing strings
+    and may start as few new notes as arpeggio plucks, but an arpeggio has no chucks: strum."""
+    y, bars, doc = make_song([(8, 8, "D-XU-UXU", CHORDS, None)], bpm=92, seed=12)
+    A = S._Analysis(y, bars, 4, PRESENT)
+    out = A.run()
+    styles = [b.style for b in out]
+    check(all(s == "strum" for s in styles), f"styles {styles}, notes per attack "
+          f"{np.round(A.notes_per_attack, 2)}, chucks {np.round(A.chuck_share, 2)}")
+    check(np.mean(A.chuck_share >= S.CHUCK_STRUM) >= 0.75, f"chuck share {np.round(A.chuck_share, 2)}")
+    return (f"chuck share {np.median(A.chuck_share):.2f}, "
+            f"notes per attack {np.nanmedian(A.notes_per_attack):.2f}")
 
 
 @test

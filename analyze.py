@@ -86,13 +86,14 @@ def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, section
         if gp["present"]:
             t = time.time()
             timing = [(b["beats"], b["end"], b.get("beat_offset", 0)) for b in bars]
-            key = _code("strum", "grid") + hashlib.sha1(json.dumps([ts, timing]).encode()).hexdigest()[:10]
+            parts = [(s["start"], s["end"]) for s in sections]  # the grid is chosen per section
+            key = _code("strum", "grid") + hashlib.sha1(json.dumps([ts, timing, parts]).encode()).hexdigest()[:10]
             sc = None if args.force else _cache(work / "strums.json", [stems["guitar"]], key=key)
             if sc:
                 log("  [cache] strums.json")
                 result = S.StrumResult.from_cache(sc["result"])
             else:
-                result = S.detect_strums(stems["guitar"], bars, ts, presence=gp, log=log)
+                result = S.detect_strums(stems["guitar"], bars, ts, presence=gp, sections=sections, log=log)
                 _save(work / "strums.json", {"result": result.to_cache()}, key=key)
             secs["detection"] = time.time() - t
             meta.update(source="guitar_stem", grid=result.grid, swing=result.swing)

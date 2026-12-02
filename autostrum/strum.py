@@ -2,7 +2,7 @@
 
 Interface (fixed by the core branch; docs/strum.md is the contract):
 
-    detect_strums(audio, bars, ts, *, sr=None, presence=None, log=print) -> StrumResult
+    detect_strums(audio, bars, ts, *, sr=None, presence=None, sections=None, log=print) -> StrumResult
 
 `audio` is the guitar stem (path or mono samples), `bars` the timeline bars (fitted beats, see
 beats.py), `ts` the time signature. The result has exactly one BarStrums per bar, in order. For
@@ -26,18 +26,24 @@ onsets; it scores the slots of each bar's grid.
               positions with equal weights over a uniform background, so a finer grid only wins
               when its extra positions are used); a Viterbi pass over the bars with a switch
               penalty of SWITCH nats turns that into segments of one grid (the song's parts),
-              each with its swing measured from its off-beat attacks
+              each with its swing measured from its off-beat attacks. With `sections` (the
+              timeline's lyric sections) the grid is chosen per section: a change costs only
+              SWITCH_SECTION at a section boundary, still SWITCH inside a section, and a segment
+              never spans two sections
   hit         each slot takes the strongest attack starting within +-40 ms (at most 0.4 slot
-              widths) of it; P(hit) is a logistic of its normalised strength. The stroke time
-              is where the 1-8 kHz envelope (1.45 ms) starts rising: the first string
+              widths) of it; P(hit) is a logistic of its normalised strength (0.5 at HIT_AT).
+              The stroke time is where the 1-8 kHz envelope (1.45 ms) starts rising: the first
+              string
   direction   events: the hand's pendulum (grid.pendulum) is the prior, times the sound's
               evidence of whether the stroke restruck the bass strings - how many sounding
               notes got louder (a down stroke restrikes the loud bass notes, an up stroke leaves
               them decaying), the share of the new energy below 190 Hz, the rise below 135 Hz -
               as a naive-Bayes log ratio between the down-slot and up-slot strokes (clipped,
               damped by AUDIO_GAIN), so a stroke only leaves the pendulum when its sound clearly
-              says so. The per-slot `down` holds that evidence alone (0.5 without any):
-              strum_pattern's pattern library decides what the sound cannot tell.
+              says so. The per-slot `down` holds that evidence alone, and only when it was
+              calibrated on the song's clearly alternating part (else 0.5: measured against a
+              segment's own pendulum groups it only echoes the pendulum): strum_pattern's
+              pattern library decides what the sound cannot tell.
               All-down (rock eighths): the 8-grid bars where the song clearly alternates
               (alternation evidence >= ALT_INFORM over +-4 bars) calibrate down / up stroke
               models; 8-grid bars that do not alternate clearly, with dense off-beats that sound
@@ -48,9 +54,11 @@ onsets; it scores the slots of each bar's grid.
               below the energy before it and the attack's peak)
   pluck       arpeggio vs strum: how many notes start at the attack (linear rise of a 186 ms
               semitone spectrum after vs before it, harmonics sieved out): a strum restrikes
-              several strings, a pluck one. The mean over +-1 bar decides the region (arpeggio
-              for >= 2 bars, strum, or mixed = strum); an arpeggio region's attacks are plucks.
-              Bar style = strum / arpeggio / mixed from its share of plucks
+              several strings, a pluck one. The mean over +-1 bar decides the region
+              (arpeggio for >= 2 bars, strum, or mixed = strum), and chucks make it
+              strum (an arpeggio has none, a boom-chuck's strokes on stopped or ringing strings
+              start few new notes); an arpeggio region's attacks are plucks. Bar style = strum /
+              arpeggio / mixed from its share of plucks
   confidence  bar conf = slot decisiveness x attack clarity (full stroke vs noise floor) x
               loudness of the bar x guitar presence: a stem without clear attacks (a pad,
               a guitar that only fills in) comes out low
@@ -89,7 +97,9 @@ QUIET_FRAC = 0.15         # stroke level at least this fraction of the song's
 WIN_S = 0.040             # a slot takes the strongest attack within +- this ...
 WIN_FRAC = 0.4            # ... and at most this many slot widths
 PEAK_LATE = 0.060         # the flux peak may come this long after the attack (strum spread)
-HIT_AT = 0.35             # normalised strength (0 noise floor, 1 full stroke) where P(hit) = 0.5
+HIT_AT = 0.30             # normalised strength (0 noise floor, 1 full stroke) where P(hit) = 0.5:
+                          #   an up stroke restruck on ringing strings (the "a" of a 16th pattern)
+                          #   sits at 0.25-0.35, empty slots of a clean guitar below 0.15
 HIT_SLOPE = 0.08
 SILENT_DB = -30.0         # a bar this far below the song's loud bars: no strokes
 ATTACK_BACK = 6           # stroke time: walk back from the flux peak at most this many frames
@@ -101,7 +111,8 @@ BACKGROUND = 0.15         # weight of the uniform (off-grid) component
 VOTE_MIN = 0.15           # normalised strength for an attack to vote on the grid ...
 VOTE_POW = 0.0            # ... with weight strength ** VOTE_POW (0: one vote each; weak up strokes
                           #     of a 16th pattern must count as much as the strong beats)
-SWITCH = 8.0              # nats a grid change between bars costs
+SWITCH = 8.0              # nats a grid change between bars costs ...
+SWITCH_SECTION = 2.0      # ... and at a section boundary (sections=): parts change grid there
 SWING_MAX = 0.62          # above this a shuffle is the 12 grid
 OFFSET_MAX = 0.040        # attack-vs-beat offset (s) the slots may be shifted by
 # direction
@@ -136,6 +147,7 @@ STYLE_BARS = 1            # style decided on the attacks of +- this many bars
 STYLE_MIN = 6             # ... when there are at least this many
 ARP_NOTES = 2.1           # mean new notes per attack below this: arpeggio
 STRUM_NOTES = 2.25        # ... at or above this: strum (in between: mixed)
+CHUCK_STRUM = 0.2         # ... unless at least this share of the attacks are chucks: strum
 ARP_SHARE, STRUM_SHARE = 0.65, 0.35  # bar style from its share of plucks
 
 
@@ -406,16 +418,19 @@ def grid_loglik(phases: np.ndarray, weights: np.ndarray, ibis: np.ndarray) -> np
     return out
 
 
-def viterbi_segments(ll: np.ndarray, switch: float = SWITCH) -> list[int]:
-    """Best hypothesis per bar with a penalty of `switch` per change (ll: bars x hyps)."""
+def viterbi_segments(ll: np.ndarray, switch=SWITCH) -> list[int]:
+    """Best hypothesis per bar with a penalty of `switch` per change (ll: bars x hyps).
+    `switch` is one number, or one per bar: switch[i] is the cost of a change between bar
+    i - 1 and bar i (switch[0] is not used)."""
     n, m = ll.shape
     if not n:
         return []
+    cost = np.broadcast_to(np.asarray(switch, float), (n,))
     score = ll[0].copy()
     back = np.zeros((n, m), int)
     for i in range(1, n):
         best = int(np.argmax(score))
-        move = score[best] - switch
+        move = score[best] - cost[i]
         back[i] = np.where(score >= move, np.arange(m), best)
         score = np.maximum(score, move) + ll[i]
     path = [int(np.argmax(score))]
@@ -438,10 +453,17 @@ def _runs(labels) -> list[tuple[int, int]]:
 class _Analysis:
     """All intermediate data of one detection (kept together for diagnostics)."""
 
-    def __init__(self, y: np.ndarray, bars: Sequence[dict], ts: int, presence: dict | None):
+    def __init__(self, y: np.ndarray, bars: Sequence[dict], ts: int, presence: dict | None,
+                 sections: Sequence[dict] | None = None):
         self.y, self.bars, self.ts = y, list(bars), int(ts)
         self.presence = presence
         self.nb = len(self.bars)
+        # the section of every bar (-1: none, or no sections given): grid segments are cut at
+        # section boundaries, and a grid change costs SWITCH_SECTION there instead of SWITCH
+        self.part = np.full(self.nb, -1, int)
+        if sections:
+            for si, idx in enumerate(G.section_bars(sections, self.bars)):
+                self.part[idx] = si
 
     # ---- front end, levels
     def front(self):
@@ -542,9 +564,11 @@ class _Analysis:
             if m.any():
                 ll[i] = grid_loglik(ph[m], np.clip(x[m], 0, 1) ** VOTE_POW, ibi[m])
         self.ll = ll
-        path = viterbi_segments(ll, SWITCH)
+        cost = np.full(self.nb, SWITCH)
+        cost[1:][self.part[1:] != self.part[:-1]] = SWITCH_SECTION
+        path = viterbi_segments(ll, cost)
         self.segments = []
-        for a, z in _runs(path):
+        for a, z in _runs(list(zip(path, self.part))):
             g, sw = HYPS[path[a]]
             if g in (8, 16):
                 m = vote & (bar >= a) & (bar < z)
@@ -665,18 +689,24 @@ class _Analysis:
         kil = np.log(np.maximum(np.nan_to_num(F["kill"], nan=1.0), 1e-6))
         z = -1.0 - 2.0 * (dec - math.log(MUTE_DECAY)) - 1.5 * (kil - math.log(MUTE_KILL))
         pm = np.where(np.isnan(F["decay"]), MUTE_PRIOR, _sigmoid(z))
-        # style: mean number of new notes per attack over +-STYLE_BARS bars
+        # style: mean number of new notes per attack over +-STYLE_BARS bars, and the share of
+        # chucks among them: an arpeggio has no chucks, while a strum around chucks (boom-chuck)
+        # restrikes strings that were just stopped or still ring and can start as few new notes
+        # as an arpeggio
         bar = np.array([i for i, _ in self.cand], int)
         hit = np.array([self.hitp[i][k] for i, k in self.cand])
         npi = F["npitch"]
         mean = np.full(self.nb, np.nan)
+        chuck = np.zeros(self.nb)
         for i in range(self.nb):
-            m = (np.abs(bar - i) <= STYLE_BARS) & (hit >= 0.5) & ~np.isnan(npi) & (pm < MUTE_AT)
+            near = (np.abs(bar - i) <= STYLE_BARS) & (hit >= 0.5)
+            m = near & ~np.isnan(npi) & (pm < MUTE_AT)
             if m.sum() >= STYLE_MIN:
                 mean[i] = float(np.average(npi[m], weights=hit[m]))
-        self.notes_per_attack = mean
-        self.region = np.where(np.isnan(mean), "strum", np.where(mean < ARP_NOTES, "arpeggio",
-                                                                  np.where(mean >= STRUM_NOTES, "strum", "mixed")))
+                chuck[i] = float(np.sum(near & (pm >= MUTE_AT))) / float(np.sum(near))
+        self.notes_per_attack, self.chuck_share = mean, chuck  # diagnostics
+        strum = (mean >= STRUM_NOTES) | (chuck >= CHUCK_STRUM)
+        self.region = np.where(np.isnan(mean) | strum, "strum", np.where(mean < ARP_NOTES, "arpeggio", "mixed"))
         for a, z in _runs(list(self.region)):  # an arpeggio part lasts more than one bar
             if self.region[a] == "arpeggio" and z - a < 2:
                 self.region[a:z] = "mixed"
@@ -795,7 +825,11 @@ class _Analysis:
         # carry the audio evidence only (0.5 without any), so strum_pattern's pattern library, not
         # the pendulum, decides directions the sound cannot tell
         self.p_down = _sigmoid(np.log(prior / (1 - prior)) + AUDIO_GAIN * llr)
-        self.p_audio = _sigmoid(AUDIO_GAIN * llr)
+        # the per-slot evidence only counts when it was measured against the song's reference
+        # (a clearly alternating part): measured against a segment's own pendulum groups it can
+        # only echo the pendulum (the off-beats of an all-down part, or a down restruck an eighth
+        # after another down, sound "up"), and the pattern library already has the pendulum
+        self.p_audio = _sigmoid(AUDIO_GAIN * llr) if informative else np.full(n, 0.5)
         self.p_audio[self.is_pluck] = 0.5
 
     # ---- assemble
@@ -856,20 +890,24 @@ class _Analysis:
 
 
 def detect_strums(audio, bars: Sequence[dict], ts: int, *, sr: int | None = None,
-                  presence: dict | None = None, log=print) -> StrumResult:
+                  presence: dict | None = None, sections: Sequence[dict] | None = None,
+                  log=print) -> StrumResult:
     """Detect strokes on the guitar stem. See the module doc for the method and the contract.
 
     audio     guitar stem: path, or mono / (channels, n) samples at `sr`
     bars      timeline bars (index, start, end, beats, beat_offset, pickup, irregular ...)
     ts        time signature (beats per regular bar)
     presence  separate.guitar_presence() result (tempers the confidences)
+    sections  optional timeline sections ({"start", "end"}, grid.section_bars): the grid is
+              chosen per section (a change costs SWITCH_SECTION at a boundary, SWITCH inside a
+              section) and segments never span two sections. None: one Viterbi over the song
     """
     y = _load(audio, sr)
     if not len(bars):
         return StrumResult(BACKEND, G.DEFAULT_GRID, G.STRAIGHT, [], {"segments": []})
     if len(y) < N_FFT:
         y = np.pad(y, (0, N_FFT - len(y)))
-    A = _Analysis(y, bars, ts, presence)
+    A = _Analysis(y, bars, ts, presence, sections)
     out = A.run()
     # the song's main grid / swing: the grid of most non-silent bars
     use = [b for b, s in zip(out, A.silent) if not s] or out
