@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- 播放器、歌譜頁標題列「匯出」（從曲庫開啟時帶入目前的音檔 Key／指型／Capo）；播放器「存回曲庫」：存回改過的和弦、原調與段落刷法，
+  第一次存時保留原分析結果（可在匯出頁還原），存回後歌譜頁與匯出頁都用修正版，未存就離開會先詢問
 - 刷法留出集 `make_test_song.py --song holdout`、`strum_bench.py --holdout`（調參前寫好、定版後才跑）
 - 移調／Capo 重新設計：播放器與歌譜頁改成「音檔 Key」（真的變調，−6～+6，速度不變，可和 0.5× 一起用）、「指型」（推薦 C／G／D／A／E、Am／Em／Dm）
   與自動算出的 Capo（0～11，8 以上標「太高」並建議指型）；設定每首歌記住、兩頁共用。音檔即時變調用 Signalsmith Stretch 1.3.2（MIT，`vendor/`）。
@@ -54,6 +56,7 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 匯出頁樂譜分頁預設 PDF；存回或上傳的 timeline 會檢查刷法與段落欄位，不合格回 400
 - 和弦辨識改讀 htdemucs_6s 分軌（`--chord-source stems`，預設）：和弦音取自 guitar＋piano＋other、低音取自 bass 分軌（未調任何參數，只換輸入）。
   《主我神》majmin 88.0→89.1%、exact 53.7→59.4%；刷法合成歌與留出集 majmin 81–86%→89–94%。沒有可用吉他分軌或 `--strum-analysis off` 時自動改讀 no_vocals；
   `--chord-source mix` 可回到舊行為。A3 時間約為原本 1.9 倍（6s 分離移到 A3，A5 直接用快取）
@@ -83,6 +86,7 @@
 - 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
 
 ### Fixed
+- 載入帶 `edited` 標記的 timeline 不再一開頁就出現離開提示；刷法 UI 的 E2E 改為資料驅動，可直接跑 `analyze.py` 的輸出
 - 人聲／吉他分離固定亂數種子：同一首歌重新分析結果相同，`evaluate.py` 可重現（不讓既有快取失效）
 - 4/4 拍一小節只出現三個刷法：`autostrum/beats.py` 改以動態規劃整理拍點（補漏拍、刪重複拍與半拍、兩倍速段落拉回主拍）並同時決定小節位置。
   三首真歌拍數不符拍號的小節 12%／13%／20% → 0%／1.2%／0%，小節長度異常 25%／4%／8% → 0%／1.2%／0%；《主我神》majmin 86.6% → 88.3%。

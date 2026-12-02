@@ -12,6 +12,7 @@ python tests/evaluate.py tests/out/test_song.timeline.json tests/data/test_song.
 python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline.json   # 需 pip install selenium + Chrome
 python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
 python tests/strum_eval.py PRED.timeline.json TRUTH.json   # 刷法評估：刷點 F1、方向、段落逐格正確率（見 docs/strum.md）
+# player_e2e／show_e2e 可直接跑 analyze.py 的輸出；刷法合成歌要配各自的 wav（音檔與 timeline 不同首時以結束碼 2 說明）
 python tests/strum_unit.py              # 刷法偵測單元測試
 python tests/pattern_unit.py            # 段落代表刷法：單元測試＋合成雜訊曲線與信心校準（--curve N）
 python tests/make_test_song.py tests/out_strum --song strum   # 刷法合成歌三首：每段不同刷法、htdemucs_6s 認得的吉他、刷點標準答案（--no-vocals 不要人聲）

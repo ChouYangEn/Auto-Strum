@@ -20,7 +20,7 @@
 | 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法第二輪：依歌詞段落切格線、補足 CP2 段落指標、分離可重現 | `feat/strum-sections` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | `../chord_catcher-export-entry` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | （已移除） | Opus xhigh | 已合併（預設 stems） | 2026-12-02 | |
@@ -58,7 +58,6 @@
 
 ## 備註
 
-- 待辦小修（排給 `feat/export-entry`）：匯出頁樂譜分頁預設格式改為 PDF（需同時調整 `basic.py` 的 mst order 與 `security_e2e.py` 等待 `#pvText` 的那行）。
 
 - 刷法基準（合併 strum-sections 後）：L1 F1 98.7%、方向 97.9%、段落 100%、樣式 100%（CP2 全過）；L2 F1 88.0%、方向 90.9%、段落 82.1%（門檻 90，未達，原因見「已決定」與 docs/strum.md）；留出集 L1 段落 98.3%、L2 81.2%。
 - 前一版基準（合併 strum-detect 後）：L1 F1 98.2%、方向 95.3%、段落逐格 96.0%（門檻 98）、樣式 90.8%（門檻 100）；L2 F1 86.9%、方向 88.0%、段落逐格 86.9%（門檻 90）。真歌三首目前全部低信心、退回預設刷法。
