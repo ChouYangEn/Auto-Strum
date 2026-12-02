@@ -21,7 +21,7 @@
 | 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | `../chord_catcher-export-entry` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
-| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | `../chord_catcher-chords-stems` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | （已移除） | Opus xhigh | 已合併（預設 stems） | 2026-12-02 | |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
@@ -42,6 +42,8 @@
 - 移調／Capo：音檔變調用方式 A（瀏覽器 Signalsmith Stretch，MIT）；有 Capo 時 `.mst` 寫指型。
 
 ## 待使用者回來時確認
+
+- 和弦改讀分軌後，hr9ZyP1SElE 有 34% 的拍子和弦改變（沒有參考答案，好壞未知）：請抽聽幾段；若變差可用 `--chord-source mix` 重新分析。
 
 - 匯出人工驗收（CP3）：OpenLP 實機匯入 OpenLyrics／ChordPro、PowerPoint 開啟 PPTX、PDF 列印（自動測試已過，實機匯入需人工）。
 

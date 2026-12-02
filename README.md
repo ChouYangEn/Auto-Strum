@@ -67,6 +67,8 @@ python analyze.py song.mp3 lyrics.txt
 #   --no-asr               不跑 ASR，直接整首 forced alignment
 #   --min-confidence 0.25  行信心（0–1）低於此值 → 內插並標 uncertain
 #   --beat-backend / --chord-backend   強制指定 backend
+#   --chord-source mix     和弦只讀 no_vocals（舊行為；預設 stems 讀吉他／鋼琴／其他／bass 分軌）
+#   --strum-analysis off   不做刷法分析（也會讓和弦改讀 no_vocals）
 #   --force                忽略快取全部重算
 ```
 

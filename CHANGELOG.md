@@ -54,6 +54,9 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 和弦辨識改讀 htdemucs_6s 分軌（`--chord-source stems`，預設）：和弦音取自 guitar＋piano＋other、低音取自 bass 分軌（未調任何參數，只換輸入）。
+  《主我神》majmin 88.0→89.1%、exact 53.7→59.4%；刷法合成歌與留出集 majmin 81–86%→89–94%。沒有可用吉他分軌或 `--strum-analysis off` 時自動改讀 no_vocals；
+  `--chord-source mix` 可回到舊行為。A3 時間約為原本 1.9 倍（6s 分離移到 A3，A5 直接用快取）
 - 刷法第二輪：格線依歌詞段落選（`detect_strums(sections=)`）；上刷門檻調低；方向只採用校準過的證據；悶音區算刷奏；樣式庫同分以鐘擺（下上交替）決定。
   合成 L1 段落 100%、樣式 100%；L2 段落 82.1%（全下刷在分離後的吉他軌上沒有方向證據、分離會失去悶音與尾奏，見 docs/strum.md）
 - 匯出 Capo 上限從 9 改為 11；player／show 的 CSP 加 `'wasm-unsafe-eval'`（音檔變調的 WASM）

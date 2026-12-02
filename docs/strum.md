@@ -84,7 +84,7 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
   "grid": 16, "swing": 0.5,         // 全曲主要格線（source 為 guitar_stem 時）
   "reason": "no_guitar",            // 只在 source 為 none 時："no_guitar" | "error"
   "error": "RuntimeError",          // 只在 reason 為 error 時：例外類別（訊息只印在 log，避免把本機路徑寫進 timeline）
-  "seconds": {"separation": 6.8, "detection": 0.4, "patterns": 0.0}
+  "seconds": {"separation": 6.8, "detection": 0.4, "patterns": 0.0}   // 和弦用分軌（預設）時 6s 分離已在 A3 做完，這裡的 separation 接近 0
 }
 ```
 
