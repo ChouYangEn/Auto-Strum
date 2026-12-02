@@ -473,7 +473,8 @@ let laneSlots = [], laneEvents = [];
 const SYM = {D:"↓", U:"↑", B:"●", X:"✕", "-":"·"};
 function buildLane(bi){
   const lane = $("#lane"), b = TL.bars[bi]; if(!b) return;
-  const off = b.beat_offset || 0, n = b.beats.length + off, slots = 2*n;
+  const ts = TL.time_signature || 4, off = b.beat_offset || 0, n = b.beats.length + off;
+  const slots = 2*Math.max(n, ts);  // a short bar keeps the full-bar grid: its missing beats stay blank
   lane.style.gridTemplateColumns = `repeat(${slots}, 1fr)`;
   lane.innerHTML = '<div id="cursor"></div>'; laneSlots = []; laneEvents = [];
   const evs = D.strums.filter(s => s.bar === bi);
@@ -486,7 +487,11 @@ function buildLane(bi){
     lane.appendChild(d); laneSlots[k] = d; laneEvents[k] = ev || null;
   }
   D.laneBar = bi;
-  $("#bpmLabel").textContent = `第 ${bi + 1} 小節 · ${b.bpm ? b.bpm.toFixed(0) : "?"} BPM${b.pickup ? " · 弱起" : ""}`;
+  const nb = b.beats.length, odd = !b.pickup && (!!b.irregular || nb !== ts);
+  $("#bpmLabel").textContent = `第 ${bi + 1} 小節 · ${b.bpm ? b.bpm.toFixed(0) : "?"} BPM${b.pickup ? " · 弱起" : ""}`
+    + (odd ? ` · ${b.irregular ? "不規則：" : ""}本小節 ${nb} 拍` : "");
+  lane.style.outline = b.irregular ? "2px dashed var(--dim)" : ""; lane.style.outlineOffset = "4px";
+  lane.title = b.irregular ? `本小節 ${nb} 拍，與 ${ts}/4 不同；刷法照實際拍數排列` : "";
 }
 function updateStrum(t){
   if(!TL.bars.length) return;
@@ -503,7 +508,7 @@ function updateStrum(t){
   // cursor: piece-wise linear between real beat times
   let i = bsearch(b.beats, t, x => x); let frac = 0;
   if(i < 0){ i = 0; frac = 0; } else { const t1 = i + 1 < n ? b.beats[i+1] : b.end; frac = Math.min(1, Math.max(0, (t - b.beats[i]) / (t1 - b.beats[i]))); }
-  const pos = (i + off + frac) / (n + off);
+  const pos = (i + off + frac) / Math.max(n + off, TL.time_signature || 4);
   const cur = $("#cursor"); if(cur) cur.style.left = `calc(${(pos*100).toFixed(2)}% - 1px)`;
   if(bi !== D.curBar){
     D.curBar = bi;
