@@ -185,7 +185,7 @@ body.audience #pFsHint{display:block}
 <body>
 <header>
   <div class="brand">Auto<b>Strum</b></div>
-  <nav><a href="index.html" title="首頁：使用教學、曲庫、工作區">首頁</a><a href="player.html">播放器</a><a href="show.html" class="cur">歌譜／放映</a></nav>
+  <nav><a href="index.html" title="首頁：使用教學、曲庫、工作區">首頁</a><a href="player.html">播放器</a><a href="show.html" class="cur">歌譜／放映</a><a id="navExport" href="export.html" hidden title="匯出樂譜、歌詞、音樂（帶入目前的 Key、指型與 Capo）">匯出</a></nav>
   <div class="sp"></div>
   <button id="openBtn" title="載入其他歌曲">開檔</button>
 </header>
@@ -1121,7 +1121,7 @@ function setTimeline(tl){
   document.body.classList.add("hasTL");
   $("#seek").max = TL.duration || 1;
   if(!AUDIENCE) keysRestore(songIdFor(TL_URL));   // the audience window takes transpose / capo from the operator's messages
-  updateToggleUI(); renderHead(); renderSheet(); renderSlide(); loadStatus();
+  updateToggleUI(); renderHead(); renderSheet(); renderSlide(); loadStatus(); updateExportLink();
   pushTL(); pushState();
 }
 async function loadUrls(tlUrl, audioUrl){
@@ -1129,7 +1129,7 @@ async function loadUrls(tlUrl, audioUrl){
     const tu = tlUrl && sameOrigin(tlUrl), au = audioUrl && sameOrigin(audioUrl);
     if((tlUrl && !tu) || (audioUrl && !au)) throw new Error("只能載入同一個伺服器上的檔案");
     if(au) setAudioSrc(au);
-    if(tu){ const r = await fetch(tu); if(!r.ok) throw new Error(`HTTP ${r.status}`); const tl = await r.json(); TL_URL = tu; setTimeline(tl); }
+    if(tu){ const r = await fetch(tu, {cache: "no-store"}); if(!r.ok) throw new Error(`HTTP ${r.status}`); const tl = await r.json(); TL_URL = tu; setTimeline(tl); }   // no-store: a version just saved from the player
   }catch(e){ toast("載入失敗：" + e.message); }
 }
 async function loadLibrary(){
@@ -1156,7 +1156,11 @@ function updateToggleUI(){
   $("#chordsBtn").classList.toggle("on", S.chords); $("#diagBtn").classList.toggle("on", S.diagrams); $("#colsBtn").classList.toggle("on", S.cols === 2);
   $("#strumBtn").classList.toggle("on", S.strum);
 }
-function keysChanged(){ keysUI(); if(TL){ updateSheetChords(); renderSlide(); pushState(); } }   // setKeys redraws through this
+function keysChanged(){ keysUI(); if(TL){ updateSheetChords(); renderSlide(); pushState(); } updateExportLink(); }   // setKeys redraws through this
+function updateExportLink(){   // a library song (TL_URL = /library/<slug>/<slug>.timeline.json): 匯出 with the current key settings
+  const id = TL && TL_URL && /^https?:$/.test(location.protocol) ? songIdFor(TL_URL) : null, slug = id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null, q = exportQuery();
+  const a = $("#navExport"); a.hidden = !slug; a.href = slug ? `export.html?slug=${encodeURIComponent(slug)}` + (q ? "&" + q : "") : "export.html";
+}
 function keysUI(){   // show: no status line; the label says what the key is about, the shifter's state goes to toasts / #aKey's title
   keysFill();
   $("#aKeyLab").textContent = haveAudio ? "音檔 Key" : "歌曲 Key";

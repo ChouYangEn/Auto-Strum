@@ -449,6 +449,66 @@ try:
     st, _, _ = req("GET", "/api/jobs/0123456789abcdef0123456789abcdef")
     check("unknown job -> 404", st == 404)
 
+    # ---- 存回曲庫 (the player's save button = POST /api/song/<slug>/timeline, docs/api.md): a song made just for this, removed after
+    sv_dir = song("save1", timeline(), {"title": "save"})
+    sv_tl, sv_orig = sv_dir / "save1.timeline.json", sv_dir / "save1.timeline.orig.json"
+    sv_before = sv_tl.read_bytes()
+    good = timeline(edited=True, sections=[{"name": "Verse", "label": "Verse", "start": 0.0, "end": 6.0, "strum_user": {"pattern": "D-D-DUDU", "grid": 8}}])
+    good["bars"][1].update(chord="F#m7", chord_changes=[{"at_beat": 0, "chord": "F#m7"}])
+
+    def hostile(edit):
+        t = json.loads(json.dumps(good))
+        edit(t)
+        return t
+
+    def bar_strum(**ev):
+        return {"grid": 8, "conf": 0.8, "style": "strum", "pattern": "D-------", "events": [dict({"t": 0.0, "slot": 0, "dir": "D", "kind": "strum", "conf": 0.9}, **ev)]}
+
+    cases = {
+        "strum_user markup": lambda t: t["sections"][0].update(strum_user=IMG),
+        "strum_user.pattern markup": lambda t: t["sections"][0].update(strum_user={"pattern": IMG, "grid": 8}),
+        "strum_user.grid": lambda t: t["sections"][0].update(strum_user={"pattern": "D-D-DUDU", "grid": IMG}),
+        "sections[].strum.pattern": lambda t: t["sections"][0].update(strum={"pattern": IMG, "grid": 8, "source": "auto", "confidence": 0.9, "level": "high"}),
+        "sections[].strum.source": lambda t: t["sections"][0].update(strum={"pattern": "D-DU-UDU", "grid": 8, "source": IMG, "confidence": 0.9, "level": "high"}),
+        "sections[].strum.confidence string": lambda t: t["sections"][0].update(strum={"pattern": "D-DU-UDU", "grid": 8, "source": "auto", "confidence": IMG, "level": "high"}),
+        "section name an object": lambda t: t["sections"][0].update(name={"x": IMG}),
+        "sections not a list": lambda t: t.update(sections=IMG),
+        "strum_analysis.error markup": lambda t: t.update(strum_analysis={"version": 1, "source": "none", "reason": "error", "error": IMG}),
+        "strum_analysis.source": lambda t: t.update(strum_analysis={"version": 1, "source": IMG}),
+        "bars[].strum.events[].kind": lambda t: t["bars"][0].update(strum=bar_strum(kind=IMG)),
+        "bars[].strum.events[].dir": lambda t: t["bars"][0].update(strum=bar_strum(dir=IMG)),
+        "bars[].strum.events[].slot": lambda t: t["bars"][0].update(strum=bar_strum(slot="0")),
+        "bars[].strum.pattern": lambda t: t["bars"][0].update(strum=dict(bar_strum(), pattern=IMG)),
+        "every strum field a payload (xss_strum_timeline)": lambda t: t.update(xss_strum_timeline()),
+        "bar without beats": lambda t: t["bars"][0].update(beats=IMG),
+        "chord_changes at_beat markup": lambda t: t["bars"][0].update(chord_changes=[{"at_beat": IMG, "chord": "C"}]),
+    }
+    bad = []
+    for name, edit in cases.items():
+        st, _, b = post("/api/song/save1/timeline", {"timeline": hostile(edit)}, {"Origin": BASE})
+        if st != 400 or sv_tl.read_bytes() != sv_before or sv_orig.exists() or "<img" in b.decode("utf-8", "replace"):
+            bad.append((name, st, b[:120]))
+    check(f"Z-08 存回: hostile / malformed fields refused with 400 ({len(cases)} cases), the library untouched, no backup made, the payload not echoed",
+          not bad, str(bad[:3]))
+    st1, _, _ = post("/api/song/save1/timeline", {"timeline": good}, {"Origin": "http://evil.example"})
+    st2, _, _ = req("POST", "/api/song/save1/timeline", {"Content-Type": "text/plain", "Origin": BASE}, json.dumps({"timeline": good}).encode())
+    st3, _, _ = post("/api/song/save1/timeline", {"timeline": good}, {"Origin": f"http://127.0.0.1:{EP}"})
+    check("Z-09 存回 from another site (Origin) -> 403, text/plain (CORS-simple) -> 415, the library untouched",
+          [st1, st2, st3] == [403, 415, 403] and sv_tl.read_bytes() == sv_before and not sv_orig.exists(), f"{st1} {st2} {st3}")
+    st, _, b = post("/api/song/save1/timeline", {"timeline": good}, {"Origin": BASE})
+    saved1 = json.loads(sv_tl.read_text(encoding="utf-8"))
+    good2 = json.loads(json.dumps(good))
+    good2["bars"][2].update(chord="Bbmaj7", chord_changes=[{"at_beat": 0, "chord": "Bbmaj7"}])
+    st_b, _, _ = post("/api/song/save1/timeline", {"timeline": good2}, {"Origin": BASE})
+    check("Z-10 a valid save is stored (chord + override); the first save keeps the analysis as .timeline.orig.json, a second save keeps that backup",
+          st == 200 and st_b == 200 and saved1["bars"][1]["chord"] == "F#m7" and saved1["sections"][0]["strum_user"] == {"pattern": "D-D-DUDU", "grid": 8}
+          and json.loads(sv_tl.read_text(encoding="utf-8"))["bars"][2]["chord"] == "Bbmaj7" and sv_orig.read_bytes() == sv_before, f"{st} {st_b}")
+    st_g, _, _ = req("GET", "/library/save1/save1.timeline.orig.json")
+    st_r, _, _ = post("/api/song/save1/timeline", {"restore": True}, {"Origin": BASE})
+    check("Z-11 the backup is not served (404); {restore: true} puts the analysis back byte for byte",
+          st_g == 404 and st_r == 200 and sv_tl.read_bytes() == sv_before and not sv_orig.exists(), f"{st_g} {st_r}")
+    shutil.rmtree(sv_dir, ignore_errors=True)
+
     # ---- timeouts / connection cap (server runs with --timeout 2)
     out, dt = raw(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n", timeout=10)
     check("half-sent headers: connection closed after the timeout", out == b"" and 1.5 < dt < 5, f"{dt:.1f}s")
@@ -574,8 +634,15 @@ try:
             js("document.querySelector('#lib .item[data-slug=song1] .pick').click()")
             check("download page: saved lyrics read from /library/song1/song1.lyrics.txt",
                   wait("document.querySelector('#lyrics').value === arguments[0]", 5, LYRICS))
+            js("localStorage.removeItem('autostrum.export.sel'); localStorage.removeItem('autostrum.export.tab')")
             drv.get(BASE + "/export.html?slug=song1")
-            check("export page: formats + preview under the CSP", wait("document.querySelector('#pvText') && document.querySelector('#pvText').textContent.includes('你好世界')", 10))
+            check("export page: formats + PDF (the sheet tab's default) preview under the CSP: sandboxed static iframe",
+                  wait("ST.info && cur() && cur().id === 'pdf' && document.querySelector('#pvBody iframe')"
+                       " && document.querySelector('#pvBody iframe').getAttribute('sandbox') === ''"
+                       " && document.querySelector('#pvBody iframe').srcdoc.includes('你好世界')", 10))
+            drv.get(BASE + "/export.html?slug=song1&fmt=mst")
+            check("export page: text preview (.mst picked explicitly) under the CSP",
+                  wait("document.querySelector('#pvText') && document.querySelector('#pvText').textContent.includes('你好世界')", 10))
             drv.get(BASE + "/export.html?slug=xss")
             check("export page: hostile title shown as text", wait("!!ST.info", 10) and not pwned()
                   and js("return document.querySelectorAll('img').length") == 0)

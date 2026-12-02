@@ -91,7 +91,7 @@ def _mp3_info(song, opts):
 
 
 EXPORTERS = [
-    Exporter(id="mst", group="sheet", label=".mst", kind="歌譜", ext="mst", order=50,
+    Exporter(id="mst", group="sheet", label=".mst", kind="歌譜", ext="mst", order=70,
              desc="Mustisheet 吉他譜（和弦標在字前）", needs=("timeline",), options=key_options(),
              build=_mst),
     Exporter(id="mp3", group="media", label="MP3 原曲", kind="原曲", ext="mp3", order=10,

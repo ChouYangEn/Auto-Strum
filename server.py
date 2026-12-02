@@ -570,9 +570,96 @@ def export_job(song, exp=None, opts=None, items=None):
     return fn
 
 
+# Strum fields / sections of a timeline that is stored (the player's 存回曲庫, the export page's upload): every value
+# the pages read must follow docs/strum.md; markup in a pattern, an unknown source, a string for a number... is refused
+STRUM_PAT_RE = re.compile(r"[DUXBdubx-]{1,64}")
+STRUM_GRIDS = (8, 12, 16)
+STRUM_ENUMS = {"source": ("auto", "preset"), "level": ("high", "medium", "low"), "style": ("strum", "arpeggio", "mixed", "none"),
+               "reason": ("no_guitar", "no_bars", "no_strokes", "low_confidence", "arpeggio", "error")}
+STRUM_WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")  # strum_analysis.error / backend names; event kinds (lower case)
+
+
+def strum_problems(tl: dict) -> list[str]:
+    """Where the strum fields / sections of `tl` break docs/strum.md ([] = fine). Analysis output and what the
+    player writes (its checkStrum() cleans every field on load) always pass."""
+    out = []
+    num = lambda v, lo=0.0, hi=1.0: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi  # noqa: E731
+    pat = lambda v: isinstance(v, str) and STRUM_PAT_RE.fullmatch(v) is not None  # noqa: E731
+    word = lambda v: isinstance(v, str) and STRUM_WORD_RE.fullmatch(v) is not None  # noqa: E731
+
+    def enums(d, where, *keys):
+        out.extend(f"{where}.{k}" for k in keys if d.get(k) is not None and d[k] not in STRUM_ENUMS[k])
+
+    sa = tl.get("strum_analysis")
+    if sa is not None:
+        if not isinstance(sa, dict):
+            out.append("strum_analysis")
+        else:
+            if sa.get("source") not in ("guitar_stem", "none"):
+                out.append("strum_analysis.source")
+            if sa.get("reason") not in (None, "no_guitar", "error"):
+                out.append("strum_analysis.reason")
+            if "grid" in sa and sa["grid"] not in STRUM_GRIDS:
+                out.append("strum_analysis.grid")
+            out.extend(f"strum_analysis.{k}" for k in ("swing", "guitar_presence", "guitar_share", "guitar_activity")
+                       if k in sa and not num(sa[k]))
+            out.extend(f"strum_analysis.{k}" for k in ("error", "backend", "pattern_backend", "separation")
+                       if sa.get(k) is not None and not word(sa[k]))
+    secs = tl.get("sections")
+    if secs is not None and (not isinstance(secs, list) or len(secs) > 2000):
+        out.append("sections")
+        secs = []
+    for i, s in enumerate(secs or []):
+        w = f"sections[{i}]"
+        if not isinstance(s, dict):
+            out.append(w)
+            continue
+        out.extend(f"{w}.{k}" for k in ("name", "label") if s.get(k) is not None and not (isinstance(s[k], str) and len(s[k]) <= 200))
+        out.extend(f"{w}.{k}" for k in ("start", "end") if k in s and not num(s[k], -1.0, 1e6))
+        st = s.get("strum")
+        if st is not None:
+            if not isinstance(st, dict) or not pat(st.get("pattern")) or st.get("grid") not in STRUM_GRIDS:
+                out.append(f"{w}.strum")
+            else:
+                enums(st, f"{w}.strum", "source", "level", "style", "reason")
+                if st.get("detected") is not None and not pat(st["detected"]):
+                    out.append(f"{w}.strum.detected")
+                if st.get("detected_grid") is not None and st["detected_grid"] not in STRUM_GRIDS:
+                    out.append(f"{w}.strum.detected_grid")
+                out.extend(f"{w}.strum.{k}" for k in ("confidence", "swing") if k in st and not num(st[k]))
+                if "bars_used" in st and not (isinstance(st["bars_used"], int) and not isinstance(st["bars_used"], bool) and st["bars_used"] >= 0):
+                    out.append(f"{w}.strum.bars_used")
+        u = s.get("strum_user")
+        if u is not None and not (pat(u) or isinstance(u, dict) and pat(u.get("pattern")) and u.get("grid") in (None,) + STRUM_GRIDS):
+            out.append(f"{w}.strum_user")
+    for i, b in enumerate(tl.get("bars") or []):
+        st = b.get("strum") if isinstance(b, dict) else None
+        if st is None:
+            continue
+        w = f"bars[{i}].strum"
+        if not isinstance(st, dict) or st.get("grid") not in STRUM_GRIDS:
+            out.append(w)
+            continue
+        enums(st, w, "style")
+        if st.get("pattern") not in (None, "") and not pat(st["pattern"]):
+            out.append(f"{w}.pattern")
+        if "conf" in st and not num(st["conf"]):
+            out.append(f"{w}.conf")
+        ev = st.get("events")
+        if ev is not None and (not isinstance(ev, list) or len(ev) > 256 or any(
+                not isinstance(e, dict) or not num(e.get("t"), -1.0, 1e6) or e.get("dir") not in (None, "D", "U")
+                or not (isinstance(e.get("slot"), int) and not isinstance(e.get("slot"), bool) and 0 <= e["slot"] < 256)
+                or (e.get("kind") is not None and not (word(e["kind"]) and e["kind"].islower()))
+                or any(k in e and not num(e[k]) for k in ("conf", "vel")) for e in ev)):
+            out.append(f"{w}.events")
+        if len(out) > 20:
+            break
+    return out
+
+
 def set_timeline(slug: str, body: dict) -> dict:
-    """POST /api/song/<slug>/timeline: use a corrected timeline.json (the analysis result is kept as
-    <slug>.timeline.orig.json, once), or {"restore": true} to go back to it."""
+    """POST /api/song/<slug>/timeline: use a corrected timeline.json (the player's 存回曲庫 or an upload on the
+    export page; the analysis result is kept as <slug>.timeline.orig.json, once), or {"restore": true} to go back to it."""
     d = song_dir(slug)
     if not (d / f"{slug}.mp3").exists():
         raise HttpError(404, "曲庫中沒有這首歌")
@@ -588,6 +675,10 @@ def set_timeline(slug: str, body: dict) -> dict:
         if not tl_p.is_file():
             raise HttpError(409, "這首歌還沒分析；請先在工作區分析，再換上修正過的 timeline.json")
         tl = EXP.validate_timeline(body.get("timeline"))
+        probs = strum_problems(tl)
+        if probs:
+            raise ValueError("timeline.json 的刷法／段落欄位不對（見 docs/strum.md）：" + "、".join(probs[:5])
+                             + ("…" if len(probs) > 5 else ""))
         dur = read_meta(d).get("duration")
         if isinstance(dur, (int, float)) and dur > 0 and abs(dur - tl["duration"]) > max(15.0, 0.1 * dur):
             raise ValueError(f"這個 timeline.json 的長度（{_fmt_dur(tl['duration'])}）和這首歌（{_fmt_dur(dur)}）"

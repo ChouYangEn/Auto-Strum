@@ -228,7 +228,7 @@ pre.log{background:#0c0d10;border:1px solid var(--line);border-radius:8px;paddin
       </div>
       <div class="row" id="srcRow">
         <span class="lab">和弦來源：</span><span id="srcText" class="lab"></span>
-        <button id="uploadBtn" title="播放器改過和弦後匯出的 timeline.json，換上來就會用在所有匯出（原分析結果會備份）">改用修正過的 timeline.json…</button>
+        <button id="uploadBtn" title="播放器改過和弦後匯出的 timeline.json，換上來就會用在所有匯出（原分析結果會備份）；從曲庫開啟的歌也可以直接在播放器按「存回曲庫」">改用修正過的 timeline.json…</button>
         <button id="restoreBtn" hidden>↺ 還原分析結果</button>
         <input type="file" id="tlFile" accept=".json,application/json" hidden>
       </div>
@@ -457,7 +457,7 @@ function renderSong(){
     (s.key ? `<span class="badge">Key ${esc(s.key)}</span>` : "");
   let src;
   if(!s.has_timeline) src = "尚未分析（樂譜與有時間的歌詞格式要分析後才能匯出）";
-  else if(s.timeline_source === "uploaded") src = `<b>修正過的 timeline.json</b>（${esc(s.timeline_date || "")} 換上；原分析結果已備份）`;
+  else if(s.timeline_source === "uploaded") src = `<b>修正過的版本</b>（${esc(s.timeline_date || "")} 由播放器存回或在這裡換上；原分析結果已備份）`;
   else src = `<b>曲庫分析結果</b>（${esc(s.analysis_date || s.timeline_date || "")}）`;
   $("#srcText").innerHTML = src;
   $("#uploadBtn").hidden = !s.has_timeline;
