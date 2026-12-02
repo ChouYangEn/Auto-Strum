@@ -36,3 +36,6 @@ player_mobile.png
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Third-party reference answers pasted for comparison (e.g. Chordify chord grids) - not ours to publish
+music_answer

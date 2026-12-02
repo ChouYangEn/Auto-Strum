@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- 授權：PolyForm Noncommercial 1.0.0（`LICENSE.md`，非商業免費使用／修改／分享，商業授權另洽）、
+  `CONTRIBUTING.md`（貢獻者保留著作權並授權作者可再授權）、白話說明 `docs/licensing.md`
 - `server.py`（只用標準庫、只綁 127.0.0.1）+ `download.html`：貼 YouTube 網址下載成 mp3（yt-dlp + imageio-ffmpeg，免系統 ffmpeg）、
   貼歌詞在背景跑 `analyze.py`（即時 log）、曲庫清單 `/api/library`，歌曲放在 `library/<影片 id>/`
 - `show.html`：歌譜總覽（和弦標在換和弦的字上方，與 `.mst` 同規則；移調 / Capo / 列印）與放映模式
@@ -27,6 +29,8 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 文件拆分：README 只留介紹、安裝、使用與已知限制；技術細節移到 `docs/`（`architecture.md` 運作方式／是否用雲端 AI／依賴／模型／執行時間、
+  `api.md`、`testing.md`、`development.md`、新增 `transpose-capo.md` 記錄移調／Capo 現況與待決提案），README 底部「技術文件」表連過去
 - 內建和弦辨識的先驗：七和弦不再扣分、sus 扣分加重（-0.10）。以使用者提供的《主我神》Chordify 解答（709 拍）與合成測試歌掃 54 組參數：
   真歌 majmin 79% → 87%、exact 42% → 53%；合成歌 exact 83% → 87%
 
