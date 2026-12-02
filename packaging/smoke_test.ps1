@@ -103,7 +103,8 @@ $p = Start-Process -FilePath $Installer -Wait -PassThru -ArgumentList @("/VERYSI
       "/NOICONS", "/MERGETASKS=`"!desktopicon`"", "/DIR=`"$App`"", "/LOG=`"$WorkDir\install.log`"")
 Check "silent install (exit $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s)" ($p.ExitCode -eq 0)
 foreach ($f in "python\pythonw.exe", "app\server.py", "app\launcher.pyw", "app\packaging\components.json",
-               "app\packaging\requirements-base.txt", "LICENSE.md", "THIRD-PARTY-NOTICES.txt", "unins000.exe") {
+               "app\packaging\requirements-base.txt", "app\vendor\signalsmith-stretch\SignalsmithStretch.mjs",
+               "LICENSE.md", "THIRD-PARTY-NOTICES.txt", "unins000.exe") {
   Check "installed $f" (Test-Path (Join-Path $App $f))
 }
 Write-Host ("    program folder: {0:N1} MB" -f ((DirBytes $App) / 1MB))
@@ -135,6 +136,7 @@ Check "setup status: CPU only without NVIDIA" (($RealGpu) -or ($st.hardware.reco
 Check "setup status: base component missing at first" ($st.components.base.state -eq "missing")
 foreach ($pg in "/", "/setup.html", "/about.html", "/player.html", "/show.html", "/export.html") { Check "GET $pg" ((Status $pg) -eq 200) }
 Check "GET /server.py is not served" ((Status "/server.py") -eq 404)
+Check "GET /vendor/signalsmith-stretch/SignalsmithStretch.mjs" ((Status "/vendor/signalsmith-stretch/SignalsmithStretch.mjs") -eq 200)
 $ab = Api "/api/about"
 Check "about: version + models listed" ($ab.version -and $ab.models.Count -ge 7)
 Check "about: third-party notices" ((Status "/api/about/notices") -eq 200)

@@ -109,6 +109,9 @@ foreach ($d in "autostrum", "tools") {
   }
 }
 Copy-Item (Join-Path $Pack "autostrum.ico") (Join-Path $App "packaging\autostrum.ico")
+# third-party files the pages load (vendor\<name>\ with LICENSE.txt + VERSION.txt, docs/licensing.md), as is
+$Vendor = Join-Path $Root "vendor"
+if (Test-Path $Vendor) { Copy-Item -Recurse $Vendor (Join-Path $App "vendor") }
 Copy-Item (Join-Path $Root "LICENSE.md") (Join-Path $Stage "LICENSE.md")
 $dirty = $null
 try { $dirty = (& git -C $Root status --porcelain 2>$null) } catch { }
@@ -119,7 +122,7 @@ Step "requirements (from requirements.lock.txt, with SHA-256 hashes)"
 & $PyExe -I (Join-Path $Pack "make_requirements.py") --lock (Join-Path $Root "requirements.lock.txt") --out (Join-Path $App "packaging")
 if ($LASTEXITCODE -ne 0) { throw "make_requirements.py failed" }
 Step "THIRD-PARTY-NOTICES.txt"
-& $PyExe -I (Join-Path $Pack "make_notices.py") $Py (Join-Path $Stage "THIRD-PARTY-NOTICES.txt") --version $Version --python-build $PyBuild
+& $PyExe -I (Join-Path $Pack "make_notices.py") $Py (Join-Path $Stage "THIRD-PARTY-NOTICES.txt") --version $Version --python-build $PyBuild --vendor (Join-Path $App "vendor")
 if ($LASTEXITCODE -ne 0) { throw "make_notices.py failed" }
 & $PyExe -I -m compileall -q -j 0 $App | Out-Null   # syntax check of everything we ship
 if ($LASTEXITCODE -ne 0) { throw "a program file does not compile" }

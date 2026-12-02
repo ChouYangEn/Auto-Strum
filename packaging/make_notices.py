@@ -1,13 +1,14 @@
 #!/usr/bin/env python
 """THIRD-PARTY-NOTICES.txt for the Windows installer: what we redistribute and its licenses.
 
-    python packaging/make_notices.py STAGED_PYTHON_DIR OUT_FILE [--version X.Y.Z]
+    python packaging/make_notices.py STAGED_PYTHON_DIR OUT_FILE [--version X.Y.Z] [--vendor VENDOR_DIR]
 
-The installer redistributes exactly two things: AutoStrum (LICENSE.md, installed next to this
-file) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR). This
-collects CPython's LICENSE.txt, the licenses of the libraries compiled into it (OpenSSL, SQLite,
-zlib, libffi, XZ, mpdecimal, Expat, bzip2, Tcl/Tk) and of the packages it bundles (pip,
-setuptools and everything they vendor). PyTorch, yt-dlp, ffmpeg, NVIDIA CUDA and the models are
+The installer redistributes: AutoStrum (LICENSE.md, installed next to this file), the unmodified
+third-party files its pages load (vendor/<name>/ with LICENSE.txt + VERSION.txt, e.g. Signalsmith
+Stretch, MIT) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR).
+This collects the vendor licenses, CPython's LICENSE.txt, the licenses of the libraries compiled
+into it (OpenSSL, SQLite, zlib, libffi, XZ, mpdecimal, Expat, bzip2, Tcl/Tk) and of the packages
+it bundles (pip, setuptools and everything they vendor). PyTorch, yt-dlp, ffmpeg, NVIDIA CUDA and the models are
 not in the installer: the first-run setup downloads them from their original sources, and
 about.html lists their licenses from the user's own installation.
 Standard library only.
@@ -116,6 +117,7 @@ def main(argv=None) -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--version", default="")
     ap.add_argument("--python-build", default="", help="e.g. cpython-3.11.18+20261110 (shown in the header)")
+    ap.add_argument("--vendor", type=Path, help="the staged vendor/ folder (one sub-folder per library)")
     a = ap.parse_args(argv)
     py = a.python_dir
     lic = py / "LICENSE.txt"
@@ -126,10 +128,17 @@ def main(argv=None) -> int:
     if apache is None:
         raise SystemExit("Apache-2.0 text (pip's vendored packaging/LICENSE.APACHE) not found")
 
+    vendors = sorted(d for d in a.vendor.iterdir() if d.is_dir()) if a.vendor and a.vendor.is_dir() else []
+    for d in vendors:
+        if not (d / "LICENSE.txt").is_file():
+            raise SystemExit(f"{d} has no LICENSE.txt")
+    names = ", ".join(d.name for d in vendors) or "none"
     out = [f"AutoStrum {a.version} - third-party notices for the Windows installer".strip(), RULE, """
 What the installer contains:
 
   1. AutoStrum itself (app\\ folder): PolyForm Noncommercial License 1.0.0, see LICENSE.md.
+     Unmodified third-party files used by its pages are in app\\vendor\\ ({names}); their
+     licenses follow below and are also next to them (LICENSE.txt; VERSION.txt has source + sha256).
   2. CPython 3.11 for Windows x64 (python\\ folder), an unmodified build by the
      python-build-standalone project (https://github.com/astral-sh/python-build-standalone){build}.
      CPython is licensed under the PSF License Agreement; it includes the libraries listed below.
@@ -139,7 +148,11 @@ NVIDIA CUDA runtime (NVIDIA EULA, only with the NVIDIA option) and the analysis 
 downloaded by AutoStrum's first-run setup directly from their original sources (PyPI,
 download.pytorch.org, Hugging Face, ...) onto your computer, under their own licenses. AutoStrum's
 "關於與授權" page (about.html) lists every package installed that way with its license.
-""".format(build=f" - {a.python_build}" if a.python_build else "")]
+""".format(build=f" - {a.python_build}" if a.python_build else "", names=names)]
+
+    for d in vendors:
+        head = read(d / "VERSION.txt").strip() + "\n\n" if (d / "VERSION.txt").is_file() else ""
+        out.append(section(f"app\\vendor\\{d.name} - LICENSE.txt", head + read(d / "LICENSE.txt")))
 
     out.append(section("CPython - LICENSE.txt (python\\LICENSE.txt)", read(lic)))
     for title, text, extra in BUILT_IN:

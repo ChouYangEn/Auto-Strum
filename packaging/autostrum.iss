@@ -1,7 +1,8 @@
 ; AutoStrum Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages the files:
 ;   {#StageDir}\python\                  CPython 3.11 (python-build-standalone, unmodified; *.pdb, include\, libs\ removed)
 ;   {#StageDir}\app\                     server.py, analyze.py, launcher.pyw, pages, autostrum\, tools\,
-;                                        packaging\ (hash-locked requirements, components.json, autostrum.ico), LICENSE.md
+;                                        packaging\ (hash-locked requirements, components.json, autostrum.ico), LICENSE.md,
+;                                        vendor\ (third-party files the pages load, unmodified, with their LICENSE.txt)
 ;   {#StageDir}\LICENSE.md, THIRD-PARTY-NOTICES.txt
 ; Per-user install without administrator rights ({localappdata}\Programs\AutoStrum by default).
 ; Uninstalling removes the program and %LOCALAPPDATA%\AutoStrum (Python packages, models, logs, settings);
@@ -151,6 +152,19 @@ begin
   StopAutoStrum(ExpandConstant('{app}'));
 end;
 
+{ Remove a folder tree also when paths in it are longer than MAX_PATH (deep site-packages under a long
+  profile path): rd with the \\?\ prefix first, Inno's DelTree for whatever is left. }
+procedure RemoveTree(P: String);
+var
+  Code: Integer;
+begin
+  if (P = '') or not DirExists(P) then
+    exit;
+  Exec(ExpandConstant('{cmd}'), '/c rd /s /q "\\?\' + P + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if DirExists(P) then
+    DelTree(P, True, True, True);
+end;
+
 { With a non-ASCII user folder the torch hub files live in an ASCII folder such as
   C:\ProgramData\AutoStrum\<12 hex digits> (autostrum\setup_api.py torch_home()); models-location.txt
   names it. Only a folder of exactly that shape is removed. }
@@ -162,8 +176,8 @@ begin
   if LoadStringFromFile(D + '\models-location.txt', S) then begin
     P := Trim(String(S));
     if (P <> '') and (Length(ExtractFileName(P)) = 12) and
-       (CompareText(ExtractFileName(ExtractFileDir(P)), 'AutoStrum') = 0) and DirExists(P) then begin
-      DelTree(P, True, True, True);
+       (CompareText(ExtractFileName(ExtractFileDir(P)), 'AutoStrum') = 0) then begin
+      RemoveTree(P);
       RemoveDir(ExtractFileDir(P));
     end;
     DeleteFile(D + '\models-location.txt');
@@ -177,11 +191,11 @@ begin
   D := LocalDir();
   DeleteAsciiModels(D);
   { only what AutoStrum itself creates there - never the whole folder blindly }
-  DelTree(D + '\env', True, True, True);
-  DelTree(D + '\models', True, True, True);
-  DelTree(D + '\cache', True, True, True);
-  DelTree(D + '\logs', True, True, True);
-  DelTree(D + '\run', True, True, True);
+  RemoveTree(D + '\env');
+  RemoveTree(D + '\models');
+  RemoveTree(D + '\cache');
+  RemoveTree(D + '\logs');
+  RemoveTree(D + '\run');
   DeleteFile(D + '\settings.json');
   DeleteFile(D + '\settings.json.tmp');
   RemoveDir(D);

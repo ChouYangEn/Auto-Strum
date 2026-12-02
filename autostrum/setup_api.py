@@ -804,8 +804,9 @@ NOTES = [
     {"title": "模型",
      "text": "模型在第一次設定時從 Hugging Face、PyTorch、JKU 等原始來源下載，依各自的授權使用（下表）。"},
     {"title": "安裝包內容",
-     "text": "安裝包只含 AutoStrum 本身與 CPython 3.11（python-build-standalone 組建，PSF 授權，內含 OpenSSL、"
-             "Tcl/Tk、SQLite、zlib 等，完整條文見下方「安裝包第三方授權」）。其餘套件都在首次設定時從 PyPI／PyTorch 下載。"},
+     "text": "安裝包只含 AutoStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT，未修改）與 CPython 3.11"
+             "（python-build-standalone 組建，PSF 授權，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等），完整條文見下方"
+             "「安裝包第三方授權」。其餘套件都在首次設定時從 PyPI／PyTorch 下載。"},
 ]
 
 
