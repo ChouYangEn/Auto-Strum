@@ -18,7 +18,7 @@
 | 刷法測試平台 | `feat/strum-testbed` | `../chord_catcher-strum-testbed` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | `../chord_catcher-strum-detect` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | `../chord_catcher-strum-pattern` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 設計中 | 2026-12-02 | |
+| 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-strum-ui-design.md） | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | `../chord_catcher-export-core` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 匯出：樂譜／歌詞／影音 | `feat/export-sheet`、`feat/export-lyrics`、`feat/export-media` | | | 待辦 | 2026-12-02 | 等匯出核心 |
