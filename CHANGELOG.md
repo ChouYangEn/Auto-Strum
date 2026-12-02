@@ -8,6 +8,11 @@
 ## [Unreleased]
 
 ### Added
+- 播放器刷法面板：三種模式（段落／實際刷點（實驗）／固定）、16 分與三連音格線（手機自動折行）、來源與信心標籤、提示與段落交界預告、
+  「✎ 改這段」段落覆寫（可套用到同名段落、可還原、隨 timeline 匯出）、快捷鍵 M／S；合成吉他照實際刷點發聲。
+  歌譜頁段名旁顯示段落刷法（「刷法」開關、列印照開關；放映模式不顯示），頁首改稱「預設刷法」
+- 匯出「音樂／影片」：MP3 伴奏／人聲（分析時的分軌）；MP4 字幕影片（純色背景＋逐字變色歌詞＋原曲或伴奏，1080p／720p，4.5 分鐘的歌約 12 秒）；
+  MP4 原影片（從 YouTube 重新下載，沿用下載的長度與大小上限，頁面提醒確認使用權）
 - 刷法測試平台：刷法合成歌三首（`make_test_song.py --song strum`，htdemucs_6s 認得的吉他音色、逐刷點標準答案）、`tests/strum_bench.py`（L1 乾吉他／L2 完整混音跑分）、
   `strum_eval` 多首彙總與段落樣式指標、GuitarSet 評估（`tests/strum_datasets.py`，資料只放本機）、真歌離線標註工具 `tools/strum_label.py`
 - 段落代表刷法改用樣式庫歸納（`pattern_backend: "library"`）：55 個常見敬拜／民謠刷法（含 3/4、6/8、16 分、三連音、切音 X、低音 B，與播放器預設一致）；
@@ -51,6 +56,7 @@
 - beat-this 改從 PyPI 安裝並固定 1.1.0；主要依賴加上版本範圍
 
 ### Security
+- timeline 刷法欄位在播放器與歌譜頁都先驗證再顯示；歌譜頁補檢查頂層 `strum`
 - 前端 XSS：timeline／曲庫欄位一律跳脫、數值欄位先驗證；`?timeline=`／`?audio=` 只接受同源；觀眾視窗只收同源且配對視窗的訊息；外部連結只接受 http(s)
 - `server.py`：CSP（以雜湊放行 inline script）、frame-ancestors、nosniff、Referrer-Policy、COOP／CORP；`Server` 標頭不帶版本
 - 靜態檔改白名單（原本整個 repo 都讀得到，Windows 短檔名 `GIT~1` 可繞過隱藏檔過濾）

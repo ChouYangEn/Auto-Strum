@@ -18,14 +18,14 @@
 | 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | `../chord_catcher-strum-detect` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-strum-ui-design.md） | 2026-12-02 | |
+| 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | `../chord_catcher-export-sheet` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | `../chord_catcher-export-lyrics` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | `../chord_catcher-export-media` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 移調／Capo 重設計 | `feat/transpose-capo` | | | 待辦 | 2026-12-02 | 等 strum-ui（同檔 player/show） |
+| 移調／Capo 重設計 | `feat/transpose-capo` | `../chord_catcher-transpose-capo` | Fable（low）設計 → Opus xhigh 實作 | 設計中 | 2026-12-02 | |
 | 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
 
 ## 已決定

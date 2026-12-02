@@ -17,6 +17,7 @@ python tests/make_test_song.py tests/out_strum --song strum   # 刷法合成歌�
 python tests/strum_bench.py [--code ../chord_catcher-strum-detect]   # 刷法跑分：L1 乾吉他／L2 完整混音經 A5，印表格與 CP2 門檻（約 15 秒，GPU）
 python tests/strum_datasets.py guitarset DIR [--download]   # GuitarSet（CC BY 4.0，只放本機）真木吉他 L1：刷點與方向（由六弦起音順序推導）
 python tools/strum_label.py page library/<id>/<id>.timeline.json   # 真歌刷法標註：離線標註頁 → <id>.strum_label.html → <id>.strum_truth.json
+python tests/export_media_test.py [--song library/<slug>] [--no-server]   # 影音匯出：mp3 分軌、mp4 字幕影片（逐字時間、取消）、原影片（mock yt-dlp）
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重

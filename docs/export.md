@@ -26,6 +26,9 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/ex
 | `autostrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
 | `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
 | `autostrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
+| `autostrum/exporters/_ffmpeg.py` | ffmpeg 執行檔（imageio-ffmpeg）、編碼器偵測（沒有 libx264 改用 h264_mf）、`probe`、`run_ffmpeg`（-progress 進度） |
+| `autostrum/exporters/media.py` | `mp3_stems`（伴奏／人聲，選項 `content=instrumental\|vocals`，缺哪一軌就停用那個值）、`mp4` 字幕影片（`size=1080\|720`、`bg=dark\|black\|light`、`audio=original\|instrumental`；預覽圖在 `<slug>_export/preview/`，保留最新 12 張） |
+| `autostrum/exporters/youtube_video.py` | `mp4_video` 原影片（`quality=720\|1080`，不放進 ZIP）；沿用 server 的 yt-dlp 安全設定與 LIMITS，只下載 meta.json 記錄的影片 id |
 
 ## 新增一種格式
 
