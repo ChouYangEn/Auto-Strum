@@ -4,7 +4,8 @@
 
 `server.py` 只用 Python 標準庫、只綁 127.0.0.1。啟動方式與使用說明見 [README 的「YouTube 下載」](../README.md#youtube-下載)。
 
-API（只接受 127.0.0.1／localhost 的 Host 與 Origin，POST 必須是 `application/json`）：
+請求規則：Host 必須是 loopback（127.0.0.1／localhost）；Origin 必須等於本伺服器（含埠）；POST 必須是 `Content-Type: application/json`，Content-Length ≤ 1 MB。安全設計與部署建議見 [security.md](security.md)。
+
 
 | 端點 | 說明 |
 |---|---|
@@ -19,3 +20,37 @@ API（只接受 127.0.0.1／localhost 的 Host 與 Origin，POST 必須是 `appl
 | `GET /api/library` | 曲庫清單（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
 分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
+
+## 錯誤碼
+
+錯誤只回一般性訊息，細節（traceback、絕對路徑）只寫在伺服器的終端機 log。
+
+| 狀態碼 | 意義 |
+|---|---|
+| 400 | Content-Length 為負數／非數字／重複，或參數錯誤 |
+| 403 | Host 或 Origin 不符 |
+| 404 | 不存在，或不在靜態檔白名單內；完成超過 TTL 的 job |
+| 411 | 缺少 Content-Length |
+| 413 | 請求超過 1 MB |
+| 415 | Content-Type 不是 `application/json` |
+| 429 | 工作佇列已滿 |
+| 501 | 不支援 Transfer-Encoding |
+| 502 | 下載或外部工具失敗 |
+
+## 靜態檔
+
+只提供四個頁面（`index.html`、`player.html`、`show.html`、`download.html`）與 `library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`，其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔）。
+
+## 限制與參數
+
+| 參數 | 預設 | 說明 |
+|---|---|---|
+| `--timeout` | 30 秒 | 連線逾時 |
+| `--max-duration` | 900 秒 | 可下載的影片長度上限（`/api/info` 會先回報太長或直播） |
+| `--max-filesize` | 100 MB | 下載檔案大小上限 |
+| `--max-queue` | 8 | 等待中的工作上限，超過回 429 |
+| `--max-downloads` | 2 | 同時下載數 |
+| `--job-ttl` | 3600 秒 | 完成的 job 保留時間 |
+
+YouTube 下載只使用 youtube extractor，拒絕直播與播放清單；同一支影片重複下載會沿用同一個 job。同時連線上限 64。
+

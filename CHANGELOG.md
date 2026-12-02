@@ -36,6 +36,15 @@
   真歌 majmin 79% → 87%、exact 42% → 53%；合成歌 exact 83% → 87%
 - beat-this 改從 PyPI 安裝並固定 1.1.0；主要依賴加上版本範圍
 
+### Security
+- 前端 XSS：timeline／曲庫欄位一律跳脫、數值欄位先驗證；`?timeline=`／`?audio=` 只接受同源；觀眾視窗只收同源且配對視窗的訊息；外部連結只接受 http(s)
+- `server.py`：CSP（以雜湊放行 inline script）、frame-ancestors、nosniff、Referrer-Policy、COOP／CORP；`Server` 標頭不帶版本
+- 靜態檔改白名單（原本整個 repo 都讀得到，Windows 短檔名 `GIT~1` 可繞過隱藏檔過濾）
+- 請求處理：Content-Length／Content-Type／Transfer-Encoding／Origin 嚴格檢查，連線逾時與連線數上限；錯誤訊息一般化
+- yt-dlp：只用 youtube extractor、拒絕直播與播放清單、長度與大小上限、工作佇列上限、job TTL；
+  新增 `--timeout --max-duration --max-filesize --max-queue --max-downloads --job-ttl`
+- 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
+
 ### Fixed
 - 中文（與日文）對齊模型首次只下載一份權重（約 1.28 GB，原本 2.55 GB）；已下載的快取照常使用
 - `requirements.txt` 改為純 ASCII，修正 Python 3.11 內附 pip 在繁中 Windows 上的 UnicodeDecodeError

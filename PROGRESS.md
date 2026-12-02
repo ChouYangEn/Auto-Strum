@@ -12,18 +12,17 @@
 | 軌道 | 分支 | worktree 路徑 | 負責 agent | 狀態 | 最後更新 | 阻塞原因 |
 |---|---|---|---|---|---|---|
 | 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | `../chord_catcher-hotfix-bars` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | `../chord_catcher-security` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | （已移除） | Opus xhigh | 已合併（7cdc627） | 2026-12-02 | |
 | 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
 | 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | | | 待辦 | 2026-12-02 | 等 bar-regularize |
 | 刷法測試平台、偵測、段落樣式 | `feat/strum-testbed`、`feat/strum-detect`、`feat/strum-pattern` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
 | 刷法 UI | `feat/strum-ui` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
-| 匯出核心（export.html、API、docs/scope.md） | `feat/export-core` | | | 待辦 | 2026-12-02 | 等 security（server.py、index.html） |
+| 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | `../chord_catcher-export-core` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 匯出：樂譜／歌詞／影音 | `feat/export-sheet`、`feat/export-lyrics`、`feat/export-media` | | | 待辦 | 2026-12-02 | 等匯出核心 |
 | 安裝包 | `feat/packaging` | | | 待辦 | 2026-12-02 | 等 deps、匯出核心 |
 | 移調／Capo 重設計 | `feat/transpose-capo` | | | 待辦 | 2026-12-02 | 等 strum-ui（同檔 player/show） |
 | 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
-| 首頁四步驟文案 | （併入 `feat/export-core`） | | | 待辦 | 2026-12-02 | 等 security（index.html） |
 
 ## 已決定
 
@@ -45,4 +44,4 @@
 - hotfix/deps 留下的小問題：lock 檔只在 Win11 + Python 3.11 驗證；是否加 `hf_xet` 加速 HF 下載未定（打包軌道再評估）。
 
 - Agent 工具只能指定 `fable`，無法指定 5.1；規劃者實際使用 `fable` + `medium`。
-- 安全審查報告在漏洞修好合併後才放進 `docs/`，避免修好前公開漏洞細節。
+- 安全性修正已合併，對外說明寫在 `docs/security.md`（完整審查報告留在本機暫存，不進版控）。
