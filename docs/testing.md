@@ -13,6 +13,10 @@ python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline
 python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
 python tests/strum_eval.py PRED.timeline.json TRUTH.json   # 刷法評估：刷點 F1、方向、段落逐格正確率（見 docs/strum.md）
 python tests/pattern_unit.py            # 段落代表刷法：單元測試＋合成雜訊曲線與信心校準（--curve N）
+python tests/make_test_song.py tests/out_strum --song strum   # 刷法合成歌三首：每段不同刷法、htdemucs_6s 認得的吉他、刷點標準答案（--no-vocals 不要人聲）
+python tests/strum_bench.py [--code ../chord_catcher-strum-detect]   # 刷法跑分：L1 乾吉他／L2 完整混音經 A5，印表格與 CP2 門檻（約 15 秒，GPU）
+python tests/strum_datasets.py guitarset DIR [--download]   # GuitarSet（CC BY 4.0，只放本機）真木吉他 L1：刷點與方向（由六弦起音順序推導）
+python tools/strum_label.py page library/<id>/<id>.timeline.json   # 真歌刷法標註：離線標註頁 → <id>.strum_label.html → <id>.strum_truth.json
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重

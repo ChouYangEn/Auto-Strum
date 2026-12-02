@@ -1,0 +1,2114 @@
+{
+ "version": 1,
+ "song": "strum_pop",
+ "generator": "tests/make_test_song.py --song strum_pop",
+ "duration": 65.835,
+ "time_signature": 4,
+ "key": "G",
+ "beats": [
+  1.0,
+  1.6521739130434783,
+  2.3043478260869565,
+  2.9565217391304346,
+  3.608695652173913,
+  4.246993524514338,
+  4.885291396854765,
+  5.52358926919519,
+  6.161887141535615,
+  6.790395648763695,
+  7.418904155991776,
+  8.047412663219855,
+  8.675921170447936,
+  9.300921170447936,
+  9.925921170447936,
+  10.550921170447936,
+  11.175921170447936,
+  11.804429677676016,
+  12.432938184904096,
+  13.061446692132176,
+  13.689955199360256,
+  14.328253071700681,
+  14.966550944041106,
+  15.604848816381532,
+  16.243146688721957,
+  16.895320601765434,
+  17.547494514808914,
+  18.19966842785239,
+  18.851842340895868,
+  19.518509007562535,
+  20.1851756742292,
+  20.851842340895868,
+  21.518509007562535,
+  22.196200216377996,
+  22.873891425193456,
+  23.551582634008916,
+  24.229273842824377,
+  24.91109202464256,
+  25.59291020646074,
+  26.274728388278923,
+  26.956546570097107,
+  27.634237778912567,
+  28.311928987728027,
+  28.989620196543484,
+  29.667311405358944,
+  30.333978072025612,
+  31.000644738692277,
+  31.667311405358944,
+  32.33397807202561,
+  32.986151985069085,
+  33.63832589811256,
+  34.290499811156046,
+  34.94267372419952,
+  35.580971596539946,
+  36.21926946888038,
+  36.8575673412208,
+  37.495865213561224,
+  38.12437372078931,
+  38.752882228017384,
+  39.38139073524547,
+  40.00989924247355,
+  40.63489924247355,
+  41.25989924247355,
+  41.88489924247355,
+  42.50989924247355,
+  43.138407749701635,
+  43.76691625692971,
+  44.395424764157795,
+  45.02393327138588,
+  45.6622311437263,
+  46.30052901606673,
+  46.938826888407156,
+  47.57712476074758,
+  48.22929867379106,
+  48.88147258683453,
+  49.53364649987802,
+  50.185820412921494,
+  50.85248707958816,
+  51.51915374625483,
+  52.185820412921494,
+  52.85248707958816,
+  53.53017828840362,
+  54.20786949721908,
+  54.88556070603454,
+  55.56325191485,
+  56.24507009666818,
+  56.926888278486366,
+  57.608706460304546,
+  58.290524642122726,
+  58.968215850938186,
+  59.64590705975365,
+  60.32359826856911,
+  61.00128947738457,
+  61.66795614405123,
+  62.3346228107179,
+  63.00128947738457
+ ],
+ "downbeats": [
+  1.0,
+  3.608695652173913,
+  6.161887141535615,
+  8.675921170447936,
+  11.175921170447936,
+  13.689955199360256,
+  16.243146688721957,
+  18.851842340895868,
+  21.518509007562535,
+  24.229273842824377,
+  26.956546570097107,
+  29.667311405358944,
+  32.33397807202561,
+  34.94267372419952,
+  37.495865213561224,
+  40.00989924247355,
+  42.50989924247355,
+  45.02393327138588,
+  47.57712476074758,
+  50.185820412921494,
+  52.85248707958816,
+  55.56325191485,
+  58.290524642122726,
+  61.00128947738457
+ ],
+ "chords": [
+  {
+   "time": 1.0,
+   "bar": 0,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 3.608695652173913,
+   "bar": 1,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 6.161887141535615,
+   "bar": 2,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 8.675921170447936,
+   "bar": 3,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 11.175921170447936,
+   "bar": 4,
+   "at_beat": 0,
+   "chord": "Em"
+  },
+  {
+   "time": 13.689955199360256,
+   "bar": 5,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 16.243146688721957,
+   "bar": 6,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 18.851842340895868,
+   "bar": 7,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 21.518509007562535,
+   "bar": 8,
+   "at_beat": 0,
+   "chord": "Em"
+  },
+  {
+   "time": 24.229273842824377,
+   "bar": 9,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 26.956546570097107,
+   "bar": 10,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 29.667311405358944,
+   "bar": 11,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 32.33397807202561,
+   "bar": 12,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 34.94267372419952,
+   "bar": 13,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 37.495865213561224,
+   "bar": 14,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 40.00989924247355,
+   "bar": 15,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 42.50989924247355,
+   "bar": 16,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 45.02393327138588,
+   "bar": 17,
+   "at_beat": 0,
+   "chord": "Em"
+  },
+  {
+   "time": 47.57712476074758,
+   "bar": 18,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 50.185820412921494,
+   "bar": 19,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 52.85248707958816,
+   "bar": 20,
+   "at_beat": 0,
+   "chord": "D"
+  },
+  {
+   "time": 55.56325191485,
+   "bar": 21,
+   "at_beat": 0,
+   "chord": "Em"
+  },
+  {
+   "time": 58.290524642122726,
+   "bar": 22,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 61.00128947738457,
+   "bar": 23,
+   "at_beat": 0,
+   "chord": "G"
+  }
+ ],
+ "lyrics": [
+  {
+   "section": "Verse",
+   "line": "風吹過小山坡",
+   "words": [
+    {
+     "text": "風",
+     "start": 6.1619
+    },
+    {
+     "text": "吹",
+     "start": 6.7904
+    },
+    {
+     "text": "過",
+     "start": 7.4189
+    },
+    {
+     "text": "小",
+     "start": 8.0474
+    },
+    {
+     "text": "山",
+     "start": 8.6759
+    },
+    {
+     "text": "坡",
+     "start": 9.3009
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "我們走在月光下",
+   "words": [
+    {
+     "text": "我",
+     "start": 11.1759
+    },
+    {
+     "text": "們",
+     "start": 11.8044
+    },
+    {
+     "text": "走",
+     "start": 12.4329
+    },
+    {
+     "text": "在",
+     "start": 13.0614
+    },
+    {
+     "text": "月",
+     "start": 13.69
+    },
+    {
+     "text": "光",
+     "start": 14.3283
+    },
+    {
+     "text": "下",
+     "start": 14.9666
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "把昨天輕輕放下",
+   "words": [
+    {
+     "text": "把",
+     "start": 16.2431
+    },
+    {
+     "text": "昨",
+     "start": 16.8953
+    },
+    {
+     "text": "天",
+     "start": 17.5475
+    },
+    {
+     "text": "輕",
+     "start": 18.1997
+    },
+    {
+     "text": "輕",
+     "start": 18.8518
+    },
+    {
+     "text": "放",
+     "start": 19.5185
+    },
+    {
+     "text": "下",
+     "start": 20.1852
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "明天會更好",
+   "words": [
+    {
+     "text": "明",
+     "start": 21.5185
+    },
+    {
+     "text": "天",
+     "start": 22.1962
+    },
+    {
+     "text": "會",
+     "start": 22.8739
+    },
+    {
+     "text": "更",
+     "start": 23.5516
+    },
+    {
+     "text": "好",
+     "start": 24.2293
+    }
+   ]
+  },
+  {
+   "section": "Pre-Chorus",
+   "line": "心裡有一首歌",
+   "words": [
+    {
+     "text": "心",
+     "start": 26.9565
+    },
+    {
+     "text": "裡",
+     "start": 27.6342
+    },
+    {
+     "text": "有",
+     "start": 28.3119
+    },
+    {
+     "text": "一",
+     "start": 28.9896
+    },
+    {
+     "text": "首",
+     "start": 29.6673
+    },
+    {
+     "text": "歌",
+     "start": 30.334
+    }
+   ]
+  },
+  {
+   "section": "Pre-Chorus",
+   "line": "唱給遠方的你",
+   "words": [
+    {
+     "text": "唱",
+     "start": 32.334
+    },
+    {
+     "text": "給",
+     "start": 32.9862
+    },
+    {
+     "text": "遠",
+     "start": 33.6383
+    },
+    {
+     "text": "方",
+     "start": 34.2905
+    },
+    {
+     "text": "的",
+     "start": 34.9427
+    },
+    {
+     "text": "你",
+     "start": 35.581
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "雨停了天就亮",
+   "words": [
+    {
+     "text": "雨",
+     "start": 37.4959
+    },
+    {
+     "text": "停",
+     "start": 38.1244
+    },
+    {
+     "text": "了",
+     "start": 38.7529
+    },
+    {
+     "text": "天",
+     "start": 39.3814
+    },
+    {
+     "text": "就",
+     "start": 40.0099
+    },
+    {
+     "text": "亮",
+     "start": 40.6349
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "一路有你陪伴",
+   "words": [
+    {
+     "text": "一",
+     "start": 42.5099
+    },
+    {
+     "text": "路",
+     "start": 43.1384
+    },
+    {
+     "text": "有",
+     "start": 43.7669
+    },
+    {
+     "text": "你",
+     "start": 44.3954
+    },
+    {
+     "text": "陪",
+     "start": 45.0239
+    },
+    {
+     "text": "伴",
+     "start": 45.6622
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "抬頭看滿天星",
+   "words": [
+    {
+     "text": "抬",
+     "start": 47.5771
+    },
+    {
+     "text": "頭",
+     "start": 48.2293
+    },
+    {
+     "text": "看",
+     "start": 48.8815
+    },
+    {
+     "text": "滿",
+     "start": 49.5336
+    },
+    {
+     "text": "天",
+     "start": 50.1858
+    },
+    {
+     "text": "星",
+     "start": 50.8525
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "每一顆都在閃",
+   "words": [
+    {
+     "text": "每",
+     "start": 52.8525
+    },
+    {
+     "text": "一",
+     "start": 53.5302
+    },
+    {
+     "text": "顆",
+     "start": 54.2079
+    },
+    {
+     "text": "都",
+     "start": 54.8856
+    },
+    {
+     "text": "在",
+     "start": 55.5633
+    },
+    {
+     "text": "閃",
+     "start": 56.2451
+    }
+   ]
+  },
+  {
+   "section": "Outro",
+   "line": "讓我們一起唱",
+   "words": [
+    {
+     "text": "讓",
+     "start": 58.2905
+    },
+    {
+     "text": "我",
+     "start": 58.9682
+    },
+    {
+     "text": "們",
+     "start": 59.6459
+    },
+    {
+     "text": "一",
+     "start": 60.3236
+    },
+    {
+     "text": "起",
+     "start": 61.0013
+    },
+    {
+     "text": "唱",
+     "start": 61.668
+    }
+   ]
+  }
+ ],
+ "strums": [
+  {
+   "time": 6.1579,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 6.7861,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 7.0986,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 7.7406,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 5,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 8.0435,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 8.3693,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 8.6866,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 0,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 9.2989,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 2,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 9.6122,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 3,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 10.2454,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 5,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 10.5549,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 6,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 10.8683,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 11.1697,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 11.8144,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 12.1268,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 12.7496,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 5,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 13.0557,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 13.371,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 7,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 13.695,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 0,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 14.3295,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 2,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 14.6384,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 15.282,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 5,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 15.6072,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 6,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 15.9293,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 16.2394,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 16.8977,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 17.2217,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 3,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 17.8706,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 5,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 18.2037,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 18.5193,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 18.8542,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 0,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 19.5215,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 2,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 19.8514,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 3,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 20.5174,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 5,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 20.8544,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 6,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 21.1899,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 7,
+   "grid": 8,
+   "strings": 3
+  },
+  {
+   "time": 21.5193,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 22.2015,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 22.5269,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 23.2072,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 5,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 23.5498,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 23.8943,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 24.2286,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 0,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 24.9182,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 2,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 25.2567,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 25.9458,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 5,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 26.2785,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 6,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 26.619,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 26.9593,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 0,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 27.2958,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 2,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 27.4698,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 3,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 27.6282,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 10,
+   "slot": 4,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 27.978,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 6,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 28.1471,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 7,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 28.3075,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 8,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 28.654,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 10,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 28.8232,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 11,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 28.9809,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 10,
+   "slot": 12,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 29.324,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 14,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 29.501,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 15,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 29.6611,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 0,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 30.0024,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 2,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 30.1722,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 3,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 30.3367,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 11,
+   "slot": 4,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 30.6659,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 6,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 30.8357,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 7,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 30.9963,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 8,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 31.3354,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 10,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 31.5038,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 11,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 31.6672,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 11,
+   "slot": 12,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 32.0061,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 14,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 32.1671,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 15,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 32.3382,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 0,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 32.6589,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 2,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 32.8262,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 3,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 32.9982,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 12,
+   "slot": 4,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 33.3144,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 6,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 33.47,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 7,
+   "grid": 16,
+   "strings": 5
+  },
+  {
+   "time": 33.6314,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 8,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 33.9656,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 10,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 34.1251,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 11,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 34.2911,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 12,
+   "slot": 12,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 34.6093,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 14,
+   "grid": 16,
+   "strings": 6
+  },
+  {
+   "time": 34.783,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 15,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 34.9449,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 0,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 35.2628,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 2,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 35.4282,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 3,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 35.5842,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 13,
+   "slot": 4,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 35.8947,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 6,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 36.0644,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 7,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 36.2215,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 8,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 36.5381,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 10,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 36.6983,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 11,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 36.8517,
+   "dir": "D",
+   "kind": "mute",
+   "bar": 13,
+   "slot": 12,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 37.1836,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 14,
+   "grid": 16,
+   "strings": 4
+  },
+  {
+   "time": 37.3483,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 15,
+   "grid": 16,
+   "strings": 3
+  },
+  {
+   "time": 37.4941,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 0,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 37.8028,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 1,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 38.1224,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 2,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 38.4357,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 3,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 38.7469,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 4,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 39.0616,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 5,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 39.3875,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 6,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 39.6875,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 7,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 40.0114,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 40.3217,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 1,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 40.6371,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 40.9428,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 3,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 41.254,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 4,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 41.5608,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 5,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 41.8876,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 42.1935,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 7,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 42.5145,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 0,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 42.8271,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 1,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 43.1323,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 2,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 43.4501,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 43.7734,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 4,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 44.0731,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 5,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 44.3926,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 6,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 44.7079,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 45.0119,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 45.3452,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 1,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 45.6592,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 45.9749,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 3,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 46.2929,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 4,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 46.6162,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 5,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 46.9439,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 47.2609,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 7,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 47.5838,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 0,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 47.9016,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 1,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 48.2295,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 2,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 48.5517,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 3,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 48.8781,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 4,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 49.2056,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 5,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 49.5413,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 6,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 49.8541,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 18,
+   "slot": 7,
+   "grid": 8,
+   "strings": 5
+  },
+  {
+   "time": 50.1829,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 50.5211,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 1,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 50.8498,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 51.1881,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 3,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 51.5192,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 4,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 51.8493,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 5,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 52.1848,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 52.5195,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 19,
+   "slot": 7,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 52.8545,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 0,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 53.1919,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 1,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 53.5347,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 2,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 53.87,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 3,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 54.2037,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 4,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 54.5497,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 5,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 54.8923,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 6,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 55.2262,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 20,
+   "slot": 7,
+   "grid": 8,
+   "strings": 4
+  },
+  {
+   "time": 55.5662,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 55.8966,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 1,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 56.2485,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 2,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 56.5855,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 3,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 56.9331,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 4,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 57.2679,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 5,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 57.6065,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 6,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 57.958,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 21,
+   "slot": 7,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 58.2985,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 22,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  },
+  {
+   "time": 60.9984,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 23,
+   "slot": 0,
+   "grid": 8,
+   "strings": 6
+  }
+ ],
+ "sections": [
+  {
+   "name": "Intro",
+   "start": 1.0,
+   "end": 6.162,
+   "style": "none"
+  },
+  {
+   "name": "Verse",
+   "start": 6.162,
+   "end": 26.957,
+   "style": "strum",
+   "pattern": "D-DU-UDU",
+   "grid": 8
+  },
+  {
+   "name": "Pre-Chorus",
+   "start": 26.957,
+   "end": 37.496,
+   "style": "strum",
+   "pattern": "D-DUX-DUD-DUX-DU",
+   "grid": 16
+  },
+  {
+   "name": "Chorus",
+   "start": 37.496,
+   "end": 58.291,
+   "style": "strum",
+   "pattern": "DDDDDDDD",
+   "grid": 8
+  },
+  {
+   "name": "Outro",
+   "start": 58.291,
+   "end": 63.668,
+   "style": "strum",
+   "pattern": "D-------",
+   "grid": 8
+  }
+ ]
+}
