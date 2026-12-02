@@ -35,6 +35,7 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
           ─► timeline.json / .lrc / .ass / .mst，Krumhansl key-finding 估調
 ```
 
+- A5 刷法分析（`--strum-analysis`）：htdemucs_6s 分出吉他軌 → 吉他存在度 → 逐小節刷點 → 段落代表刷法，詳見 [strum.md](strum.md)。
 - 拍點整理（`beats.py` `fit_beats`）：beat_this 的原始拍點常漏拍、重複、跳兩倍速；以動態規劃同時決定保留哪些偵測、兩點間補幾拍、每拍在小節中的位置。
   仍無法歸入拍號的小節標 `irregular: true`，補出的拍列在 `beats_est`。
 - 中文一字一 token、英文一詞一 token。標點、空白黏在相鄰 token 上，**輸出文字 100% 等於輸入**（測試會逐行比對）。

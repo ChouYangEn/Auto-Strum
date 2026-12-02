@@ -14,10 +14,12 @@
 | 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | （已移除） | Opus xhigh | 已合併（bd26b2e） | 2026-12-02 | |
 | 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | （已移除） | Opus xhigh | 已合併（7cdc627） | 2026-12-02 | |
 | 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
-| 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | `../chord_catcher-strum-core` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 刷法測試平台、偵測、段落樣式 | `feat/strum-testbed`、`feat/strum-detect`、`feat/strum-pattern` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
-| 刷法 UI | `feat/strum-ui` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
-| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
+| 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
+| 刷法測試平台 | `feat/strum-testbed` | `../chord_catcher-strum-testbed` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法偵測 | `feat/strum-detect` | `../chord_catcher-strum-detect` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 段落代表刷法 | `feat/strum-pattern` | `../chord_catcher-strum-pattern` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 設計中 | 2026-12-02 | |
+| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | `../chord_catcher-export-core` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 匯出：樂譜／歌詞／影音 | `feat/export-sheet`、`feat/export-lyrics`、`feat/export-media` | | | 待辦 | 2026-12-02 | 等匯出核心 |
 | 安裝包 | `feat/packaging` | | | 待辦 | 2026-12-02 | 等 deps、匯出核心 |

@@ -11,6 +11,7 @@ python analyze.py tests/data/test_song.wav tests/data/test_song.lyrics.txt --out
 python tests/evaluate.py tests/out/test_song.timeline.json tests/data/test_song.truth.json tests/data/test_song.lyrics.txt
 python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline.json   # 需 pip install selenium + Chrome
 python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
+python tests/strum_eval.py PRED.timeline.json TRUTH.json   # 刷法評估：刷點 F1、方向、段落逐格正確率（見 docs/strum.md）
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重

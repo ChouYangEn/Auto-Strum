@@ -8,6 +8,9 @@
 ## [Unreleased]
 
 ### Added
+- 刷法分析 A5（`analyze.py --strum-analysis on|off`，預設 on）：另跑 htdemucs_6s 取吉他軌並快取，判斷吉他存在度（沒有可用吉他就退回預設刷法），
+  逐小節刷點與段落代表刷法寫入 timeline（新增欄位，舊播放器忽略）。目前偵測是最簡 DSP 版，後續軌道改進。
+  新增 `autostrum/grid.py`、`strum.py`、`strum_pattern.py`、`docs/strum.md`、`tests/strum_eval.py`、`tests/make_strum_fixture.py`
 - `requirements.lock.txt`（可重現安裝）與 `tests/deps_check.py`
 - `tests/bars_unit.py`（真歌拍點 fixture）；`evaluate.py` 新增不規則小節與長度異常指標；`player_e2e.py` 增至 27 項
 - 授權：PolyForm Noncommercial 1.0.0（`LICENSE.md`，非商業免費使用／修改／分享，商業授權另洽）、
@@ -31,6 +34,7 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 有 A5 時第一次分析在 GPU 上多約 8–15 秒（CPU 約 45 秒）；工作資料夾多 4 個單聲道分軌 wav（約 95–160 MB）
 - 文件拆分：README 只留介紹、安裝、使用與已知限制；技術細節移到 `docs/`（`architecture.md` 運作方式／是否用雲端 AI／依賴／模型／執行時間、
   `api.md`、`testing.md`、`development.md`、新增 `transpose-capo.md` 記錄移調／Capo 現況與待決提案），README 底部「技術文件」表連過去
 - 內建和弦辨識的先驗：七和弦不再扣分、sus 扣分加重（-0.10）。以使用者提供的《主我神》Chordify 解答（709 拍）與合成測試歌掃 54 組參數：
