@@ -1,0 +1,154 @@
+# 匯出架構（export.html + autostrum/exporters/）
+
+> 回到 [README](../README.md#技術文件)　產品邊界見 [scope.md](scope.md)
+
+匯出頁 `export.html` 是**通用渲染器**：它把 `GET /api/export/<slug>` 回傳的格式描述畫成分頁、格式清單與選項，
+自己不知道有哪些格式。每種格式是 `autostrum/exporters/` 裡的一個 `Exporter`；**新增格式＝新增一個模組**，
+`server.py` 與 `export.html` 都不用改。所有檔案都依目前的 `timeline.json` 與選項**即時產生**（分析時寫在歌曲資料夾的
+`.lrc`／`.ass`／`.mst` 不再拿來下載）。
+
+```
+export.html ──GET /api/export/<slug>──────────────► describe(song)：歌曲、分頁、格式、選項 schema、常用組合
+            ──GET /api/export/<slug>/<fmt>/preview──► make_preview()：text / iframe / audio / image / slides / none
+            ──GET /api/export/<slug>/<fmt>?選項────► produce()：直接下載（direct 格式）
+            ──POST /api/export/<slug>/<fmt>─────────► job → export_to_file()：背景產生（job 格式，依選項快取）
+            ──POST /api/export/<slug>/zip───────────► job → export_zip()：打包清單
+            ──GET /api/jobs/<id>[/file]、POST /api/jobs/<id>/cancel
+server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/exporters/
+```
+
+| 檔案 | 內容 |
+|---|---|
+| `autostrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
+| `autostrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則）、歌詞行與段落 `lyric_blocks` |
+| `autostrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 改用 `place_chords`，輸出逐字不變 |
+| `autostrum/exporters/__init__.py` | 對外介面（下面的名稱都從這裡 import） |
+| `autostrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
+| `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
+| `autostrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
+
+## 新增一種格式
+
+在 `autostrum/exporters/` 新增模組（檔名不以 `_` 開頭），定義 `EXPORTERS`：
+
+```python
+from autostrum.exporters import Exporter, Option, chord_timeline, key_options, place_chords
+
+def _build(song, opts, ctx):              # -> str（以 UTF-8 寫出）| bytes | Path
+    tl = chord_timeline(song, opts)       # 使用者改過的歌名 + 移調／Capo 已套用
+    sheet = place_chords(tl)              # 和弦位置與 .mst 相同
+    ...
+    return text
+
+EXPORTERS = [
+    Exporter(id="chordpro", group="sheet", label="ChordPro", ext="cho", kind="歌譜",
+             desc="給 OpenLP／FreeShow", needs=("timeline",), options=key_options(), build=_build),
+]
+```
+
+- 模組在第一次用到時自動載入；載入失敗只會停用那個模組（伺服器記錄有 traceback，`describe()` 的 `broken` 列出模組名）。
+- 重的套件（python-pptx、Pillow…）**在 build 函式裡才 import**，並在 `requires=("pptx",)` 宣告：沒裝時格式顯示「需要安裝元件」與安裝指令，不會讓伺服器啟動失敗。
+- 共用檔（`server.py`、`export.html`、`_base.py`、`_service.py`）不需要改；測試請在 `tests/export_test.py`、`tests/export_e2e.py` 檔尾各加一個函式與一行註冊（`SECTIONS`／`TRACKS`）。
+
+### `Exporter` 欄位
+
+| 欄位 | 說明 |
+|---|---|
+| `id` | `[a-z0-9][a-z0-9_-]{0,31}`，全域唯一；`zip`、`preview`、`file`、`result` 保留 |
+| `group` | `sheet`（樂譜）／`media`（音樂／影片）／`lyrics`（歌詞） |
+| `label`、`desc` | 清單上的名稱與一句「給哪個軟體用」 |
+| `ext`、`kind`、`mime` | 副檔名、檔名裡的類型字（`<歌名> - <kind>.<ext>`）、MIME（預設依副檔名） |
+| `build(song, opts, ctx)` | 產生檔案：`str`／`bytes`／`Path`（`ctx.temp()` 產生的暫存檔，或既有檔案如曲庫 mp3） |
+| `mode` | `direct`：請求當下產生（1 秒內）；`job`：背景工作、有進度、可取消，結果依選項快取在 `<slug>_export/` |
+| `preview`、`make_preview` | 預覽型別；`make_preview(song, opts, ctx)` 回傳下表的 dict（沒給時 `text` 型別直接用 build 的結果） |
+| `options` | `Option` 清單，或 `options(song)` 依歌曲產生（例如某個選項值沒有分軌時停用） |
+| `needs` | `timeline`（已分析）、`lyrics`（有歌詞：timeline 或 lyrics.txt）、`audio` |
+| `requires`、`install` | 需要的模組與自訂安裝提示 |
+| `check(song)` | 其他可用性檢查；回傳原因字串（或 `{"kind","reason","install"}`）表示不可用 |
+| `info(song, opts)` | 預覽標題列的一句話（例如「共 2 頁」）；預設：有調／Capo 選項時顯示「Key G · Capo 2（指型 F）」 |
+| `filename(song, opts)` | 自訂檔名（不含副檔名）；預設 `<歌名> - <kind>[ (<調>[, Capo n])]`，有 `transpose` 選項才加調 |
+| `fallback(song, opts)` | 下載鈕下方的替代連結 `{"label","url","note"}`（同源路徑），例如 PDF 失敗時「改用瀏覽器列印」 |
+| `order`、`advanced`、`zip` | 清單順序；收在「進階」；能否放進 ZIP |
+| `version` | 同樣選項的輸出改變時加一（讓舊快取失效） |
+
+### `Option`（選項 schema）
+
+| `type` | 值 | 頁面上 |
+|---|---|---|
+| `bool` | `true`／`false`（查詢字串 `1`／`0`） | 勾選框 |
+| `choice` | `choices=[(值, 標籤), …]` 或 `{"value","label","disabled": 原因}` | ≤ 4 個：分段按鈕；更多：下拉 |
+| `int` | `min`／`max`（可配 `choices` 當標籤） | 數字框 |
+| `text` | 字串，`maxlen`，控制字元會被移除 | 文字框 |
+| `transpose` | −11…11 半音 | 下拉，標出移調後的調（「G（原調）」） |
+| `capo` | 0…9 | 下拉，標出指型（「2 → 指型 F」） |
+
+其他欄位：`section`（頁面上的小標題，如「調與 Capo」「版面」）、`help`、`when`（`{"id":"capo","ne":0}`／`"eq"`／`"in"`：條件成立才顯示）、`persist`（瀏覽器記住上次的值；調與 Capo 為 `False`，每首歌重設）。
+
+共用選項：`key_options()` → `transpose`、`capo`、`chords`（`shape` 指型／`actual` 實際音，預設指型），所有和弦格式一律用這三個參數名稱；`footer_option()` → 頁尾版權文字（預設空白）。`chord_timeline(song, opts)` 依這三個選項回傳已轉好的 timeline：沒有移調也沒有 Capo 時就是原本的 timeline（所以預設輸出與分析結果完全相同）；有 Capo 且寫指型時，`key` 改成指型的調、`capo` 寫入格數。和弦名稱與頁面顯示一致（`transpose_chord` 是 JS 的移植，e2e 對 12 個調逐一比對）。
+
+### 預覽（`make_preview` 回傳）
+
+| `type` | 其他欄位 | 頁面 |
+|---|---|---|
+| `text` | `text` | 等寬文字框（超過 20 萬字截斷） |
+| `iframe` | `html`：**靜態**頁面 | `<iframe sandbox srcdoc>`（不能執行 script） |
+| `audio`／`image` | `path`（持久的檔案，例如快取裡的，**不是** `ctx.temp()`）、`mime` | 伺服器轉成 `…/preview/file?<同樣選項>` 網址（支援 Range） |
+| `slides` | `slides=[{"label","lines":[…]}]`、`theme`（`black`／`white`）、`total` | 16:9 縮圖格（示意） |
+| `none` | `text`（可選的說明） | 說明文字 |
+
+### `ExportContext`（job 格式用）
+
+`ctx.progress(0.4, "產生 PDF …")`、`ctx.log(line)`、`ctx.check()`（使用者按了取消就丟 `ExportCancelled`）、
+`ctx.temp(".pdf")`（歌曲匯出資料夾裡的暫存路徑；成功時被搬成快取，失敗／取消時自動刪除）、
+`ctx.run([exe, args…], timeout=…)`（不經 shell；取消或逾時會結束整個行程樹）。
+使用者看得到的錯誤請丟 `ExportError("一句話原因")`；其他例外只顯示一般性訊息，細節寫在伺服器記錄。
+
+### `Song`
+
+`song.slug`、`song.title`（使用者改過的歌名，否則影片標題）、`song.timeline()`（未分析為 `None`）、`song.export_timeline()`
+（標題已換成使用者的歌名）、`song.lyric_lines()`（演唱順序的歌詞行；未分析時讀 lyrics.txt）、`song.key`、`song.audio_path`、
+`song.stem("vocals"／"no_vocals")`（分析留下的分軌，沒有時 `None`）、`song.work_dir`、`song.cache_dir`、`song.meta`。
+
+## HTTP API
+
+| 端點 | 說明 |
+|---|---|
+| `GET /api/export/<slug>` | `{"song","groups","formats","presets","broken","zip_max"}`；`formats[]`：`id, group, group_label, label, desc, kind, ext, mode, preview, advanced, zip, available, reason, reason_kind (analysis/lyrics/audio/component/other), install, options[], filename` |
+| `GET /api/export/<slug>/<fmt>?<選項>` | direct 格式：檔案（`Content-Disposition: attachment`，RFC 5987 中文檔名）；job 格式回 400 |
+| `GET /api/export/<slug>/<fmt>/preview?<選項>` | 預覽 JSON：`format, type, filename, info` + 上表欄位（+ `fallback`） |
+| `GET /api/export/<slug>/<fmt>/preview/file?<選項>` | 音訊／圖片預覽檔（inline，支援 Range） |
+| `POST /api/export/<slug>/<fmt>` `{"options":{…}}` | job 格式 → `{"job"}`；同一首歌、同格式、同選項正在跑時回同一個 job |
+| `POST /api/export/<slug>/zip` `{"items":[{"format","options"}…]}` | ZIP（最多 20 個，重複的只放一次）→ `{"job"}` |
+| `GET /api/jobs/<id>` | `status`：queued／running／done／error／cancelled；完成時 `result = {"url","filename","size"}` |
+| `GET /api/jobs/<id>/file` | 完成的檔案（job 保留時間內；快取被清掉時 404，重新產生即可） |
+| `POST /api/jobs/<id>/cancel` | 取消匯出工作（只限匯出） |
+| `POST /api/song/<slug>/timeline` `{"timeline":{…}}` | 換上修正過的 timeline.json（播放器匯出的）：缺欄位回 400 且曲庫不變；長度和這首歌差太多也拒絕；第一次換時原分析結果備份為 `<slug>.timeline.orig.json`；之後重新分析會刪掉備份 |
+| `POST /api/song/<slug>/timeline` `{"restore":true}` | 改回分析結果 |
+| `POST /api/song/<slug>/title` `{"title"}` | 匯出用歌名，存在 `meta.json` 的 `display_title`（不覆蓋原始 `title`）；空字串＝改回影片標題 |
+
+錯誤：slug 不合法、未知格式、未知參數、值不在 schema 內、參數重複 → **400**；歌曲不存在 → 404；格式目前不能用（未分析、缺元件…）→ **409** 附原因；產生失敗 → 500（`ExportError` 的訊息，否則一般性訊息）。
+安全：匯出的 GET 也要求 Host 為本機、Origin（若有）等於本伺服器、`Sec-Fetch-Site` 為 same-origin／none（別的網站不能嵌入或觸發）→ 否則 **403**；POST 規則同其他 API（`application/json`、≤ 1 MB，上傳 timeline ≤ 8 MB）。下載與預覽都帶 `nosniff` 與鎖死的 CSP（`default-src 'none'`），HTML 預覽在頁面裡以 sandbox iframe 顯示。快取（`<slug>_export/`）與備份（`.timeline.orig.json`）不在靜態檔白名單內。
+
+## 快取與檔案位置
+
+- job 格式的結果放在 `<library>/<slug>/<slug>_export/`，檔名含「格式＋選項＋音檔／timeline／歌詞的修改時間＋歌名」的雜湊：任何輸入改變就會重新產生；每首歌保留最新 24 個檔，可整個資料夾刪除。
+- 曲庫位置見 `autostrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
+
+## 常用組合（打包清單下方）
+
+定義在 `_service.py` 的 `PRESETS`，**所有格式都已登錄**才會顯示：
+
+| id | 名稱 | 內容（格式 id） |
+|---|---|---|
+| `band` | 樂手包 | `pdf` + `mp3_stems`（`content=instrumental`） |
+| `projection` | 交給放映同工 | `openlyrics` + `txt` + `pptx` |
+| `sing` | 練唱包 | `mp3` + `lrc` + `ass` |
+
+後續軌道請使用這些格式 id：樂譜 `pdf`、`png`、`html`、`chordpro`；歌詞 `openlyrics`、`pptx`、`srt`；音樂 `mp3_stems`（選項 `content`：`instrumental`／`vocals`）、`mp4`。
+
+## 測試
+
+```bash
+python tests/export_test.py [tests/out tests/out_en library]   # 單元：build_mst 逐字不變、移調、registry、各格式、job/ZIP、paths
+python tests/export_e2e.py library                               # 瀏覽器 + API（暫存曲庫、埠 8796/8797）
+```
