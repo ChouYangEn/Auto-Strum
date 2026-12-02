@@ -714,18 +714,37 @@ function resolveSectionStrum(sec, def, ts){
   return Object.assign(r, {pattern: def, grid: gridOfPattern(def, ts) || 8, swing: 0.5, source: "preset", level: "low", confidence: st ? st.confidence || 0 : 0});
 }
 /* ---- player only ---- */
-// 暫代樣式庫（{pattern, grid, beats, name}）：feat/strum-pattern 的 autostrum/strum_presets.py 合併後要改成與它完全一致（E2E P-20）。
-// 控制列的 PRESETS 必須是其中 grid==8 的子集。
+// 樣式庫 = autostrum/strum_presets.py 的 PRESETS（同序；ts 在這裡叫 beats），改那邊就要同步改這裡（E2E P-20 逐項比對）。
+// 控制列的 PRESETS 是其中 tags 含 "player" 的 8 個（同名同序）。
 const STRUM_LIB = [
   {pattern:"D-DU-UDU", grid:8, beats:4, name:"民謠標準"}, {pattern:"D-D-D-D-", grid:8, beats:4, name:"四分音符"},
   {pattern:"DUDUDUDU", grid:8, beats:4, name:"八分音符"}, {pattern:"D--UDUDU", grid:8, beats:4, name:"切分"},
   {pattern:"B-DUB-DU", grid:8, beats:4, name:"低音+刷"}, {pattern:"D-DUXUDU", grid:8, beats:4, name:"切音（X）"},
+  {pattern:"D-------", grid:8, beats:4, name:"全音符（一小節一刷）"}, {pattern:"D---D---", grid:8, beats:4, name:"二分音符"},
+  {pattern:"DDDDDDDD", grid:8, beats:4, name:"全下刷八分（搖滾）"}, {pattern:"D-D-DUDU", grid:8, beats:4, name:"下・下・下上・下上"},
+  {pattern:"D-DUDUDU", grid:8, beats:4, name:"下・下上・下上・下上"}, {pattern:"D-DUD-DU", grid:8, beats:4, name:"下・下上・下・下上"},
+  {pattern:"D-DU-UD-", grid:8, beats:4, name:"民謠（第四拍收）"}, {pattern:"D-D-D-DU", grid:8, beats:4, name:"三下＋下上"},
+  {pattern:"D--U-UDU", grid:8, beats:4, name:"切分（第二拍空）"}, {pattern:"D--D--D-", grid:8, beats:4, name:"三三二（全下）"},
+  {pattern:"D--U--D-", grid:8, beats:4, name:"三三二"}, {pattern:"-U-U-U-U", grid:8, beats:4, name:"反拍上刷（雷鬼）"},
+  {pattern:"D-X-D-X-", grid:8, beats:4, name:"二四拍切音"}, {pattern:"D-XUD-XU", grid:8, beats:4, name:"切音＋上刷"},
+  {pattern:"D-XU-UXU", grid:8, beats:4, name:"民謠切音"}, {pattern:"DUXUDUXU", grid:8, beats:4, name:"八分切音"},
+  {pattern:"B-D-B-D-", grid:8, beats:4, name:"低音交替（Boom-chick）"}, {pattern:"B-DU-UDU", grid:8, beats:4, name:"低音＋民謠"},
+  {pattern:"D-DU-UDUD-DU-UDU", grid:16, beats:4, name:"慢歌十六分（民謠標準×2）"}, {pattern:"D-D-DUDUD-D-DUDU", grid:16, beats:4, name:"慢歌十六分（下・下・下上・下上×2）"},
+  {pattern:"D-DUXUDUD-DUXUDU", grid:16, beats:4, name:"慢歌十六分切音"}, {pattern:"D-DUX-DUD-DUX-DU", grid:16, beats:4, name:"十六分切音"},
+  {pattern:"D-DUD-DUD-DUD-DU", grid:16, beats:4, name:"八分＋兩個十六分"}, {pattern:"DUD-DUD-DUD-DUD-", grid:16, beats:4, name:"兩個十六分＋八分"},
+  {pattern:"D--UD--UD--UD--U", grid:16, beats:4, name:"附點八分"}, {pattern:"DUDUDUDUDUDUDUDU", grid:16, beats:4, name:"十六分音符"},
+  {pattern:"D-UD-UD-UD-U", grid:12, beats:4, name:"Shuffle 搖擺"}, {pattern:"D--D-UD--D-U", grid:12, beats:4, name:"12/8 慢歌"},
+  {pattern:"D--D--D--D--", grid:12, beats:4, name:"四分音符（三連音格）"}, {pattern:"DUDUDUDUDUDU", grid:12, beats:4, name:"三連音連續"},
   {pattern:"D-D-DU", grid:8, beats:3, name:"3/4"}, {pattern:"B-D-D-", grid:8, beats:3, name:"3/4 華爾滋"},
-  {pattern:"D---D-U---U-D-U-", grid:16, beats:4, name:"民謠標準（16 分）"}, {pattern:"D-DUX-DUD-DUX-DU", grid:16, beats:4, name:"切音放克"},
-  {pattern:"D-D-DUDU-UDUD-DU", grid:16, beats:4, name:"16 分流行"}, {pattern:"DUDUDUDUDUDUDUDU", grid:16, beats:4, name:"16 分連刷"},
-  {pattern:"D---D-U-D-U-", grid:16, beats:3, name:"3/4（16 分）"},
-  {pattern:"D-UD-UD-UD-U", grid:12, beats:4, name:"搖擺 Shuffle"}, {pattern:"D--D--D--D--", grid:12, beats:4, name:"三連音四分"},
-  {pattern:"DUUDUUDUUDUU", grid:12, beats:4, name:"三連音連刷"}, {pattern:"D-UD-UD-U", grid:12, beats:3, name:"3/4 搖擺"},
+  {pattern:"D-D-D-", grid:8, beats:3, name:"3/4 四分音符"}, {pattern:"D-DUDU", grid:8, beats:3, name:"3/4 下・下上・下上"},
+  {pattern:"DUDUDU", grid:8, beats:3, name:"3/4 八分音符"}, {pattern:"D-----", grid:8, beats:3, name:"3/4 一小節一刷"},
+  {pattern:"B-DUDU", grid:8, beats:3, name:"3/4 低音＋刷"}, {pattern:"D-DU", grid:8, beats:2, name:"2/4 下・下上"},
+  {pattern:"D-D-", grid:8, beats:2, name:"2/4 四分音符"}, {pattern:"DUDU", grid:8, beats:2, name:"2/4 八分音符"},
+  {pattern:"B-DU", grid:8, beats:2, name:"2/4 低音＋刷（波卡）"}, {pattern:"D--D-U", grid:12, beats:2, name:"6/8 民謠"},
+  {pattern:"D--D--", grid:12, beats:2, name:"6/8 兩拍"}, {pattern:"D-UD-U", grid:12, beats:2, name:"6/8 搖擺"},
+  {pattern:"DUDUDU", grid:12, beats:2, name:"6/8 八分連續"}, {pattern:"D-----", grid:12, beats:2, name:"6/8 一小節一刷"},
+  {pattern:"D-----D---U-", grid:8, beats:6, name:"6/8 民謠"}, {pattern:"D-----D-----", grid:8, beats:6, name:"6/8 兩拍"},
+  {pattern:"D---U-D---U-", grid:8, beats:6, name:"6/8 搖擺"},
 ];
 const GLYPH = new Map([["D", ["↓", "down", "下刷"]], ["U", ["↑", "up", "上刷"]], ["X", ["✕", "down mute", "悶音"]], ["B", ["●", "down bass", "低音"]],
   ["-", ["·", "rest", "休止"]], ["P", ["◦", "pluck", "分解音"]], ["N", ["•", "down", "刷弦"]]]);

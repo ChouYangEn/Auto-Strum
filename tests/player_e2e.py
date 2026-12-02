@@ -459,12 +459,15 @@ try:
         load(tl_path, fresh=True)
         m2 = js("return [S.strumMode, document.querySelector('#strumMode [data-mode=section]').classList.contains('on')]")
         check("P-16 mode is remembered; an invalid stored value means 段落", m1 == ["fixed", "fixed"] and m2 == ["section", True], f"{m1} {m2}")
-        # P-20 (partial until feat/strum-pattern lands autostrum/strum_presets.py)
+        # P-20
+        from autostrum import strum_presets as SP
         lib = js("return STRUM_LIB")
-        pres = js("return PRESETS.map(p => p[0])")
-        check("P-20a control-bar presets are the 8-grid part of STRUM_LIB", all(any(x["pattern"] == p and x["grid"] == 8 for x in lib) for p in pres)
-              and all(set(x) == {"pattern", "grid", "beats", "name"} for x in lib), str(pres))
-        print("SKIP P-20 STRUM_LIB == autostrum/strum_presets.py  (待啟用：feat/strum-pattern 合併後對齊)")
+        py_lib = [{"pattern": p.pattern, "grid": p.grid, "beats": p.ts, "name": p.name} for p in SP.PRESETS]
+        pres = [tuple(x) for x in js("return PRESETS.map(([p, l]) => [p, l.split('　').slice(1).join('　')])")]
+        check("P-20 STRUM_LIB == autostrum/strum_presets.py PRESETS (order, pattern, grid, beats, name); control-bar presets == PLAYER_PRESETS",
+              lib == py_lib and pres == [tuple(x) for x in SP.PLAYER_PRESETS] and not SP.validate()
+              and all(any(x["pattern"] == p and x["grid"] == 8 and x["name"] == n for x in lib) for p, n in pres),
+              f"{len(lib)} vs {len(py_lib)}; first diff {next(((a, b) for a, b in zip(lib, py_lib) if a != b), None)}; {pres}")
         # P-17
         fx2 = copy.deepcopy(FX)
         fx2["sections"][SEC["Bridge"]].update(name="Verse", label="Verse 2")
