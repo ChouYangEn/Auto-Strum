@@ -17,7 +17,7 @@
 | 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 刷法第二輪：依歌詞段落切格線、補足 CP2 段落指標、分離可重現 | `feat/strum-sections` | `../chord_catcher-strum-sections` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法第二輪：依歌詞段落切格線、補足 CP2 段落指標、分離可重現 | `feat/strum-sections` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | `../chord_catcher-export-entry` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
@@ -30,6 +30,8 @@
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 
 ## 已決定
+
+- 2026-12-02 刷法方向沒有聲音證據時的預設：採「鐘擺（下上交替）」而非偏向全下刷（`strum_pattern.py` 的 `LIB_PENDULUM=0.05`）。代價：合成 L2 段落逐格 86.9% → 82.1%（測試歌有一段全下刷副歌）；理由：一小節 8 個刷點全刷時，敬拜木吉他幾乎都是 DUDU 交替，舊版的高分來自同分時 D 排前面的偏差。設 0 可回到偏向全下刷（L2 88.7%）——使用者回來可改。
 
 - 產品邊界：AutoStrum 只做「分析＋樂手練習」；放映功能不進本專案，只輸出格式；`show.html` 放映模式維持現狀不擴充（寫成 `docs/scope.md`）。
 - 授權：PolyForm Noncommercial 1.0.0；不可把 GPL 程式碼放進 repo。
@@ -52,7 +54,8 @@
 
 - 待辦小修（排給 `feat/export-entry`）：匯出頁樂譜分頁預設格式改為 PDF（需同時調整 `basic.py` 的 mst order 與 `security_e2e.py` 等待 `#pvText` 的那行）。
 
-- 刷法基準（合併 strum-detect 後）：L1 F1 98.2%、方向 95.3%、段落逐格 96.0%（門檻 98）、樣式 90.8%（門檻 100）；L2 F1 86.9%、方向 88.0%、段落逐格 86.9%（門檻 90）。真歌三首目前全部低信心、退回預設刷法。
+- 刷法基準（合併 strum-sections 後）：L1 F1 98.7%、方向 97.9%、段落 100%、樣式 100%（CP2 全過）；L2 F1 88.0%、方向 90.9%、段落 82.1%（門檻 90，未達，原因見「已決定」與 docs/strum.md）；留出集 L1 段落 98.3%、L2 81.2%。
+- 前一版基準（合併 strum-detect 後）：L1 F1 98.2%、方向 95.3%、段落逐格 96.0%（門檻 98）、樣式 90.8%（門檻 100）；L2 F1 86.9%、方向 88.0%、段落逐格 86.9%（門檻 90）。真歌三首目前全部低信心、退回預設刷法。
 - 舊基準（main 最簡偵測＋樣式庫歸納，合成歌三首）：L1 刷點 F1 76.0%、方向 86.2%、段落逐格 66.1%；L2 F1 51.8%、方向 88.0%、段落 51.2%。CP2 門檻 L1 95/90/98、L2 85/80/90，由 feat/strum-detect 追。
 - 合成測試歌的和弦準確率在不同分支間落在 78–87%，疑似 demucs 分離的隨機性（測試平台也觀察到分離捕獲比例浮動）；之後考慮固定分離亂數種子，讓 evaluate.py 可重現。
 
