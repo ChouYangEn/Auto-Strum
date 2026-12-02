@@ -344,7 +344,10 @@ def sec_registry(lib: Path):
     mst = X.get("mst")
     check("parse_options: defaults", X.parse_options(mst, song, {}) == {"transpose": 0, "capo": 0, "chords": "shape"})
     check("parse_options: unknown parameter -> ValueError", raises(lambda: X.parse_options(mst, song, {"zz": "1"}), ValueError, "zz"))
-    check("parse_options: out of range -> ValueError", raises(lambda: X.parse_options(mst, song, {"capo": "10"}), ValueError))
+    check("parse_options: out of range -> ValueError", raises(lambda: X.parse_options(mst, song, {"capo": "12"}), ValueError)
+          and raises(lambda: X.parse_options(mst, song, {"capo": "-1"}), ValueError))
+    check("parse_options: capo up to 11 (shape E over a high key, docs/transpose-capo.md)",
+          X.parse_options(mst, song, {"capo": "11"})["capo"] == 11 and X.parse_options(mst, song, {"capo": "10"})["capo"] == 10)
     check("load_song: bad slug / missing song", raises(lambda: X.load_song(lib, "../a"), ValueError)
           and raises(lambda: X.load_song(lib, "nope"), X.SongNotFound))
     d = X.describe(song)

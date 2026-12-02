@@ -193,6 +193,11 @@ with yt_dlp.YoutubeDL(dict(server.ydl_opts(), logger=server._YdlLogger(jy))) as 
               "https://www.youtube.com/redirect?q=http%3A%2F%2F127.0.0.1%3A1%2F"):
         check(f"yt-dlp refuses offline: {u}", raises(lambda: ydl.extract_info(u, download=False), yt_dlp.utils.DownloadError))
 
+vdir = ROOT / "vendor" / "signalsmith-stretch"
+vsum = dict(reversed(m) for m in re.findall(r"^([0-9a-f]{64})  (\S+)$", (vdir / "VERSION.txt").read_text(encoding="utf-8"), re.M))
+check("Z-07 vendor/signalsmith-stretch: VERSION.txt sha256 == the files in the repo",
+      set(vsum) == {"SignalsmithStretch.mjs", "LICENSE.txt"}
+      and all(hashlib.sha256((vdir / n).read_bytes()).hexdigest() == h for n, h in vsum.items()), str(vsum))
 server.LIBRARY = lib
 home = str(Path.home())
 red = server.redact(f"open {lib / 'song1' / 'song1.mp3'} via {server.ROOT / 'analyze.py'} at {Path(home) / 'x.txt'} "
@@ -339,8 +344,13 @@ try:
         script_src = next((d for d in csp.split(";") if d.strip().startswith("script-src")), "")
         want = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in scripts]
         check(f"{page}: 200 + CSP hash of its inline script", st == 200 and scripts and all(w in script_src for w in want), script_src[:90])
+        toks = script_src.split()[1:]
+        wasm_page = page in ("/player.html", "/show.html")
         check(f"{page}: no unsafe-inline/eval for scripts, frame-ancestors 'self'",
-              "unsafe" not in script_src and "frame-ancestors 'self'" in csp and "object-src 'none'" in csp)
+              all(t in ("'self'", "'wasm-unsafe-eval'") or t.startswith("'sha256-") for t in toks) and "frame-ancestors 'self'" in csp and "object-src 'none'" in csp,
+              script_src[:120])
+        check(f"Z-01 {page}: 'wasm-unsafe-eval' {'only here' if wasm_page else 'absent'} (no 'unsafe-eval' / 'unsafe-inline' / blob: / data:)",
+              ("'wasm-unsafe-eval'" in toks) == wasm_page and not any(t in ("'unsafe-eval'", "'unsafe-inline'") or t.startswith(("blob:", "data:")) for t in toks))
         check(f"{page}: XFO / nosniff / Referrer-Policy / COOP",
               h.get("x-frame-options") == "SAMEORIGIN" and h.get("x-content-type-options") == "nosniff"
               and h.get("referrer-policy") == "no-referrer" and h.get("cross-origin-opener-policy") == "same-origin")
@@ -371,6 +381,23 @@ try:
         check(f"whitelisted: {p}", st == 200 and h.get("content-type", "").startswith(ct), f"{st} {h.get('content-type')}")
     st, h, b = req("GET", "/library/song1/song1.mp3", {"Range": "bytes=0-99"})
     check("Range request still works", st == 206 and len(b) == 100 and h.get("content-range", "").startswith("bytes 0-99/"))
+    # ---- vendor files (the pitch shifter, docs/licensing.md): exact paths only
+    V = "/vendor/signalsmith-stretch/"
+    for p, ct in ((V + "SignalsmithStretch.mjs", "text/javascript"), (V + "LICENSE.txt", "text/plain"), (V + "LICENSE.txt?v=1", "text/plain")):
+        st, h, b = req("GET", p)
+        check(f"Z-03 whitelisted vendor file: {p} (type, CSP_OTHER, nosniff)", st == 200 and h.get("content-type", "").startswith(ct)
+              and h.get("content-security-policy") == server.CSP_OTHER and h.get("x-content-type-options") == "nosniff", f"{st} {h.get('content-type')}")
+    st, h, b = req("GET", V + "LICENSE.txt")
+    check("Z-03 LICENSE.txt readable, MIT, names the copyright holder", st == 200 and b"MIT License" in b and b"Signalsmith Audio" in b)
+    blocked_v = ["/vendor", "/vendor/", "/vendor/signalsmith-stretch", V, V + "VERSION.txt", V + "../server.py", V + "../../server.py",
+                 V + "..%2f..%2fserver.py", V + "%2e%2e/%2e%2e/server.py", "/vendor/%2e%2e/server.py", V + "..%5c..%5cserver.py",
+                 "/VENDOR/signalsmith-stretch/SignalsmithStretch.mjs", "/Vendor/signalsmith-stretch/LICENSE.txt", V + "signalsmithstretch.mjs",
+                 V + "SIGNALSMITHSTRETCH.MJS", V + "license.txt", "/vendor/SIGNAL~1/SignalsmithStretch.mjs", "/VENDOR~1/signalsmith-stretch/LICENSE.txt",
+                 V + "SIGNAL~1.MJS", V + "LICENS~1.TXT", V + "VERSION~1.TXT", V + "SignalsmithStretch.mjs/", V + "SignalsmithStretch.mjs.",
+                 V + "SignalsmithStretch.mjs%20", V + "SignalsmithStretch.mjs::$DATA", V + "LICENSE.txt/x", V + "LICENSE.txt%00",
+                 V + "SignalsmithStretch.js", V + "package.json", "/vendor/signalsmith-stretch/SignalsmithStretch.mjs%2f"]
+    bad = [(p, s) for p in blocked_v for s in [req("GET", p)[0]] if s != 404]
+    check(f"Z-04 vendor/: {len(blocked_v)} other spellings / folders / VERSION.txt are 404", not bad, str(bad))
     st, _, _ = req("GET", "/favicon.ico")
     check("favicon -> 204", st == 204)
     st, _, b = req("GET", "//?/C:/Windows/win.ini")  # http.server folds "//" to "/": this is "/" + a query string
@@ -555,6 +582,43 @@ try:
             normal_logs = csp_logs(drv.get_log("browser"))
             check("normal flow: no CSP violations", not normal_logs, "; ".join(normal_logs)[:300])
 
+            # ---- the pitch shifter under the CSP (Z-05) and a tampered autostrum.keys (Z-06)
+            hook = drv.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source":
+                "window.__csp = []; document.addEventListener('securitypolicyviolation', e => __csp.push(e.violatedDirective + ' ' + e.blockedURI));"
+                "window.__errs = []; addEventListener('error', e => __errs.push(String(e.message))); addEventListener('unhandledrejection', e => __errs.push(String(e.reason)));"})["identifier"]
+            try:
+                for page in ("player", "show"):
+                    drv.get(f"{BASE}/{page}.html?audio=/library/song1/song1.mp3&timeline=/library/song1/song1.timeline.json")
+                    wait("!!TL && audio.readyState >= 1", 10)
+                    drv.get_log("browser")
+                    js("audio.play(); const a = document.querySelector('#aKey'); a.value = '2'; a.dispatchEvent(new Event('change'))")
+                    ready = wait("__keys.state === 'ready'", 12)
+                    time.sleep(1.0)
+                    logs = csp_logs(drv.get_log("browser"))
+                    viol = js("return [window.__csp, window.__errs]")
+                    js("audio.pause()")
+                    check(f"Z-05 {page}: the audio key shift runs under the CSP (same-origin worklet + WASM), no CSP violation",
+                          ready and viol == [[], []] and not logs, f"{js('return __keys.state')} {viol} {logs[:2]}")
+                songs = {f"s{i}": ({"t": i % 13 - 6, "s": None, "at": i} if i % 3 == 0 else {"t": "x", "s": {"a": 1}, "at": "y"}) for i in range(30000)}
+                songs["__proto__"] = {"t": 1, "s": None}
+                songs["song1"] = {"t": 2, "s": 99}
+                bad = []
+                for junk, want_t in ((json.dumps({"v": 1, "songs": songs}), 0), ("[]", 0), ('"x"', 0), ('{"v":1,"songs":"x"}', 0),
+                                     ('{"v":1,"songs":{"song1":[1,2]}}', 0), ("null", 0), ("{", 0),
+                                     ('{"v":1,"songs":{"song1":{"t":-2,"s":null,"at":"<img src=x onerror=alert(1)>"}}}', -2)):
+                    js("localStorage.setItem('autostrum.keys', arguments[0])", junk)
+                    drv.get(f"{BASE}/player.html?audio=/library/song1/song1.mp3&timeline=/library/song1/song1.timeline.json")
+                    ok = wait("!!TL", 10)
+                    k = js("return [__keys.transpose, __keys.shapeMode, window.__errs]")
+                    js("const s = document.querySelector('#shapeKey'); s.value = '0'; s.dispatchEvent(new Event('change'))")
+                    n = js("try{ return Object.keys(JSON.parse(localStorage.getItem('autostrum.keys')).songs).length; }catch(e){ return -1; }")
+                    if not ok or k != [want_t, "follow", []] or not (0 < n <= 200) or pwned():
+                        bad.append((junk[:40], ok, k, n))
+                check("Z-06 tampered autostrum.keys (30000 entries, wrong types, broken JSON): no crash, bad records ignored, pruned to <= 200",
+                      not bad, str(bad[:3]))
+            finally:
+                drv.execute_cdp_cmd("Page.removeScriptToEvaluateOnNewDocument", {"identifier": hook})
+
             # ---- hostile timeline from another site
             drv.get(f"{BASE}/player.html?audio=/library/song1/song1.mp3&timeline={EVIL}/key.json")
             time.sleep(2)
@@ -575,6 +639,12 @@ try:
             check("player: key / title shown as text", js("return document.querySelector('#meta').textContent").count("<img src=x") >= 2)
             check("player: section label shown as text", "<img src=x" in js("return document.querySelector('#bars .bar .s').textContent"))
             check("player: numeric fields sanitised", js("return [TL.time_signature, TL.capo, TL.strum, TL.tempo]") == [None, None, None, None])
+            k6 = js("""return [['#aKey', '#shapeKey', '#capo', '#keyNote'].map(s => [...document.querySelector(s).querySelectorAll('*')]
+                .filter(e => !['OPTION', 'OPTGROUP', 'SPAN', 'BUTTON', 'BR'].includes(e.tagName)).length),
+                document.querySelectorAll('#aKey option').length, document.querySelector('#keyNote').textContent]""")
+            check("Z-06 player: hostile key -> key selects and #keyNote hold text only (read as C for the choices)",
+                  k6[0] == [0, 0, 0, 0] and k6[1] == 13 and "<img src=x" in k6[2] and not pwned()
+                  and js("return document.querySelector('#aKey').selectedOptions[0].textContent") == "C（原調）", str(k6))
             drv.get(f"{BASE}/show.html?audio=/library/xss/xss.mp3&timeline=/library/xss/xss.timeline.json")
             check("show loads the hostile timeline", wait("!!TL && document.querySelectorAll('#sheet .lyl').length > 0", 5))
             js("document.querySelector('#projBtn').click(); if(!P.chords) document.querySelector('#pChords').click(); gotoSlide(0)")
