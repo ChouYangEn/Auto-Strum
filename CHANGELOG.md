@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- 段落代表刷法改用樣式庫歸納（`pattern_backend: "library"`）：55 個常見敬拜／民謠刷法（含 3/4、6/8、16 分、三連音、切音 X、低音 B，與播放器預設一致）；
+  段落內穩健投票（前奏、過門、最後一小節不會帶偏）、同名段落互相佐證；信心以合成資料校準（高信心逐格 99.8%、中 93.4%）。`autostrum/strum_presets.py`、`tests/pattern_unit.py`
 - 匯出頁 `export.html`（樂譜／音樂／歌詞三分頁、即時預覽、ZIP 打包、常用組合、換上修正過的 timeline.json、匯出用歌名）與匯出 API；
   首頁曲庫卡片與工作區步驟 5 的匯出入口；使用教學最上方的四步驟與特點
 - 匯出框架 `autostrum/exporters/`（新增格式＝新增一個模組）、`autostrum/sheet.py`（和弦放置與移調／Capo）、`autostrum/paths.py`（開發版 `./library`，安裝版 `文件\AutoStrum\library`）

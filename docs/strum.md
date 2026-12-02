@@ -71,7 +71,7 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
   "version": 1,
   "source": "guitar_stem",          // "guitar_stem"：有偵測；"none"：沒有（看 reason）
   "backend": "dsp",                 // 刷點偵測的實作
-  "pattern_backend": "naive",       // 段落歸納的實作
+  "pattern_backend": "library",       // 段落歸納的實作
   "separation": "htdemucs_6s",
   "guitar_presence": 0.84,          // 0–1，< 0.25 視為沒有可用的吉他
   "guitar_share": 0.114,            // 吉他軌能量佔六軌總能量的比例
@@ -227,9 +227,9 @@ A5 = htdemucs_6s 分離 + 刷點偵測 + 段落歸納（`analysis.seconds.A5_str
 
 | 歌曲 | 長度 | A5 合計 | 分離 | 偵測 | 吉他能量佔比 | 活動比例 | 存在度 | 結果 |
 |---|---|---|---|---|---|---|---|---|
-| 《hr9ZyP1SElE》 | 4:32 | 9.9 s | 9.3 s | 0.5 s | 11.5% | 84% | 0.84 | 偵測；9 段中 3 段採用（中信心） |
+| 《hr9ZyP1SElE》 | 4:32 | 9.9 s | 9.3 s | 0.5 s | 11.5% | 84% | 0.84 | 偵測；9 段中 1 段採用（Chorus `D-D-D-D-`，中信心 0.46） |
 | 《skfvueij950》 | 4:28 | 8.5 s | 8.5 s | — | 0.5% | 13% | 0.01 | 沒有可用的吉他，全部退回預設 |
-| 《dh_JyCY6-60》 | 7:23 | 14.4 s | 13.3 s | 1.1 s | 5.7% | 71% | 0.71 | 偵測；9 段全部信心低、退回預設 |
+| 《dh_JyCY6-60》 | 7:23 | 14.4 s | 13.3 s | 1.1 s | 5.7% | 71% | 0.71 | 偵測；9 段中 3 段採用（主歌 `D-D-D-D-`，信心 0.66–0.85） |
 | 合成歌 test_song | 0:55 | 2.4 s | 2.4 s | — | 0.1% | 8% | 0.00 | 沒有可用的吉他（見上方已知限制） |
 
 - CPU 上 htdemucs_6s 分離約多 45 秒（規劃時的量測）。
