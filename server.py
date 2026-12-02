@@ -7,14 +7,18 @@
 Then open http://127.0.0.1:8765/   (home: tutorial + library + per-song workspace)
 
 Binds to 127.0.0.1 only. Standard library + yt-dlp / imageio-ffmpeg (imported lazily, only
-when a download is requested). Library layout (relative to this file):
+when a download is requested). The library folder comes from autostrum/paths.py (development:
+./library; installed: Documents\\AutoStrum\\library; --library / AUTOSTRUM_LIBRARY override it):
 
     library/<slug>/<slug>.mp3          slug = YouTube video id
-    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"}
+    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"
+                                        [,"display_title"]}
     library/<slug>/<slug>.lyrics.txt   written by /api/analyze
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
+    library/<slug>/<slug>.timeline.orig.json  the analysis result, kept when a corrected timeline was uploaded
     library/<slug>/<slug>.reference.json  cleaned reference chords (POST /api/reference)
     library/<slug>/<slug>.compare.json    cached accuracy report (GET /api/compare/<slug>)
+    library/<slug>/<slug>_export/      files made by the export page (cache, safe to delete)
 
 API:
     POST /api/info      {"url"}            -> {"title","duration","thumbnail","uploader","video_id"}
@@ -27,9 +31,19 @@ API:
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
                                                "has_reference","accuracy" (majmin),"accuracy_exact",...}]
+    POST /api/song/<slug>/timeline {"timeline"} | {"restore": true}  use a corrected timeline.json (the
+                                               analysis result is kept as <slug>.timeline.orig.json) / undo
+    POST /api/song/<slug>/title {"title"}  title for exports (meta.json display_title; "" = video title)
+  export (formats live in autostrum/exporters/, see docs/export.md):
+    GET  /api/export/<slug>                -> {"song","groups","formats","presets"}: drives export.html
+    GET  /api/export/<slug>/<fmt>?opt=..   -> the file (direct formats), Content-Disposition with the song title
+    GET  /api/export/<slug>/<fmt>/preview?opt=..  -> {"type","filename","info",...}  (/preview/file: audio/image)
+    POST /api/export/<slug>/<fmt> {"options"}      -> {"job"}   background formats (PDF, video ...)
+    POST /api/export/<slug>/zip {"items":[{"format","options"}]} -> {"job"}   ZIP of several formats
+    GET  /api/jobs/<id>/file               -> the finished export;  POST /api/jobs/<id>/cancel
 
 Security (a single-user / LAN tool; see docs/api.md):
-    - static files are a whitelist: the four pages + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
+    - static files are a whitelist: the five pages + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
     - every response has CSP (inline <script> allowed by sha256 hash only), X-Frame-Options,
       nosniff, Referrer-Policy; error messages are generic, details go to the server's stderr
     - POST needs Content-Type: application/json, a plain Content-Length <= 1 MB, a same-origin Origin;
@@ -49,6 +63,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -56,16 +71,20 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
+
+from autostrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
+from autostrum import paths
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = ROOT / "library"
+LIBRARY = paths.library_dir()  # ./library unless installed / AUTOSTRUM_LIBRARY / --library
 ANALYZE = ROOT / "analyze.py"
 
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_BODY = 1 << 20  # 1 MB is plenty for lyrics
+UPLOAD_MAX = 8 << 20  # an uploaded timeline.json (POST /api/song/<slug>/timeline) may be bigger
 
 # Resource limits; main() overrides them from the command line.
 LIMITS = {
@@ -129,7 +148,7 @@ def redact(text) -> str:
 
 def public_error(e: BaseException) -> str:
     """The message of an exception as it may be shown in the browser."""
-    if isinstance(e, (HttpError, JobError, ValueError)):
+    if isinstance(e, (HttpError, JobError, ValueError, EXP.ExportError)):
         msg = str(e)
     elif type(e).__module__.startswith("yt_dlp"):  # DownloadError etc.: the reason is useful ("Video unavailable")
         lines = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip().splitlines()
@@ -193,11 +212,19 @@ def job_view(job: dict, n: int = 40) -> dict:
 def run_job(job: dict, sem: threading.Semaphore, fn):
     def target():
         with sem:
+            if job.get("cancel"):  # cancelled while still queued
+                job.update(status="cancelled", error="已取消", finished=time.time())
+                job_log(job, "已取消")
+                return
             job["status"] = "running"
             try:
                 fn(job)
                 job["progress"] = 1.0
                 job["status"] = "done"
+            except EXP.ExportCancelled:
+                job["error"] = "已取消"
+                job_log(job, "已取消")
+                job["status"] = "cancelled"
             except Exception as e:  # noqa: BLE001 - report every failure to the UI
                 job["error"] = public_error(e)  # details (traceback, paths) only in the server log
                 job_log(job, "ERROR: " + job["error"])
@@ -446,6 +473,8 @@ def analyze_job(slug: str, title: str | None):
             raise JobError(f"analyze.py 結束碼 {rc}")
         if not (d / f"{slug}.timeline.json").exists():
             raise JobError("analyze.py 沒有產生 timeline.json")
+        # a fresh analysis replaced any uploaded timeline: its backup no longer means "the analysis"
+        (d / f"{slug}.timeline.orig.json").unlink(missing_ok=True)
 
     return fn
 
@@ -510,6 +539,84 @@ def lyrics_prep_job(slug: str, raw: str):
         job_log(job, f"完成：{n} 行歌詞（尚未存檔，請檢查後再按「分析」）")
 
     return fn
+
+
+# ------------------------------------------------------------------ export (formats: autostrum/exporters/)
+
+EXPORT_SEM = threading.Semaphore(2)  # export jobs (PDF, video, ZIP ...) running at the same time
+
+
+def export_job(song, exp=None, opts=None, items=None):
+    """Background export of one format (exp + opts) or a ZIP (items); the file stays in the song's
+    export cache and is served by GET /api/jobs/<id>/file."""
+    def fn(job):
+        def progress(p):
+            job["progress"] = max(float(job["progress"]), min(0.99, float(p)))
+
+        ctx = EXP.ExportContext(on_progress=progress, on_log=lambda line: job_log(job, line),
+                                is_cancelled=lambda: bool(job.get("cancel")), work_dir=song.cache_dir)
+        if items is not None:
+            job_log(job, f"打包 {len(items)} 個檔案 …")
+            out = EXP.export_zip(song, items, ctx)
+        else:
+            job_log(job, f"產生 {exp.group_label} {exp.label} …")
+            out = EXP.export_to_file(exp, song, opts, ctx)
+        job["_file"], job["_mime"] = out.path, out.mime
+        job["result"] = {"url": f"/api/jobs/{job['id']}/file", "filename": out.filename, "size": out.size}
+        job_log(job, f"完成：{out.filename}")
+
+    return fn
+
+
+def set_timeline(slug: str, body: dict) -> dict:
+    """POST /api/song/<slug>/timeline: use a corrected timeline.json (the analysis result is kept as
+    <slug>.timeline.orig.json, once), or {"restore": true} to go back to it."""
+    d = song_dir(slug)
+    if not (d / f"{slug}.mp3").exists():
+        raise HttpError(404, "曲庫中沒有這首歌")
+    if job_busy(slug, ("analyze",)):
+        raise HttpError(409, "這首歌正在分析中，請等分析完成")
+    tl_p, orig = d / f"{slug}.timeline.json", d / f"{slug}.timeline.orig.json"
+    if body.get("restore") is True:
+        if not orig.is_file():
+            raise ValueError("沒有可還原的分析結果")
+        os.replace(orig, tl_p)
+        os.utime(tl_p, None)  # newer than any cached compare report / export
+    else:
+        if not tl_p.is_file():
+            raise HttpError(409, "這首歌還沒分析；請先在工作區分析，再換上修正過的 timeline.json")
+        tl = EXP.validate_timeline(body.get("timeline"))
+        dur = read_meta(d).get("duration")
+        if isinstance(dur, (int, float)) and dur > 0 and abs(dur - tl["duration"]) > max(15.0, 0.1 * dur):
+            raise ValueError(f"這個 timeline.json 的長度（{_fmt_dur(tl['duration'])}）和這首歌（{_fmt_dur(dur)}）"
+                             "差太多，可能是別首歌的")
+        if not orig.exists():
+            shutil.copy2(tl_p, orig)
+        tmp = d / f".{slug}.timeline.upload.tmp"
+        tmp.write_text(json.dumps(tl, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, tl_p)
+    (d / f"{slug}.compare.json").unlink(missing_ok=True)
+    return EXP.song_json(EXP.load_song(LIBRARY, slug))
+
+
+def set_title(slug: str, body: dict) -> dict:
+    """POST /api/song/<slug>/title: the title used by exports (file names, headers); "" = video title."""
+    d = song_dir(slug)
+    if not (d / f"{slug}.mp3").exists():
+        raise HttpError(404, "曲庫中沒有這首歌")
+    t = body.get("title")
+    if not isinstance(t, str):
+        raise ValueError("請輸入歌名")
+    t = EXP.clean_title(t)
+    meta = read_meta(d)
+    if t and t != EXP.clean_text(meta.get("title") or "", 300):
+        meta["display_title"] = t
+    else:
+        meta.pop("display_title", None)
+    tmp = d / ".meta.json.tmp"
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, d / "meta.json")
+    return EXP.song_json(EXP.load_song(LIBRARY, slug))
 
 
 def job_busy(slug: str, kinds=("analyze", "lyrics")) -> bool:
@@ -678,14 +785,14 @@ def library_list() -> list[dict]:
 
 # ------------------------------------------------------------------ static files
 
-PAGES = ("index.html", "player.html", "show.html", "download.html")
+PAGES = ("index.html", "player.html", "show.html", "download.html", "export.html")
 # library files the pages use: audio, analysis result, saved lyrics (download.html reads them back)
 LIB_PATH_RE = re.compile(r"/library/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9_-]{1,64})(\.mp3|\.timeline\.json|\.lyrics\.txt)")
 LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
 
 
 def static_file(url_path: str) -> Path | None:
-    """Whitelist of static files: the four pages and library/<slug>/<slug>{.mp3,.timeline.json,
+    """Whitelist of static files: the five pages and library/<slug>/<slug>{.mp3,.timeline.json,
     .lyrics.txt}. Everything else - source, docs, .git / .venv (also as 8.3 short names like GIT~1),
     music_answer, <slug>_work/, meta.json, symlinks, other spellings of the same file - is None."""
     p = unquote(url_path)
@@ -746,6 +853,12 @@ def page_csp(page: Path) -> str:
 # ------------------------------------------------------------------ HTTP
 
 POST_ROUTES = ("/api/info", "/api/download", "/api/analyze", "/api/lyrics/prepare", "/api/reference")
+# export routes capture any segment; slug / format are then validated (malformed -> 400, see _song / _exporter)
+POST_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})/([^/]{1,200})")
+POST_SONG_RE = re.compile(r"/api/song/([A-Za-z0-9_-]{1,64})/(timeline|title)")
+POST_CANCEL_RE = re.compile(r"/api/jobs/([0-9a-f]{1,32})/cancel")
+GET_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})(?:/([^/]{1,200})(/preview(?:/file)?)?)?")
+FMT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
@@ -815,7 +928,12 @@ class Handler(BaseHTTPRequestHandler):
             ok |= {f"http://{h}" for h in ("127.0.0.1", "localhost", "[::1]")}
         return origin.strip().lower() in ok
 
-    def _body(self) -> dict:
+    def _same_site(self) -> bool:
+        """A request from our own pages (or a typed URL / non-browser client): Origin absent or ours and
+        Sec-Fetch-Site same-origin / none / absent. Export reads use it so other sites cannot embed them."""
+        return self._origin_ok() and self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none")
+
+    def _body(self, limit: int = MAX_BODY) -> dict:
         if self.headers.get("Transfer-Encoding"):
             raise HttpError(501, "不支援 Transfer-Encoding；請送 Content-Length")
         ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
@@ -827,7 +945,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(lens) > 1 or not re.fullmatch(r"[0-9]{1,10}", lens[0].strip()):
             raise HttpError(400, "Content-Length 不正確")
         n = int(lens[0])
-        if n > MAX_BODY:
+        if n > limit:
             raise HttpError(413, "request too large")
         raw = self.rfile.read(n)  # the socket timeout ends a body that never arrives
         self._body_done = True
@@ -903,20 +1021,145 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             job = get_job(m.group(1))
             return self._json(job_view(job)) if job else self._err(404, "no such job")
+        m = GET_EXPORT_RE.fullmatch(path)
+        if m:
+            return self._export_get(m.group(1), m.group(2), m.group(3), query)
+        m = re.fullmatch(r"/api/jobs/([0-9a-f]{1,32})/file", path)
+        if m:
+            return self._job_file(m.group(1))
         if path.startswith("/api/"):
             return self._err(404, "unknown endpoint")
         if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
         return self._static(path)
 
+    # ---- export
+    def _song(self, slug: str):
+        try:
+            return EXP.load_song(LIBRARY, slug)
+        except ValueError:
+            raise HttpError(400, "slug 不合法") from None
+        except EXP.SongNotFound:
+            raise HttpError(404, "曲庫中沒有這首歌") from None
+
+    @staticmethod
+    def _exporter(fmt: str):
+        exp = EXP.get(fmt) if FMT_ID_RE.fullmatch(fmt) else None
+        if exp is None:
+            raise HttpError(400, "沒有這種匯出格式")
+        return exp
+
+    @staticmethod
+    def _query_options(query: str) -> dict:
+        try:
+            q = parse_qs(query, keep_blank_values=True, max_num_fields=40)
+        except ValueError:
+            raise HttpError(400, "參數太多") from None
+        if any(len(v) > 1 for v in q.values()):
+            raise HttpError(400, "參數重複")
+        return {k: v[0] for k, v in q.items()}
+
+    def _export_get(self, slug: str, fmt: str | None, sub: str | None, query: str):
+        if not self._same_site():
+            raise HttpError(403, "forbidden origin")
+        song = self._song(slug)
+        if fmt is None:
+            if query:
+                raise HttpError(400, "未知的參數")
+            return self._json(EXP.describe(song))
+        exp = self._exporter(fmt)
+        try:
+            opts = EXP.parse_options(exp, song, self._query_options(query))
+            if sub == "/preview":
+                p = EXP.make_preview(exp, song, opts)
+                if p.pop("file", False):
+                    qs = urlencode({k: (int(v) if isinstance(v, bool) else v) for k, v in opts.items()})
+                    p["url"] = f"/api/export/{slug}/{fmt}/preview/file" + (f"?{qs}" if qs else "")
+                return self._json(p)
+            if sub == "/preview/file":
+                fp, mime = EXP.preview_file(exp, song, opts)
+                cd = EXP.content_disposition(EXP.filename_for(exp, song, opts), "inline")
+                return self._send_file(fp, mime, {"Content-Disposition": cd}, cache="no-store")
+            if exp.mode != "direct":
+                raise HttpError(400, f"{exp.label} 要在背景產生：請用 POST /api/export/{slug}/{fmt}")
+            out = EXP.produce(exp, song, opts)
+        except ValueError as e:
+            raise HttpError(400, public_error(e)) from None
+        except EXP.ExportUnavailable as e:
+            raise HttpError(409, public_error(e)) from None
+        except EXP.ExportError as e:
+            server_log(f"export {slug}/{fmt} failed:\n{traceback.format_exc()}")
+            raise HttpError(500, public_error(e)) from None
+        cd = EXP.content_disposition(out.filename)
+        if out.path is not None:
+            return self._send_file(out.path, out.mime, {"Content-Disposition": cd}, cache="no-store")
+        return self._send(200, out.data, out.mime, {"Content-Disposition": cd})
+
+    def _job_file(self, jid: str):
+        if not self._same_site():
+            raise HttpError(403, "forbidden origin")
+        job = get_job(jid)
+        p = job.get("_file") if job and job.get("kind") == "export" and job["status"] == "done" else None
+        if p is None or not p.is_file():
+            raise HttpError(404, "找不到這個檔案（可能已過期），請重新產生")
+        cd = EXP.content_disposition(job["result"]["filename"])
+        return self._send_file(p, job["_mime"], {"Content-Disposition": cd}, cache="no-store")
+
+    def _export_post(self, slug: str, fmt: str, body: dict):
+        song = self._song(slug)
+        items = exp = opts = None
+        try:
+            if fmt == "zip":
+                items = EXP.parse_zip_items(song, body.get("items"))
+                key = ("zip", slug, json.dumps([(e.id, o) for e, o in items], sort_keys=True, ensure_ascii=False))
+            else:
+                exp = self._exporter(fmt)
+                o = body.get("options")
+                if o is not None and not isinstance(o, dict):
+                    raise ValueError("options 必須是物件")
+                opts = EXP.parse_options(exp, song, o or {})
+                EXP.require(exp, song)
+                if exp.mode != "job":
+                    raise HttpError(400, f"{exp.label} 直接下載即可：GET /api/export/{slug}/{fmt}")
+                key = (fmt, slug, json.dumps(opts, sort_keys=True, ensure_ascii=False))
+        except EXP.ExportUnavailable as e:
+            raise HttpError(409, public_error(e)) from None
+        with JOBS_LOCK:  # the same export already queued / running: follow that job
+            dup = next((j for j in JOBS.values() if j["kind"] == "export" and j.get("export_key") == key
+                        and j["status"] in ("queued", "running") and not j.get("cancel")), None)
+        if dup:
+            return self._json({"job": dup["id"]})
+        job = new_job("export", slug)
+        job["export_key"] = key
+        run_job(job, EXPORT_SEM, export_job(song, exp, opts, items))
+        return self._json({"job": job["id"]})
+
+    def _cancel(self, jid: str):
+        job = get_job(jid)
+        if not job:
+            raise HttpError(404, "no such job")
+        if job["kind"] != "export":
+            raise HttpError(400, "這個工作不能取消")
+        if job["status"] in ("queued", "running"):
+            job["cancel"] = True
+        return self._json({"ok": True, "status": job["status"]})
+
     def _post(self):
         if not self._host_ok() or not self._origin_ok():
             raise HttpError(403, "forbidden origin")
         path = self._target()[0]
-        if path not in POST_ROUTES:
+        m_exp, m_song, m_cancel = POST_EXPORT_RE.fullmatch(path), POST_SONG_RE.fullmatch(path), POST_CANCEL_RE.fullmatch(path)
+        if path not in POST_ROUTES and not (m_exp or m_song or m_cancel):
             raise HttpError(404, "unknown endpoint")
-        body = self._body()
+        body = self._body(UPLOAD_MAX if m_song and m_song.group(2) == "timeline" else MAX_BODY)
         try:
+            if m_exp:
+                return self._export_post(m_exp.group(1), m_exp.group(2), body)
+            if m_song:
+                fn = set_timeline if m_song.group(2) == "timeline" else set_title
+                return self._json(fn(m_song.group(1), body))
+            if m_cancel:
+                return self._cancel(m_cancel.group(1))
             if path == "/api/info":
                 url = validate_url(body.get("url"))
                 if not INFO_SEM.acquire(blocking=False):
@@ -1008,6 +1251,10 @@ class Handler(BaseHTTPRequestHandler):
             self._csp = page_csp(target)
         else:
             ctype = LIB_TYPES[target.suffix]
+        self._send_file(target, ctype)
+
+    def _send_file(self, target: Path, ctype: str, extra: dict | None = None, cache: str = "no-cache"):
+        """Send a file (Range requests too, so <audio> can seek) with extra headers."""
         st = target.stat()
         size = st.st_size
         start, end = 0, size - 1
@@ -1033,7 +1280,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(length))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         if code == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
@@ -1114,7 +1363,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
-    ap.add_argument("--library", default=str(LIBRARY), help="song library folder (default: ./library)")
+    ap.add_argument("--library", default=str(LIBRARY),
+                    help="song library folder (default: ./library; installed: Documents\\AutoStrum\\library; "
+                         "AUTOSTRUM_LIBRARY / AUTOSTRUM_DATA override it, see autostrum/paths.py)")
     ap.add_argument("--open", action="store_true",
                     help="open the browser; if AutoStrum already runs on the port, just open it and exit")
     ap.add_argument("--timeout", type=_positive(float), default=LIMITS["timeout"],
