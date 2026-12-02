@@ -24,6 +24,8 @@ python tests/export_media_test.py [--song library/<slug>] [--no-server]   # 影�
 python tests/export_sheet_test.py [--no-browser] [--no-server]   # 樂譜匯出：html/pdf/png/chordpro、找不到瀏覽器的 fallback
 python tests/export_lyrics_test.py [--openlyrics-schema DIR]      # 歌詞匯出：OpenLyrics（可用官方 RelaxNG 驗證）、PPTX、SRT
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
+python tests/chords_unit.py             # 和弦來源單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源（約 5 秒，不需模型）
+python analyze.py SONG LYRICS --chord-source mix   # 和弦只讀 no_vocals（舊行為）；與預設 stems 的輸出比和弦用
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重
 ```
@@ -41,3 +43,15 @@ python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另�
 `player_e2e.py` 在中英文 timeline 上 23 項全過（刷點在拍點 ±5 ms 內亮起、逐字刷色、移調/Capo、改和弦、.mst 匯出與 Python 版逐字相同、A-B 循環、0.5× 播放、合成吉他、手機版面）。
 
 **用真歌驗收**：照 `tests/evaluate.py` 開頭說明手寫一份 `truth.json`（downbeats + 抽 20 個字的起始時間），即可用同一支程式量測。
+
+**和弦來源 mix → stems**（2026-12，`feat/chords-stems`；exact／majmin／root。合成歌用 `evaluate.py` 的和弦檢查加上根音，《主我神》用 `tools/compare_reference.py`）。
+分軌版沒有調任何參數（只換輸入），開發集與留出集分開列；`--chord-source mix` 的輸出在下列 14 首上與改動前逐位元組相同（timeline 只差計時，.lrc/.ass/.mst 完全相同）。
+
+| 歌 | mix | stems | 備註 |
+|---|---|---|---|
+| 合成測試歌 中文／英文 | 78／83／96、87／87／96 | 相同 | 6s 認不出吉他（存在度 0.00／0.01）→ 退回 no_vocals |
+| 刷法合成歌三首（72 個和弦，開發集） | 62／86／94 | 78／94／96 | 逐首 majmin：83→88、92→100、83→96 |
+| 刷法留出集六首（140 個和弦） | 46／81／84 | 61／89／94 | majmin、root 逐首持平或上升；exact 只有 strum_folk_v2 少 1 個（11→10） |
+| 《主我神》dh_JyCY6-60（709 拍參考解答） | 53.7／88.0／88.9 | 59.4／89.1／89.7 | majmin 修好 45 拍、改壞 37 拍 |
+| hr9ZyP1SElE（無參考） | — | — | 33.8% 的拍子和弦改變（大小調層級 24.6%），好壞未知 |
+| skfvueij950（無參考） | — | — | 吉他存在度 0.015 → 退回 no_vocals，不變 |

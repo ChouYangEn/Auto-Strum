@@ -10,7 +10,7 @@
 |---|---|---|
 | A1 人聲分離 | Demucs htdemucs（PyTorch 模型） | 本機 GPU / CPU |
 | A2 節拍 | beat_this（PyTorch 模型）；選用 madmom | 本機 |
-| A3 和弦 | 內建 `builtin`（純 numpy 訊號處理 + Viterbi，不是神經網路）；選用 Chordino / madmom / autochord | 本機 |
+| A3 和弦 | 內建 `builtin`（純 numpy 訊號處理 + Viterbi，不是神經網路）；選用 Chordino / madmom / autochord；讀 A5 的 htdemucs_6s 分軌（`--chord-source stems`） | 本機 |
 | A4 歌詞對齊 | WhisperX（faster-whisper ASR）+ wav2vec2 CTC 對齊模型 | 本機 |
 | 播放器／歌譜 | 純前端 JavaScript | 瀏覽器內，不上傳 |
 
@@ -27,6 +27,7 @@ song.mp3 ─► A1 demucs htdemucs ─► vocals.wav ─────────
                                └► no_vocals.wav (其餘三軌)    │
 no_vocals ─► A2 beat_this / madmom DBN(3,4) ─► beats+downbeats ─► 小節（只用偵測到的 downbeat）
 no_vocals ─► A3 和弦 backend ─► 和弦區段 ─► 每半小節取覆蓋最長 ─► 整小節相同則合併
+  （--chord-source stems：htdemucs_6s 的 guitar+piano+other ─► 高音 chroma、bass ─► 低音 chroma，見下）
 vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整首一次）
               ② WhisperX ASR → 只拿來找位置：ASR 文字與歌詞做同音字感知的 DP 比對 → 每句時間窗
               ③ 整首「歌詞文字」做一次 CTC Viterbi forced alignment，每句限制在它的時間窗內
@@ -36,6 +37,15 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
 ```
 
 - A5 刷法分析（`--strum-analysis`）：htdemucs_6s 分出吉他軌 → 吉他存在度 → 逐小節刷點 → 段落代表刷法，詳見 [strum.md](strum.md)。
+- A3 和弦來源（`--chord-source stems|mix`，預設 `stems`）：`stems` 讀 A5 那一次 htdemucs_6s 分離（同一份快取；A3 先分離，A5 直接用，`--force` 也只分一次）。
+  高音 chroma 來自 guitar + piano + other 相加（不含鼓），低音 chroma 來自 bass 分軌（根音與 slash 和弦），兩者用同一個調音估計；
+  之後的 NMF 近似採譜、模板、先驗與 Viterbi 參數和 `mix` 完全相同，沒有為分軌另外調參。只有 `builtin` 讀分軌，Chordino／madmom／autochord 只吃一個檔案，照舊讀 no_vocals。
+  退回 no_vocals 的情況：`--strum-analysis off`（沒有 6s 分離）、吉他存在度低於 A5 的門檻（以鋼琴／pad 為主的歌，6s 分出的和聲軌常只剩幾 % 的能量，例如合成測試歌與《skfvueij950》）、分離失敗。
+  實際讀了分軌時 timeline 的 `analysis.chord_source` 是 `"stems"`；沒有這個欄位＝讀 no_vocals，所以 `--chord-source mix` 與各種退回的輸出和加入這個選項前逐位元組相同（只差計時）。
+  `chords.json` 的快取鍵包含實際讀的來源，切換來源一定重算。
+  量測（majmin／exact／root，%）：《主我神》對參考解答 88.0／53.7／88.9 → 89.1／59.4／89.7；刷法合成歌三首 86／62／94 → 94／78／96；
+  刷法留出集六首 81／46／84 → 89／61／94（逐首 majmin 與 root 都持平或上升，exact 只有 strum_folk_v2 少 1 個）；合成測試歌中英文沒有 6s 認得的吉他，退回 no_vocals，結果不變。
+  另一首真歌《hr9ZyP1SElE》沒有參考解答，34% 的拍子和弦改變，好壞未知。不合用時加 `--chord-source mix` 回到舊行為。
 - 拍點整理（`beats.py` `fit_beats`）：beat_this 的原始拍點常漏拍、重複、跳兩倍速；以動態規劃同時決定保留哪些偵測、兩點間補幾拍、每拍在小節中的位置。
   仍無法歸入拍號的小節標 `irregular: true`，補出的拍列在 `beats_est`。
 - 中文一字一 token、英文一詞一 token。標點、空白黏在相鄰 token 上，**輸出文字 100% 等於輸入**（測試會逐行比對）。
@@ -100,4 +110,6 @@ Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能�
 
 - GPU 記憶體峰值約 6 GB（Whisper large-v3 float16）。顯卡較小可用 `--asr-model medium` 或 `small`；ASR 只用來找句子位置，模型小一點影響不大。
 - CPU 上 Whisper 用 int8；最慢的是 A4。`--no-asr` 可省掉 ASR，但少了時間窗保護。
+- 上表 A3 是只讀 no_vocals 的時間。預設 `--chord-source stems` 要讀四個分軌、多做一次 HPSS／CQT／NMF，實測約 1.9 倍（7 分 23 秒的歌 26 → 50 秒、
+  另一首 17 → 31 秒，量測時機器同時在跑其他工作）；htdemucs_6s 分離若還沒有快取，也改算在 A3（原本算在 A5）。
 - 首次執行另需下載約 4.5 GB 模型。

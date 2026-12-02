@@ -4,6 +4,11 @@ Backend priority (spec): Chordino (vamp) -> madmom CNN+CRF -> autochord -> built
 "builtin" is a pure numpy/librosa CQT-chroma + template + Viterbi recogniser so the
 pipeline always works even where vamp / madmom cannot be installed (e.g. Windows without
 a C compiler).
+
+Chord source (analyze.py --chord-source): "stems" (default) = the htdemucs_6s stems of A5,
+builtin only: treble chroma from guitar + piano + other (HARM_STEMS, no drums), bass chroma from
+the bass stem (BASS_STEM); "mix" = no_vocals.wav (htdemucs, drums included), also the fallback
+without usable stems. The other backends take one file and always read the mix.
 """
 from __future__ import annotations
 
@@ -59,17 +64,24 @@ QPRIOR = {"": 0.0, "m": 0.0, "7": 0.0, "maj7": -0.005, "m7": 0.0, "sus4": -0.10,
 SLASH_PRIOR = -0.05
 BASS_W = 0.15       # weight of the bass-register evidence for the chord's bass note
 SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
+# --chord-source stems (htdemucs_6s, see separate.separate_stems): the chord tones are read from
+# the sum of HARM_STEMS (everything but drums, vocals and bass), the bass note from BASS_STEM
+HARM_STEMS = ("guitar", "piano", "other")
+BASS_STEM = "bass"
+CHORD_STEMS = HARM_STEMS + (BASS_STEM,)
 
 
-def _note_activations(y, sr, hop, log=print):
+def _note_activations(y, sr, hop, log=print, tuning=None):
     """Chordino-style approximate transcription: log-frequency spectrum (CQT, 3 bins per
     semitone), spectral whitening, then a fixed-dictionary NMF with harmonic note templates.
     Removes the upper partials of low notes that otherwise fake chord tones (e.g. the 5th
-    harmonic of a bass B looking like a D#, turning Bm into B)."""
+    harmonic of a bass B looking like a D#, turning Bm into B).
+    tuning: deviation from A440 in bins (None: estimated from y)."""
     import librosa
 
     bpo, n_oct = 36, 7
-    tuning = float(librosa.estimate_tuning(y=y, sr=sr, bins_per_octave=bpo))
+    if tuning is None:
+        tuning = float(librosa.estimate_tuning(y=y, sr=sr, bins_per_octave=bpo))
     C = np.abs(librosa.cqt(y, sr=sr, hop_length=hop, fmin=librosa.note_to_hz("C1"),
                            n_bins=bpo * n_oct, bins_per_octave=bpo, tuning=tuning))
     nb = C.shape[0]
@@ -96,23 +108,52 @@ def _note_activations(y, sr, hop, log=print):
     return notes, H
 
 
-def _builtin(path, duration, log):
+def _stem_activations(stems, sr, hop, log=print):
+    """--chord-source stems: note activations of the harmonic stems (HARM_STEMS summed, for the
+    treble chroma) and of the bass stem (bass chroma), both at the harmonic stems' tuning.
+    stems: {name: wav path} holding at least CHORD_STEMS. Returns (notes, H_treble, H_bass)."""
+    import librosa
+
+    ys = [load_audio(stems[s], sr=sr)[0] for s in HARM_STEMS]
+    yb = load_audio(stems[BASS_STEM], sr=sr)[0]
+    n = min(len(v) for v in ys + [yb])
+    harm = librosa.effects.harmonic(np.sum([v[:n] for v in ys], axis=0), margin=3.0)
+    bass = librosa.effects.harmonic(yb[:n], margin=3.0)
+    tuning = float(librosa.estimate_tuning(y=harm, sr=sr, bins_per_octave=36))
+    notes, Ht = _note_activations(harm, sr, hop, log, tuning=tuning)
+    _, Hb = _note_activations(bass, sr, hop, log, tuning=tuning)
+    return notes, Ht, Hb
+
+
+def _builtin(path, duration, log, stems=None):
+    import librosa
+
+    sr, hop = 22050, 2048
+    if stems is None:
+        y, _ = load_audio(path, sr=sr)
+        y_h = librosa.effects.harmonic(y, margin=3.0)
+        notes, H = _note_activations(y_h, sr, hop, log)
+        Ht = Hb = H
+    else:
+        notes, Ht, Hb = _stem_activations(stems, sr, hop, log)
+    return _recognise(notes, Ht, Hb, sr, hop, duration)
+
+
+def _recognise(notes, Ht, Hb, sr, hop, duration):
+    """Note activations (treble source Ht, bass source Hb; the same array for the mix) ->
+    treble / bass chroma -> template scores -> Viterbi -> [(start, end, label)]."""
     import librosa
     from scipy.ndimage import median_filter
 
-    sr, hop = 22050, 2048
-    y, _ = load_audio(path, sr=sr)
-    y_h = librosa.effects.harmonic(y, margin=3.0)
-    notes, H = _note_activations(y_h, sr, hop, log)
     pc = notes % 12
     tw = np.where((notes >= 48) & (notes <= 84), 1.0, 0.0)  # treble C3..C6
     bw = np.clip(1.0 - np.abs(notes - 40) / 14.0, 0, 1)      # bass, centred on E2
-    treble = np.stack([(H * tw[:, None])[pc == k].sum(0) for k in range(12)])
-    bass = np.stack([(H * bw[:, None])[pc == k].sum(0) for k in range(12)])
+    treble = np.stack([(Ht * tw[:, None])[pc == k].sum(0) for k in range(12)])
+    bass = np.stack([(Hb * bw[:, None])[pc == k].sum(0) for k in range(12)])
     treble = median_filter(treble, size=(1, 5))
     bass = median_filter(bass, size=(1, 5))
     energy = treble.sum(0) + bass.sum(0)
-    t_frames = librosa.frames_to_time(np.arange(H.shape[1]), sr=sr, hop_length=hop)
+    t_frames = librosa.frames_to_time(np.arange(Ht.shape[1]), sr=sr, hop_length=hop)
 
     # states: every root x quality, in root position and with each other chord tone in the bass
     labels, temps, prior, bass_pc = [], [], [], []
@@ -170,12 +211,18 @@ def _builtin(path, duration, log):
 BACKENDS = {"chordino": _chordino, "madmom": _madmom, "autochord": _autochord, "builtin": _builtin}
 
 
-def detect_chords(path, duration, backend="auto", log=print):
+def detect_chords(path, duration, backend="auto", log=print, stems=None):
+    """path: the mix (no_vocals.wav). stems: None, or {name: wav path} with CHORD_STEMS for
+    --chord-source stems, which only the builtin backend reads (the others get path).
+    Returns (segments, backend name); the source was the stems iff stems and name == "builtin"."""
     order = ["chordino", "madmom", "autochord", "builtin"] if backend == "auto" else [backend]
     last = None
     for name in order:
         try:
-            segs = BACKENDS[name](path, duration, log)
+            if name == "builtin" and stems is not None:
+                segs = _builtin(path, duration, log, stems=stems)
+            else:
+                segs = BACKENDS[name](path, duration, log)
             if not segs:
                 raise RuntimeError("no chords returned")
             segs = [(s, e, normalize_label(l)) for s, e, l in segs]

@@ -5,7 +5,9 @@
 
 Outputs <stem>.timeline.json, <stem>.lrc, <stem>.ass, <stem>.mst next to the song (or in
 --out-dir). Intermediate stems and caches go to <out-dir>/<stem>_work/.
-Steps: A1 vocal separation, A2 beats / bars, A4 lyrics alignment, A3 chords, A5 strum analysis
+Steps: A1 vocal separation, A2 beats / bars, A4 lyrics alignment, A3 chords (--chord-source stems,
+the default: on the htdemucs_6s stems that A5 also uses; on no_vocals when there are none or with
+--chord-source mix), A5 strum analysis
 (htdemucs_6s guitar stem -> strokes per bar + a pattern per section, see docs/strum.md;
 --strum-analysis off leaves the timeline exactly as without it).
 """
@@ -59,6 +61,34 @@ def _save(path: Path, data, key=None):
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
+def chord_key(args, stems):
+    """chords.json cache key: backend, chords.py's code and the source actually read, so switching
+    --chord-source (or falling back to the mix) never reuses the other source's chords."""
+    return args.chord_backend + _code("chords") + ("|stems" if stems else "")
+
+
+def chord_stems(audio: Path, work: Path, device: str, args):
+    """--chord-source stems: the htdemucs_6s stems A3 reads (the same separation and cache as A5,
+    which then finds them cached). Returns ({stem: path}, None), or (None, why A3 reads
+    no_vocals instead): "strum_analysis_off" (no 6s separation), "no_guitar" (guitar presence
+    below the threshold A5 uses), "error" (the separation failed; A5 retries and reports it)."""
+    if args.strum_analysis == "off":
+        return None, "strum_analysis_off"
+    try:
+        from autostrum.chords import CHORD_STEMS
+        from autostrum.separate import separate_stems
+
+        stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s",
+                                     shifts=args.shifts, force=args.force, log=log)
+    except Exception as e:  # noqa: BLE001 - the mix is always there
+        log(f"  htdemucs_6s separation failed: {type(e).__name__}: {str(e)[:200]}")
+        return None, "error"
+    args.stems6_fresh = True  # already separated in this run: A5 must not redo it under --force
+    if not info["guitar"]["present"]:
+        return None, "no_guitar"
+    return {s: stems[s] for s in CHORD_STEMS}, None
+
+
 def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, sections):
     """Step A5: htdemucs_6s guitar stem -> strokes per bar (autostrum.strum) -> a pattern per
     section (autostrum.strum_pattern). Never fails the analysis: on any error the sections fall
@@ -74,8 +104,8 @@ def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, section
         from autostrum.separate import separate_stems
 
         t = time.time()
-        stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s",
-                                     shifts=args.shifts, force=args.force, log=log)
+        stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s", shifts=args.shifts,
+                                     force=args.force and not getattr(args, "stems6_fresh", False), log=log)
         secs["separation"] = time.time() - t
         gp = info["guitar"]
         meta.update(guitar_presence=gp["presence"], guitar_share=gp["share"],
@@ -138,6 +168,10 @@ def main(argv=None):
     ap.add_argument("--chord-backend", default="auto",
                     choices=["auto", "chordino", "madmom", "autochord", "builtin"])
     ap.add_argument("--no-chords", action="store_true", help="skip chord detection (A3)")
+    ap.add_argument("--chord-source", default="stems", choices=["mix", "stems"],
+                    help="A3 input: stems = htdemucs_6s guitar+piano+other (chord tones) and bass (bass "
+                         "note), builtin backend only; without usable 6s stems (--strum-analysis off, no "
+                         "guitar) it falls back to mix = htdemucs no_vocals (the only source before)")
     ap.add_argument("--lang", default="auto", help="auto | zh | en | ja ...")
     ap.add_argument("--asr-model", default="large-v3", help="Whisper model for rough positioning")
     ap.add_argument("--no-asr", action="store_true", help="skip ASR; pure global forced alignment")
@@ -227,6 +261,9 @@ def main(argv=None):
     # ---------------- A3 chords
     t0 = time.time()
     chord_backend = None
+    # analysis.chord_source = "stems" only when A3 read the stems; absent = no_vocals, as before,
+    # so the fallbacks (and --chord-source mix) write the same timeline as without this option
+    chord_src = {}
     if args.no_chords:
         log("[A3] chords skipped (--no-chords)")
         for b in bars:
@@ -236,15 +273,24 @@ def main(argv=None):
         log("[A3] chord recognition")
         from autostrum.chords import detect_chords, snap_to_bars
 
-        cc = None if args.force else _cache(work / "chords.json", [rest], key=args.chord_backend + _code("chords"))
+        stems, why = None, None
+        if args.chord_source == "stems":
+            stems, why = chord_stems(audio, work, device, args)
+            log("  chord source: " + ("htdemucs_6s guitar+piano+other / bass" if stems else f"no_vocals ({why})"))
+        ckey = chord_key(args, stems)
+        deps = [rest] + (list(stems.values()) if stems else [])
+        cc = None if args.force else _cache(work / "chords.json", deps, key=ckey)
         if cc:
             log(f"  [cache] chords.json ({cc['backend']})")
             segs, chord_backend = [tuple(s) for s in cc["segments"]], cc["backend"]
         else:
-            segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log)
-            _save(work / "chords.json", {"segments": segs, "backend": chord_backend},
-                  key=args.chord_backend + _code("chords"))
+            segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log, stems=stems)
+            _save(work / "chords.json", {"segments": segs, "backend": chord_backend}, key=ckey)
         snap_to_bars(segs, bars)
+        if stems and chord_backend == "builtin":
+            chord_src = {"chord_source": "stems"}
+        elif stems:
+            log(f"  chord backend {chord_backend} reads one file: no_vocals")
     timings["A3_chords"] = time.time() - t0
 
     # ---------------- key + spelling
@@ -282,7 +328,7 @@ def main(argv=None):
         "capo": args.capo,
         "strum": args.strum,
         "language": lang,
-        "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend,
+        "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend, **chord_src,
                      "device": device, "generator": f"AutoStrum {__version__}",
                      "seconds": {k: round(v, 1) for k, v in timings.items()}},
         "sections": sections,
