@@ -1,0 +1,311 @@
+"""Unit tests of the installer's pieces (no network, nothing installed, temp folders only).
+
+    python tests/packaging_test.py
+
+  - packaging/make_requirements.py: wheel tag filter, lock parsing with markers, hashed lines,
+    dependency markers
+  - autostrum/setup_api.py: component states, PyTorch variant, plan validation, hardware rules
+    (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
+    (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare
+  - tools/fetch_models.py: model selection, cache detection (HF / torch hub layouts), resumable
+    download against a local HTTP server (interrupted transfer, server ignoring Range, bad hash)
+  - server.py: static whitelist has setup.html / about.html, analyze uses the Whisper size from
+    settings.json in installed mode only
+  - launcher.pyw --stop: no run file -> nothing to do; never ends a process that is not ours
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+TMP = Path(tempfile.mkdtemp(prefix="autostrum_packaging_test 測試 "))
+for k in ("AUTOSTRUM_MODE", "AUTOSTRUM_LOCAL", "AUTOSTRUM_DATA", "AUTOSTRUM_LIBRARY", "AUTOSTRUM_FAKE_GPU"):
+    os.environ.pop(k, None)
+os.environ["AUTOSTRUM_LOCAL"] = str(TMP / "本機 資料" / "AutoStrum")  # never the real %LOCALAPPDATA%\AutoStrum
+fails: list[str] = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+    if not cond:
+        fails.append(name)
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ------------------------------------------------------------------ make_requirements.py
+MR = load("make_requirements", ROOT / "packaging" / "make_requirements.py")
+ok = lambda fn: MR.wheel_ok(fn)[0]  # noqa: E731
+check("wheel: cp311 win_amd64", ok("numpy-2.4.6-cp311-cp311-win_amd64.whl"))
+check("wheel: py3-none-any", ok("tqdm-4.70.1-py3-none-any.whl"))
+check("wheel: py2.py3-none-any", ok("six-1.17.0-py2.py3-none-any.whl"))
+check("wheel: abi3 cp39", ok("av-18.1.1-cp39-abi3-win_amd64.whl"))
+check("wheel: not cp312", not ok("numpy-2.4.6-cp312-cp312-win_amd64.whl"))
+check("wheel: not linux", not ok("numpy-2.4.6-cp311-cp311-manylinux_2_28_x86_64.whl"))
+check("wheel: not win32", not ok("numpy-2.4.6-cp311-cp311-win32.whl"))
+check("wheel: not abi3 newer than 3.11", not ok("x-1.0-cp312-abi3-win_amd64.whl"))
+check("wheel: platform wheel ranks above pure", MR.wheel_ok("a-1-cp311-cp311-win_amd64.whl")[1]
+      > MR.wheel_ok("a-1-py3-none-any.whl")[1])
+lock = TMP / "lock.txt"
+lock.write_text("# c\ntorch==2.8.0   # via x\ncolorama==0.4.6 ; sys_platform == \"win32\"   # via tqdm\n"
+                "typing_extensions==4.16.0\n", encoding="utf-8")
+L = MR.parse_lock(lock)
+check("lock: names, versions, markers", [(e["norm"], e["version"], e["marker"]) for e in L] ==
+      [("torch", "2.8.0", None), ("colorama", "0.4.6", 'sys_platform == "win32"'), ("typing-extensions", "4.16.0", None)])
+line = MR.req_line("colorama", "0.4.6", 'sys_platform == "win32"', ["b" * 64, "a" * 64, "a" * 64])
+check("hashed line: marker + sorted unique hashes",
+      line == 'colorama==0.4.6 ; sys_platform == "win32" \\\n    --hash=sha256:' + "a" * 64 + " \\\n    --hash=sha256:" + "b" * 64)
+check("markers evaluated for Windows / CPython 3.11", MR.deps_of(
+    ["colorama; sys_platform == 'win32'", "uvloop; sys_platform != 'win32'", "pytest; extra == 'test'",
+     "tomli; python_version < '3.11'", "numpy>=2"]) == ["colorama", "numpy"])
+
+# ------------------------------------------------------------------ setup_api.py
+from autostrum import paths  # noqa: E402
+from autostrum import setup_api as S  # noqa: E402
+
+check("state ok", S.component_state({"a": "1.0", "b": "2"}, {"a": "1.0", "b": "2"}) == "ok")
+check("state missing", S.component_state({}, {"a": "1.0"}) == "missing")
+check("state partial", S.component_state({"a": "1.0"}, {"a": "1.0", "b": "2"}) == "partial")
+check("state outdated", S.component_state({"a": "0.9"}, {"a": "1.0"}) == "outdated")
+check("state: yt-dlp may be newer", S.component_state({"yt-dlp": "2027.1.1"}, {"yt-dlp": "2026.11.23"}) == "ok")
+check("state: torch +cpu matches 2.8.0", S.component_state({"torch": "2.8.0+cpu"}, {"torch": "2.8.0+cu126"}) == "ok")
+check("variant from torch", (S.torch_variant({"torch": "2.8.0+cu126"}), S.torch_variant({"torch": "2.8.0+cpu"}),
+                             S.torch_variant({"torch": "2.8.0"}), S.torch_variant({})) == ("cu126", "cpu", "cpu", None))
+
+
+def hw(fake):
+    os.environ["AUTOSTRUM_FAKE_GPU"] = fake
+    return S.hardware(refresh=True)
+
+
+h = hw("none")
+check("no GPU -> cpu + medium", h["gpu"] is None and h["recommend"] == {"variant": "cpu", "asr": "medium"})
+h = hw("NVIDIA GeForce RTX 4070|610.88|12282")
+check("RTX 4070 -> cu126 + large-v3", h["recommend"] == {"variant": "cu126", "asr": "large-v3"})
+h = hw("NVIDIA GeForce GTX 1650|551.23|4096")
+check("4 GB card -> cu126 + medium", h["recommend"] == {"variant": "cu126", "asr": "medium"})
+h = hw("NVIDIA GeForce GTX 960|472.12|2048")
+check("old driver -> cpu, flagged", h["gpu"] is None and h["old_driver"] and h["recommend"]["variant"] == "cpu")
+hw("none")
+for body, want in [({"components": ["models"]}, {"components": ["models"], "variant": "cpu", "asr": "medium",
+                                                  "english": False}),
+                   ({"components": ["analysis", "models"], "asr": "large-v3", "english": True},
+                    {"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "large-v3", "english": True})]:
+    check(f"plan {body}", S.parse_plan(body) == want, str(S.parse_plan(body)))
+for bad in [{}, {"components": "base"}, {"components": ["base"], "variant": "cu126"}, {"components": ["base"], "x": 1},
+            {"components": ["base"], "asr": "tiny"}, {"components": ["base"], "english": 1}]:
+    try:
+        S.parse_plan(bad)
+        check(f"plan rejects {bad}", False)
+    except ValueError:
+        check(f"plan rejects {bad}", True)
+
+progress = []
+logged = []
+pl = S._PipLines(S.Ctx(log=logged.append), progress.append)
+for ln in ["Collecting a==1 (from -r C:\\x y\\req.txt (line 3))", "Progress 0 of 100", "Progress 50 of 100",
+           "Progress 100 of 100", "Requirement already satisfied: b", "Progress 0 of 40", "Progress 40 of 40",
+           "Installing collected packages: a"]:
+    pl(ln)
+check("pip progress accumulates over files", progress == [0, 50, 100, 100, 140], str(progress))
+check("pip log: progress hidden, req path dropped", logged == ["Collecting a==1", "Installing collected packages: a"],
+      str(logged))
+
+req = TMP / "req"
+req.mkdir()
+(req / "requirements-base.txt").write_text("# x\nyt-dlp==2026.11.23 \\\n    --hash=sha256:" + "0" * 64 +
+                                          "\ncolorama==0.4.6 ; sys_platform == \"win32\" \\\n    --hash=sha256:1\n",
+                                          encoding="utf-8")
+S.REQ_DIR, old_req = req, S.REQ_DIR
+check("pins from a hashed file", S.pinned("requirements-base.txt") == {"yt-dlp": "2026.11.23", "colorama": "0.4.6"})
+S.REQ_DIR = old_req
+
+cfg = TMP / "pyvenv.cfg"
+newhome = TMP / "新 位置" / "python"
+newhome.mkdir(parents=True)
+cfg.write_text("home = C:\\old place\\python\ninclude-system-site-packages = false\nversion = 3.11.18\n"
+               "executable = C:\\old place\\python\\python.exe\ncommand = x -m venv y\n", encoding="utf-8")
+S._fix_home(cfg, newhome, log=lambda s: None)
+txt = cfg.read_text(encoding="utf-8")
+check("venv moved: home rewritten (Chinese + space)", f"home = {newhome}" in txt and "executable" not in txt
+      and "version = 3.11.18" in txt, txt)
+
+t0 = time.time()
+flag = {"c": False}
+threading.Timer(1.0, lambda: flag.__setitem__("c", True)).start()
+try:
+    S.run_cmd(S.Ctx(log=lambda s: None, cancelled=lambda: flag["c"]),
+              [sys.executable, "-c", "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c',"
+               "'import time; time.sleep(60)']); print('started', flush=True); time.sleep(60)"])
+    check("cancel raises Cancelled", False)
+except S.Cancelled:
+    check("cancel ends the command tree within seconds", time.time() - t0 < 10, f"{time.time() - t0:.1f}s")
+
+os.environ.pop("HF_HOME", None)
+os.environ.pop("TORCH_HOME", None)
+S.configure_environment()
+check("dev mode: model caches untouched", "HF_HOME" not in os.environ)
+os.environ["AUTOSTRUM_MODE"] = "installed"
+S.configure_environment()
+check("installed: HF_HOME / TORCH_HOME in AUTOSTRUM_LOCAL",
+      os.environ["HF_HOME"] == str(paths.models_dir() / "huggingface")
+      and os.environ["TORCH_HOME"] == str(paths.models_dir() / "torch"))
+os.environ.pop("AUTOSTRUM_MODE")
+check("version compare", S._vkey("0.10.0") > S._vkey("0.9.1") and not S._vkey("0.2.0") > S._vkey("0.2.0"))
+try:
+    S.folder("../../Windows")
+    check("folder: fixed list only", False)
+except ValueError:
+    check("folder: fixed list only", True)
+
+# ------------------------------------------------------------------ fetch_models.py
+FM = load("fetch_models_t", ROOT / "tools" / "fetch_models.py")
+ids = lambda ms: [m["id"] for m in ms]  # noqa: E731
+check("select medium", ids(FM.select("medium")) == ["whisper-medium", "align-zh", "htdemucs", "htdemucs_6s",
+                                                     "beat_this", "silero-vad"])
+check("select large-v3 + english", "whisper-large-v3" in ids(FM.select("large-v3", True))
+      and "align-en" in ids(FM.select("large-v3", True)) and "whisper-medium" not in ids(FM.select("large-v3", True)))
+check("align-zh: only pytorch_model.bin + json", set(FM.BY_ID["align-zh"]["files"]) ==
+      {"config.json", "preprocessor_config.json", "special_tokens_map.json", "vocab.json", "pytorch_model.bin"})
+cache = TMP / "模型 cache"
+os.environ["HF_HOME"] = str(cache / "hf")
+os.environ["TORCH_HOME"] = str(cache / "torch")
+os.environ.pop("HF_HUB_CACHE", None)
+m = FM.BY_ID["htdemucs"]
+check("hf model absent", not FM.present(m))
+snap = FM.hf_repo_dir(m["repo"]) / "snapshots" / "abc"
+snap.mkdir(parents=True)
+(FM.hf_repo_dir(m["repo"]) / "refs").mkdir()
+(FM.hf_repo_dir(m["repo"]) / "refs" / "main").write_text("abc", encoding="utf-8")
+(snap / "htdemucs.yaml").write_text("x", encoding="utf-8")
+check("hf model partial", not FM.present(m))
+(snap / "955717e8.safetensors").write_bytes(b"x")
+check("hf model present (refs/main + every file)", FM.present(m))
+check("torch hub silero dir", not FM.present(FM.BY_ID["silero-vad"]))
+
+payload = os.urandom(3 * 1024 * 1024 + 123)
+sha = hashlib.sha256(payload).hexdigest()
+state = {"cut": True, "ignore_range": False}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        start = 0
+        rng = self.headers.get("Range")
+        if rng and not state["ignore_range"]:
+            start = int(rng.split("=")[1].split("-")[0])
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Length", str(len(payload) - start))
+        self.end_headers()
+        body = payload[start:]
+        if state["cut"]:  # the network drops after 1 MB
+            state["cut"] = False
+            self.wfile.write(body[:1024 * 1024])
+            self.wfile.flush()
+            self.connection.shutdown(2)
+            return
+        self.wfile.write(body)
+
+
+srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{srv.server_address[1]}/final0.ckpt"
+fake = {"id": "t", "label": "t", "kind": "url", "url": url, "file": "t.ckpt", "sha256": sha, "size": len(payload),
+        "group": "core", "license": "MIT"}
+f = FM.Fetcher(retries=4)
+f.log = lambda s: None
+orig_sleep = FM.time.sleep
+FM.time.sleep = lambda s: None
+f.fetch(fake)
+dest = FM.torch_hub() / "checkpoints" / "t.ckpt"
+check("download resumed after a broken connection", dest.is_file() and dest.read_bytes() == payload)
+check("no .part left", not dest.with_name("t.ckpt.part").exists())
+dest.unlink()
+state.update(cut=True, ignore_range=True)
+f.fetch(fake)
+check("server ignoring Range: starts over, still correct", dest.read_bytes() == payload)
+dest.unlink()
+state.update(cut=False, ignore_range=False)
+try:
+    f.fetch(dict(fake, sha256="0" * 64))
+    check("wrong SHA-256 refused", False)
+except FM.IntegrityError:
+    check("wrong SHA-256 refused, part file deleted", not dest.exists() and not dest.with_name("t.ckpt.part").exists())
+FM.time.sleep = orig_sleep
+srv.shutdown()
+check("done_bytes of a partial download", FM.done_bytes(dict(fake, file="none.ckpt")) == 0)
+
+# ------------------------------------------------------------------ server.py
+import server  # noqa: E402
+
+check("whitelist: setup.html, about.html", server.static_file("/setup.html") == ROOT / "setup.html"
+      and server.static_file("/about.html") == ROOT / "about.html")
+check("whitelist: no launcher / packaging", server.static_file("/launcher.pyw") is None
+      and server.static_file("/packaging/build.ps1") is None and server.static_file("/tools/fetch_models.py") is None)
+lib = TMP / "lib"
+(lib / "abc").mkdir(parents=True)
+(lib / "abc" / "abc.mp3").write_bytes(b"x")
+server.LIBRARY = lib
+seen = []
+server.run_proc = lambda job, cmd, on_line: seen.append(cmd) or 0
+
+
+def analyze_cmd():
+    seen.clear()
+    job = {"id": "x", "progress": 0.0, "log": __import__("collections").deque()}
+    try:
+        server.analyze_job("abc", "t")(job)
+    except server.JobError:
+        pass
+    return seen[0]
+
+
+check("dev: analyze has no --asr-model", not any(a.startswith("--asr-model") for a in analyze_cmd()))
+os.environ["AUTOSTRUM_MODE"] = "installed"
+paths.settings_path().parent.mkdir(parents=True, exist_ok=True)
+paths.settings_path().write_text('{"asr_model": "medium"}', encoding="utf-8")
+check("installed: --asr-model=medium from settings.json", "--asr-model=medium" in analyze_cmd())
+paths.settings_path().write_text('{"asr_model": "--evil"}', encoding="utf-8")
+check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd()))
+os.environ.pop("AUTOSTRUM_MODE")
+
+# ------------------------------------------------------------------ launcher.pyw --stop
+env = dict(os.environ, AUTOSTRUM_LOCAL=str(TMP / "launcher local"))
+r = subprocess.run([sys.executable, str(ROOT / "launcher.pyw"), "--stop"], env=env, capture_output=True, timeout=60)
+check("launcher --stop without a run file: exit 0", r.returncode == 0, r.stderr.decode("utf-8", "replace")[-300:])
+victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+run = TMP / "launcher local" / "run"
+run.mkdir(parents=True, exist_ok=True)
+(run / "launcher.json").write_text(json.dumps({"port": 1, "token": "x", "server_pid": victim.pid,
+                                               "launcher_pid": victim.pid}), encoding="utf-8")
+r = subprocess.run([sys.executable, str(ROOT / "launcher.pyw"), "--stop"], env=env, capture_output=True, timeout=90)
+check("launcher --stop never ends a process that is not AutoStrum's", victim.poll() is None and r.returncode == 0)
+check("launcher --stop removes the run file", not (run / "launcher.json").exists())
+victim.kill()
+
+shutil.rmtree(TMP, ignore_errors=True)
+print(f"\n{'ALL PASS' if not fails else f'{len(fails)} FAIL: ' + '; '.join(fails)}")
+sys.exit(1 if fails else 0)
