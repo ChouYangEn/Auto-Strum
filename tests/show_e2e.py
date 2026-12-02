@@ -6,6 +6,12 @@ Checks: loading (files, ?timeline=&audio= query, /api/library picker), lead-shee
 chord placement against the Python build_mst, transpose/capo labels, chords/columns toggles,
 click-to-seek, projection AUTO sync + karaoke, manual keys (→ ← PageUp/PageDown Home End
 1-9 B), slide fitting at 1920x1080, operator→audience window sync; saves screenshots.
+AUTO follows the slide list of the Python twin (autostrum.sheet.place_chords): a gap between two lines may show an
+Interlude slide. The audio must be the song the timeline was made from (else exit code 2: a timeline longer than the
+audio cannot reach its last lines). Header 匯出 link: SE-01 (file://, hidden), SE-02 (served library song).
+Strum UI (docs/plans/2026-12-strum-ui-design.md 6.2): S-01..S-03 assert the hand-written fixture
+(tests/data/strum_fixture.timeline.json); any other timeline with strum fields (analyze.py output) gets the data-driven
+SD-01..SD-03, then S-04..S-12 run on a copy with one override so that a pattern shows.
 Keys (docs/plans/2026-12-transpose-capo-design.md 6.2, KS-01..KS-09 = S-01..S-09 there) run at the end on a
 temporary server.py (free port) with synthetic 440 Hz songs: labels, header / print / title slide, the real pitch
 shift, the unsupported warning, the audience window (capo 10, bad values, no vendor/ request), shared memory with
@@ -15,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import sys
 import threading
@@ -31,9 +38,10 @@ from selenium.webdriver.common.keys import Keys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from autostrum.export import build_mst, chord_events  # noqa: E402
+from autostrum.sheet import place_chords  # noqa: E402
 
 audio, tl_path = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-shots = Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out"
+shots = (Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out").resolve()   # absolute: file inputs need it
 prefix = sys.argv[4] if len(sys.argv) > 4 else "show"
 shots.mkdir(parents=True, exist_ok=True)
 TL = json.loads(tl_path.read_text(encoding="utf-8"))
@@ -129,6 +137,15 @@ try:
     js("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=true)")
     check("loads timeline + audio", js("return document.querySelector('#welcome').style.display") == "none"
           and js("return haveAudio && !!SHEET"))
+    # the projection / click-to-seek checks seek to the timeline's times: a timeline from another song (e.g. strum_pop's with
+    # test_song.wav: its last line is after the end of the audio, so AUTO "fails") is a usage error, said so up front
+    adur = js("return audio.duration")
+    if not (adur and abs(adur - float(TL.get("duration") or adur)) <= max(2.0, 0.05 * adur)):
+        print(f"FAIL audio and timeline are different songs (audio {adur:.1f} s, timeline {TL.get('duration')} s): "
+              "run with the audio the timeline was made from, e.g. tests/out_songs/strum_pop.wav + its analysis")
+        drv.quit()
+        sys.exit(2)
+    check("SE-01 file://: no 匯出 link (it needs a library song)", js("return document.querySelector('#navExport').hidden") is True)
     check("header shows title/key/tempo", TL.get("title", "") in js("return document.querySelector('#sTitle').textContent")
           and f"調 {TL['key']}" in js("return document.querySelector('#sMeta').textContent"))
 
@@ -226,21 +243,39 @@ try:
     if js("return P.mode") != "auto":
         js("document.querySelector('#pMode').click()")
     check("AUTO mode with audio", js("return P.mode") == "auto")
-    ok_all, wrong = True, []
+    # the slides as buildSlides() makes them, from the Python twin of buildSheet (autostrum.sheet.place_chords): an analysis can put
+    # chords between two sung lines (an Interlude slide), so what shows in a gap comes from the data, not from "always line i"
+    PSL = [("title", -1e9, None)]
+    for g in place_chords(TL)["groups"]:
+        if g["kind"] == "inst":
+            PSL += [("inst", g["chords"][k][1], None) for k in range(0, len(g["chords"]), 8)]
+        else:
+            PSL += [("lyr", r["start"] - 0.6, [r["li"]]) for r in g["rows"]]
+    for i in range(2, len(PSL)):
+        if PSL[i][1] <= PSL[i - 1][1]:
+            PSL[i] = (PSL[i][0], PSL[i - 1][1] + 0.001, PSL[i][2])
+    jsl = js("return SLIDES.map(s => [s.kind, s.t, s.kind === 'lyr' ? s.rows.map(r => r.li) : null])")
+    check("AUTO: the slide list (kind, start time, lines) == the place_chords() twin", len(jsl) == len(PSL) and all(
+        a[0] == b[0] and abs(a[1] - b[1]) < 1e-6 and a[2] == b[2] for a, b in zip(jsl, PSL)), f"{len(jsl)} vs {len(PSL)}")
+    ok_all, wrong, n_gap = True, [], 0
     for i, l in enumerate(LINES):
         at(l["words"][0]["start"] + 0.1)
         got = pslide_lines()
         if got != [l["line"]]:
             ok_all = False
             wrong.append((i, got))
-        if i + 1 < len(LINES):  # just before the next line's lead-in it still shows line i
+        if i + 1 < len(LINES):  # just before the next line's lead-in: line i, or the Interlude slide between them
             nxt = LINES[i + 1]["words"][0]["start"] - 0.6 - 0.05
             if nxt > l["words"][-1]["end"]:
                 at(nxt)
-                if pslide_lines() != [l["line"]]:
+                exp = PSL[max(j for j, x in enumerate(PSL) if x[1] <= nxt)]
+                got = pslide_lines() if exp[0] == "lyr" else js("return SLIDES[P.idx].kind")
+                if got != ([LINES[j]["line"] for j in exp[2]] if exp[0] == "lyr" else "inst") or (exp[0] == "lyr" and exp[2] != [i]):
                     ok_all = False
-                    wrong.append((i, "gap", pslide_lines()))
-    check("AUTO: right line at every line's audio time (1 line/slide)", ok_all, str(wrong[:3]))
+                    wrong.append((i, "gap", exp[0], got))
+                n_gap += exp[0] == "inst"
+    check("AUTO: right line at every line's audio time (1 line/slide)" + (f"; {n_gap} gap(s) show their Interlude slide" if n_gap else ""),
+          ok_all, str(wrong[:3]))
     at(LINES[0]["words"][0]["start"] - 0.3)
     check("AUTO: next line shown 0.6 s early", pslide_lines() == [LINES[0]["line"]])
     js("document.querySelector('#pL2').click()")
@@ -451,6 +486,12 @@ try:
             break
         time.sleep(0.1)
     check("?timeline=&audio= query loading", js("return !!TL && haveAudio && document.querySelector('#welcome').style.display==='none'"))
+    e0 = js("const a = document.querySelector('#navExport'); return [a.hidden, a.getAttribute('href')]")
+    js("setKeys({transpose: -3, capo: 2})")
+    e1 = js("return document.querySelector('#navExport').getAttribute('href')")
+    js("setKeys({transpose: 0, follow: true})")
+    check("SE-02 library song: 匯出 in the header -> export.html?slug=song, carrying the key settings (exportQuery())",
+          e0 == [False, "export.html?slug=song"] and e1 == "export.html?slug=song&transpose=-3&capo=2&chords=shape", f"{e0} {e1}")
     drv.get(f"{base}/show.html")
     for _ in range(30):
         if not js("return document.querySelector('#lib').hidden"):
@@ -524,10 +565,122 @@ try:
               js("return document.querySelectorAll('.sst').length") == 0 and js("return document.querySelector('#strumBtn').getClientRects().length") == 0
               and ("刷法" in meta) == bool(old.get("strum")) and "預設刷法" not in meta and js("return sheetMst()") == build_mst(old), meta)
 
+    TAG_PY = {16: "·16分", 12: "·三連音"}
+
+    def sheet_data(path, label):
+        """SD-01 / SD-02 for ANY timeline with strum fields: every heading shows what its section resolves to (Python twins:
+        autostrum.sheet.place_chords for the groups, strum_pattern.resolve_section_strum for the pattern), never from names."""
+        from autostrum.strum_pattern import resolve_section_strum
+        tl = json.loads(Path(path).read_text(encoding="utf-8"))
+        load_show(path, with_audio=True, clear=True)
+        rows = js(SST)
+        secs = tl.get("sections") or []
+        ts_ = max(1, round(float(tl.get("time_signature") or 4)))
+        bar = 60 / max(30.0, float(tl["tempo"] if tl.get("tempo") is not None else 90)) * ts_
+        default = tl["strum"] if tl.get("strum") is not None else "D-DU-UDU"
+        ok = lambda x: isinstance(x, dict) and isinstance(x.get("start"), (int, float)) and isinstance(x.get("end"), (int, float))  # noqa: E731
+        groups, gsec, want = place_chords(tl)["groups"], [], []
+        for g in groups:   # sheetStrum(): the section holding the group's first time; a same-named neighbour within a bar wins
+            t = g["chords"][0][1] if g["kind"] == "inst" else g["rows"][0]["start"]
+            i = next((k for k, x in enumerate(secs) if ok(x) and x["start"] <= t < x["end"]), -1)
+            name = g["mst"] if g["kind"] == "inst" else g["name"]
+            if i >= 0 and name is not None and secs[i].get("name") != name:
+                if i + 1 < len(secs) and ok(secs[i + 1]) and secs[i + 1].get("name") == name and secs[i + 1]["start"] - t <= bar:
+                    i += 1
+                elif i >= 1 and ok(secs[i - 1]) and secs[i - 1].get("name") == name and t - secs[i]["start"] <= bar:
+                    i -= 1
+            gsec.append(i)
+            r = resolve_section_strum(secs[i], default, ts_) if i >= 0 and g["label"] else None
+            if not r or r["source"] == "preset":
+                want.append(None)
+                continue
+            want.append(r["pattern"] + TAG_PY.get(r["grid"], "") + ("·推測" if r["source"] == "auto" and r["level"] != "high" else "")
+                        + ("·你改的" if r["source"] == "user" else ""))
+        got = [re.sub(r"\s", "", x["sst"]) if x["sst"] else None for x in rows]
+        check(f"SD-01 [{label}] every heading shows its section's resolved pattern, none for preset sections "
+              f"({sum(w is not None for w in want)} of {len(want)} show one)",
+              len(rows) == len(groups) and [x["label"] or "" for x in rows] == [g["label"] or "" for g in groups] and got == want,
+              str(list(zip([g["label"] for g in groups], got, want))))
+        meta = js("return document.querySelector('#sMeta').textContent")
+        check(f"SD-02 [{label}] header: 預設刷法 + the song's pattern", "預設刷法" in meta and default in meta, meta)
+        return rows, groups, gsec
+
+    def ui_checks(ui_path, li, sfx, leak_pats):
+        """S-12, S-04, S-05, S-07, S-08, S-10, S-09 on a timeline whose sheet shows at least one pattern (line li is in such a group)."""
+        # S-12
+        drv.find_elements(By.CSS_SELECTOR, "#sheet .lyl")[li].click()
+        t = js("return audio.currentTime")
+        frames(3)
+        check(f"S-12{sfx} click-to-seek / live line unaffected (.sst outside rows)", js("return document.querySelectorAll('.row .sst').length") == 0
+              and abs(t - (LINES[li]["words"][0]["start"] - 0.15)) < 0.05
+              and js("return document.querySelectorAll('#sheet .lyl')[arguments[0]].classList.contains('live')", li), f"t={t:.2f}")
+        js("window.scrollTo(0, 0)")
+        b0 = js("const b = document.querySelector('#strumBtn'); return [b.getClientRects().length > 0, b.classList.contains('on')]")
+        js("document.querySelector('#strumBtn').click()")
+        off = js("return [document.querySelector('#sheet').classList.contains('nostrum'), [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)]")
+        load_show(ui_path)
+        kept = js("return [document.querySelector('#sheet').classList.contains('nostrum'), document.querySelector('#strumBtn').classList.contains('on')]")
+        js("document.querySelector('#strumBtn').click()")
+        back = js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)")
+        check(f"S-04{sfx} 刷法 toggle hides / shows the patterns and is remembered", b0 == [True, True] and off == [True, False] and kept == [True, False] and back,
+              f"{b0} {off} {kept} {back}")
+        js("document.querySelector('#chordsBtn').click()")
+        nc = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
+        js("document.querySelector('#chordsBtn').click()")
+        check(f"S-05{sfx} chords off hides the patterns too", nc is False and js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)"))
+        js("window.scrollTo(0, 0)")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_1280x900.png"))
+        # S-07
+        js("window.__msgs = []; window.__send = send; send = m => { __msgs.push(Object.keys(m).sort()); __send(m); };")
+        js("document.querySelector('#projBtn').click(); if(!P.chords) document.querySelector('#pChords').click();")
+        leaks = []
+        for i in range(js("return SLIDES.length")):
+            js("gotoSlide(arguments[0])", i)
+            txt = js("return document.querySelector('#proj').textContent")
+            if js("return document.querySelectorAll('#proj .sst').length") or any(x in txt for x in ("D-DU", "16分", "推測", "你改的", "三連音") + leak_pats):
+                leaks.append((i, txt[:60]))
+        js("pushTL(); pushState()")
+        keys = js("return __msgs")
+        js("send = __send")
+        key(Keys.ESCAPE)
+        check(f"S-07{sfx} projection has no strum content; message fields unchanged", not leaks
+              and all(k in (["blank", "capo", "chords", "idx", "kara", "lps", "mode", "preview", "theme", "transpose", "type"], ["tl", "type"]) for k in keys)
+              and ["tl", "type"] in keys, f"{leaks[:2]} {keys[:3]}")
+        # S-08
+        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})
+        pr = js("""return [...document.querySelectorAll('.sst')].map(e => { const r = e.getBoundingClientRect(), g = e.closest('.grp').getBoundingClientRect();
+            return [e.getClientRects().length > 0, getComputedStyle(e).color, r.right <= g.right + 1]; })""")
+        js("document.querySelector('#strumBtn').click()")
+        pr_off = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
+        js("document.querySelector('#strumBtn').click()")
+        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": ""})
+        check(f"S-08{sfx} print: patterns printed dark grey inside their column, and follow the 刷法 switch",
+              pr and all(x[0] and x[1] == "rgb(51, 51, 51)" and x[2] for x in pr) and pr_off is False, f"{pr} {pr_off}")
+        # S-10
+        js("document.querySelector('#colsBtn').click()")
+        frames(2)
+        c2 = js("""return [...document.querySelectorAll('.sst')].map(e => { const h = e.closest('h3'), g = e.closest('.grp'), row = g.querySelector('.row');
+            const r = e.getBoundingClientRect(), gr = g.getBoundingClientRect(), hr = h.getBoundingClientRect(), rr = row.getBoundingClientRect();
+            return [r.right <= gr.right + 1, Math.abs(rr.left - hr.left) < 30 && rr.top >= hr.top]; })""")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_2col_1280x900.png"))
+        js("document.querySelector('#colsBtn').click()")
+        check(f"S-10{sfx} two columns: patterns stay in their column, heading stays with its first line", js("return getComputedStyle(document.querySelector('#sheet')).columnCount") in ("1", "auto")
+              and c2 and all(a and b for a, b in c2), str(c2))
+        # S-09
+        js("window.scrollTo(0, 0)")
+        viewport(390, 844)
+        frames(2)
+        m9 = js("""const m = document.querySelector('main').getBoundingClientRect();
+            return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.sst')].every(e => e.getBoundingClientRect().right <= m.right + 1)]""")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_mobile_390x844.png"))
+        check(f"S-09{sfx} mobile 390x844: no horizontal overflow, patterns wrap inside main", m9 == [True, True], str(m9))
+        viewport(1280, 900)
+
+    IS_FIXTURE = HAS_STRUM and (TL.get("strum_analysis") or {}).get("backend") == "fixture"
     if not HAS_STRUM:
         print("  (strum ui: old timeline -> only S-06; run with tests/data/strum_fixture.timeline.json for S-01..S-12)")
         old_sheet(tl_path, tl_path.name)
-    else:
+    elif IS_FIXTURE:
         viewport(1280, 900)
         load_show(tl_path, with_audio=True, clear=True)
         rows = js(SST)
@@ -539,75 +692,9 @@ try:
               and intro is not None and intro["sst"] is None, str(rows))
         meta = js("return document.querySelector('#sMeta').textContent")
         check("S-03 header: 預設刷法 + the song's pattern", "預設刷法" in meta and TL["strum"] in meta, meta)
-        # S-12
         li = next(i for i, l in enumerate(LINES) if l.get("section") == "Pre-Chorus")
-        drv.find_elements(By.CSS_SELECTOR, "#sheet .lyl")[li].click()
-        t = js("return audio.currentTime")
-        frames(3)
-        check("S-12 click-to-seek / live line unaffected (.sst outside rows)", js("return document.querySelectorAll('.row .sst').length") == 0
-              and abs(t - (LINES[li]["words"][0]["start"] - 0.15)) < 0.05
-              and js("return document.querySelectorAll('#sheet .lyl')[arguments[0]].classList.contains('live')", li), f"t={t:.2f}")
-        js("window.scrollTo(0, 0)")
-        b0 = js("const b = document.querySelector('#strumBtn'); return [b.getClientRects().length > 0, b.classList.contains('on')]")
-        js("document.querySelector('#strumBtn').click()")
-        off = js("return [document.querySelector('#sheet').classList.contains('nostrum'), [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)]")
-        load_show(tl_path)
-        kept = js("return [document.querySelector('#sheet').classList.contains('nostrum'), document.querySelector('#strumBtn').classList.contains('on')]")
-        js("document.querySelector('#strumBtn').click()")
-        back = js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)")
-        check("S-04 刷法 toggle hides / shows the patterns and is remembered", b0 == [True, True] and off == [True, False] and kept == [True, False] and back,
-              f"{b0} {off} {kept} {back}")
-        js("document.querySelector('#chordsBtn').click()")
-        nc = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
-        js("document.querySelector('#chordsBtn').click()")
-        check("S-05 chords off hides the patterns too", nc is False and js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)"))
-        js("window.scrollTo(0, 0)")
-        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_1280x900.png"))
-        # S-07
-        js("window.__msgs = []; window.__send = send; send = m => { __msgs.push(Object.keys(m).sort()); __send(m); };")
-        js("document.querySelector('#projBtn').click(); if(!P.chords) document.querySelector('#pChords').click();")
-        leaks = []
-        for i in range(js("return SLIDES.length")):
-            js("gotoSlide(arguments[0])", i)
-            txt = js("return document.querySelector('#proj').textContent")
-            if js("return document.querySelectorAll('#proj .sst').length") or any(x in txt for x in ("D-DU", "16分", "推測", "你改的", "三連音")):
-                leaks.append((i, txt[:60]))
-        js("pushTL(); pushState()")
-        keys = js("return __msgs")
-        js("send = __send")
-        key(Keys.ESCAPE)
-        check("S-07 projection has no strum content; message fields unchanged", not leaks
-              and all(k in (["blank", "capo", "chords", "idx", "kara", "lps", "mode", "preview", "theme", "transpose", "type"], ["tl", "type"]) for k in keys)
-              and ["tl", "type"] in keys, f"{leaks[:2]} {keys[:3]}")
-        # S-08
-        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})
-        pr = js("""return [...document.querySelectorAll('.sst')].map(e => { const r = e.getBoundingClientRect(), g = e.closest('.grp').getBoundingClientRect();
-            return [e.getClientRects().length > 0, getComputedStyle(e).color, r.right <= g.right + 1]; })""")
-        js("document.querySelector('#strumBtn').click()")
-        pr_off = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
-        js("document.querySelector('#strumBtn').click()")
-        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": ""})
-        check("S-08 print: patterns printed dark grey inside their column, and follow the 刷法 switch",
-              pr and all(x[0] and x[1] == "rgb(51, 51, 51)" and x[2] for x in pr) and pr_off is False, f"{pr} {pr_off}")
-        # S-10
-        js("document.querySelector('#colsBtn').click()")
-        frames(2)
-        c2 = js("""return [...document.querySelectorAll('.sst')].map(e => { const h = e.closest('h3'), g = e.closest('.grp'), row = g.querySelector('.row');
-            const r = e.getBoundingClientRect(), gr = g.getBoundingClientRect(), hr = h.getBoundingClientRect(), rr = row.getBoundingClientRect();
-            return [r.right <= gr.right + 1, Math.abs(rr.left - hr.left) < 30 && rr.top >= hr.top]; })""")
-        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_2col_1280x900.png"))
-        js("document.querySelector('#colsBtn').click()")
-        check("S-10 two columns: patterns stay in their column, heading stays with its first line", js("return getComputedStyle(document.querySelector('#sheet')).columnCount") in ("1", "auto")
-              and c2 and all(a and b for a, b in c2), str(c2))
-        # S-09
-        js("window.scrollTo(0, 0)")
-        viewport(390, 844)
-        frames(2)
-        m9 = js("""const m = document.querySelector('main').getBoundingClientRect();
-            return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.sst')].every(e => e.getBoundingClientRect().right <= m.right + 1)]""")
-        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_mobile_390x844.png"))
-        check("S-09 mobile 390x844: no horizontal overflow, patterns wrap inside main", m9 == [True, True], str(m9))
-        viewport(1280, 900)
+        ui_path, sfx, leak_pats = tl_path, "", ()
+        ui_checks(ui_path, li, sfx, leak_pats)
         # S-11
         IMG = '<img src=x onerror="document.body.dataset.pwned=1">'
         bad = json.loads(tl_path.read_text(encoding="utf-8"))
@@ -622,6 +709,41 @@ try:
         out_tl = ROOT / "tests" / "out" / "test_song.timeline.json"
         old_path = out_tl if out_tl.exists() and "strum_analysis" not in json.loads(out_tl.read_text(encoding="utf-8")) else write_tl(strip_strum(TL))
         old_sheet(old_path, old_path.name)
+    else:   # analysis output: the same checks, driven by the data (SD-01..SD-03), on a copy with one override so a pattern shows
+        print("  (strum ui: analysis output -> data-driven SD-01..SD-03, then S-04..S-12 on a copy with one override; S-01..S-03 assert the fixture)")
+        viewport(1280, 900)
+        rows0, groups0, gsec = sheet_data(tl_path, tl_path.name)
+        gi = next(k for k, g in enumerate(groups0) if g["kind"] == "lyr" and g["label"] and gsec[k] >= 0)
+        si_inj, ts_ = gsec[gi], max(1, round(float(TL.get("time_signature") or 4)))
+        inj = {"pattern": "D-DUX-DUD-DUX-DU", "grid": 16} if ts_ == 4 else {"pattern": ("D-DU" * ts_)[:2 * ts_], "grid": 8}
+        ui = json.loads(json.dumps(TL))
+        ui["sections"][si_inj]["strum_user"] = inj
+        ui_path = write_tl(ui)
+        load_show(ui_path, with_audio=True, clear=True)
+        rows = js(SST)
+        mine = [k for k in range(len(groups0)) if gsec[k] == si_inj and groups0[k]["label"]]
+        sec_lab = ui["sections"][si_inj].get("label") or ui["sections"][si_inj].get("name")
+        check(f"SD-03 [{tl_path.name}] ✎ override on {sec_lab!r}: its heading(s) show it with 你改的, the other headings are unchanged",
+              len(rows) == len(rows0) and all(inj["pattern"] in re.sub(r"\s", "", rows[k]["sst"] or "") and "你改的" in rows[k]["sst"] for k in mine)
+              and all(rows[k]["sst"] == rows0[k]["sst"] for k in range(len(rows0)) if k not in mine), str([(r["label"], r["sst"]) for r in rows]))
+        li = groups0[gi]["rows"][0]["li"]
+        sfx = f" [{tl_path.name}, override on {sec_lab}]"
+        leak_pats = tuple({re.sub(r"\s", "", r["sst"]).split("·")[0] for r in rows if r["sst"]} - {""})
+        ui_checks(ui_path, li, sfx, leak_pats)
+        # S-11
+        IMG = '<img src=x onerror="document.body.dataset.pwned=1">'
+        bad = json.loads(json.dumps(TL))
+        bad["sections"][si_inj]["strum_user"] = {"pattern": IMG, "grid": 8}
+        if isinstance(bad["sections"][si_inj].get("strum"), dict):
+            bad["sections"][si_inj]["strum"]["pattern"] = IMG
+        load_show(write_tl(bad))
+        rows = js(SST)
+        check(f"S-11{sfx} hostile pattern / override: no element injected, no .sst for that section, the other headings unchanged, no JS error",
+              js("return document.querySelectorAll('img').length") == 0 and not js("return document.body.dataset.pwned || null")
+              and all(rows[k]["sst"] is None for k in mine) and all(rows[k]["sst"] == rows0[k]["sst"] for k in range(len(rows0)) if k not in mine)
+              and not js("return __errs"), str([(r["label"], r["sst"]) for r in rows]))
+        # S-06
+        old_sheet(write_tl(strip_strum(TL)), "stripped " + tl_path.name)
     errs = [l for l in drv.get_log("browser") if l["level"] == "SEVERE" and l.get("source") != "intervention"]
     check("strum ui: no severe console errors", not errs, str(errs)[:300])
     shutil.rmtree(tmpd, ignore_errors=True)

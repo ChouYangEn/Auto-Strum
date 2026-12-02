@@ -8,7 +8,15 @@ real playback progress; saves desktop + mobile screenshots.
 
 Strum UI (docs/plans/2026-12-strum-ui-design.md section 6.1, P-01..P-32): run it with the strum fixture
     python tests/player_e2e.py tests/data/test_song.wav tests/data/strum_fixture.timeline.json
-With an old timeline (no strum_analysis) only P-24 "old timelines behave as before" applies.
+With an old timeline (no strum_analysis) only P-24 "old timelines behave as before" applies. Any timeline with strum
+fields (analyze.py output, or the fixture too) gets the data-driven D-01..D-13: what each section / bar shows is derived
+from the file (strum_pattern.resolve_section_strum, grid.bar_slots), never from section names. P-01..P-32 assert the
+hand-written fixture only (strum_analysis.backend == "fixture"). The audio must be the song the timeline was made from
+(e.g. tests/out_songs/strum_pop.wav with its analysis), else the run stops with exit code 2.
+
+Library song (feat/export-entry, E-01..E-11) at the end: a temporary server.py (free port) with this audio + timeline as
+"song": the header 匯出 link with the key settings, 存回曲庫 (the backup .timeline.orig.json, reload, the sheet page
+and the export page see the saved version), the unsaved-changes prompt, a refused save.
 
 Keys (docs/plans/2026-12-transpose-capo-design.md section 6.1, K-01..K-23) run at the end in every mode: a temporary
 server.py on a free port with synthetic 440 Hz songs (sinef in F, sinea in Am; ffmpeg), the real pitch shifter
@@ -35,7 +43,7 @@ from autostrum import grid as G  # noqa: E402
 from autostrum.export import build_mst  # noqa: E402
 
 audio, tl_path = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-shots = Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out"
+shots = (Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out").resolve()   # absolute: file inputs need it
 TL = json.loads(tl_path.read_text(encoding="utf-8"))
 
 opt = webdriver.ChromeOptions()
@@ -73,6 +81,18 @@ try:
             break
         time.sleep(0.1)
     check("loads audio + timeline", js("return document.querySelector('#welcome').style.display") == "none")
+    # every check below seeks to times of the timeline: a timeline from another song (e.g. strum_pop's with test_song.wav) is a usage error
+    adur = js("return audio.duration")
+    if not (adur and abs(adur - float(TL.get("duration") or adur)) <= max(2.0, 0.05 * adur)):
+        print(f"FAIL audio and timeline are different songs (audio {adur:.1f} s, timeline {TL.get('duration')} s): "
+              "run with the audio the timeline was made from, e.g. tests/out_songs/strum_pop.wav + its analysis")
+        drv.quit()
+        sys.exit(2)
+    check("E-01 file://: no 匯出 link, no 存回曲庫 (the download flow is unchanged)",
+          js("return [document.querySelector('#expLink').hidden, document.querySelector('#saveLib').hidden,"
+             " document.querySelector('#expJson').getClientRects().length > 0]") == [True, True, True])
+    if js("return D.sx"):   # strum fields: the lane checks below are about the 8-slot lane of 固定 (= the old player);
+        js("setStrumMode('fixed')")   # 段落 / 實際刷點 follow each section's grid and are checked by D-xx / P-xx below
     
     # ---- strum highlight lands exactly on detected beats
     bars = [b for b in TL["bars"] if not b.get("pickup")]
@@ -337,9 +357,287 @@ try:
               and not any("strum_user" in x or "strum" in x for x in out.get("sections", []))
               and not any("strum" in b for b in out["bars"]) and set(out) <= set(old) | {"sections", "edited"}, str(set(out) - set(old)))
 
+    GLYPH_PY = {"D": "↓", "U": "↑", "X": "✕", "B": "●", "-": "·", "P": "◦", "N": "•"}
+    TAG_PY = {8: "·8分", 16: "·16分", 12: "·三連音"}
+    SEC_NOTE_PY = {"low_confidence": "信心不足", "arpeggio": "分解和弦", "no_strokes": "聽不到刷弦", "no_bars": "沒有可以分析的完整小節"}
+    SONG_NOTE_PY = {"no_guitar": "偵測不到明顯的吉他", "error": "刷法分析沒有完成"}
+
+    def strum_data(path, label):
+        """D-01..D-13: data-driven strum ui checks for ANY timeline with strum fields (analyze.py output or the fixture).
+        What every section / bar shows is derived from the file with the Python twins (strum_pattern.resolve_section_strum,
+        grid.section_bars, grid.bar_slots), never from section names or known patterns."""
+        from autostrum.strum_pattern import resolve_section_strum
+        tl = json.loads(Path(path).read_text(encoding="utf-8"))
+        tg = f"[{label}]"
+        drv.set_window_size(1280, 1000)
+        load(path, fresh=True, clear=True)
+        ts_ = max(1, round(float(tl.get("time_signature") or 4)))
+        secs, bars_ = tl.get("sections") or [], tl["bars"]
+        sa = tl.get("strum_analysis") or {}
+        guitar = sa.get("source") == "guitar_stem"
+        default = js("return S.pattern")
+        sb = G.section_bars(secs, bars_)
+        bsec = [next((i for i, ix in enumerate(sb) if bi in ix), -1) for bi in range(len(bars_))]
+
+        def res(si, sec=None):   # what the player plays in section si (-1: a bar outside every section)
+            s = sec if sec is not None else secs[si] if si >= 0 else {}
+            st = s.get("strum") if isinstance(s.get("strum"), dict) else {}
+            r = resolve_section_strum(s, default, ts_)
+            r.update(swing=0.5 if r["source"] == "preset" else (st.get("swing") or 0.5), reason=st.get("reason"), detected=st.get("detected"))
+            return r
+
+        def chip_word(r):
+            return {"user": "你改的", "preset": "預設"}.get(r["source"]) or ("自動" if r["level"] == "high" else "推測")
+
+        def preview(bi):   # nextSecPreview(): the last bar of a section followed by one that plays something else
+            s, ns = bsec[bi], bsec[bi + 1] if bi + 1 < len(bars_) else -1
+            if s < 0 or ns < 0 or ns == s:
+                return None
+            a, c = res(s), res(ns)
+            if (a["pattern"], a["grid"]) == (c["pattern"], c["grid"]):
+                return None
+            return f"下一段 {secs[ns].get('label') or secs[ns].get('name') or ''}：{c['pattern']} {TAG_PY[c['grid']]}"
+
+        def note_ok(s, r, si, bi):
+            note, btns = s["note"] or "", s["btns"]
+            if preview(bi):
+                return note == preview(bi)
+            if sa.get("reason") in SONG_NOTE_PY:
+                return SONG_NOTE_PY[sa["reason"]] in note
+            if si < 0:
+                return s["note"] is None
+            if r["source"] == "preset":
+                if r["reason"] == "low_confidence" and r["detected"]:
+                    return r["detected"] in note and "信心不足" in note and "用偵測到的" in btns
+                return SEC_NOTE_PY[r["reason"]] in note if r["reason"] in SEC_NOTE_PY else s["note"] is None
+            if r["source"] == "auto":
+                return s["note"] is None if r["level"] == "high" else note == "推測的刷法，僅供參考。"
+            return "你改過這一段的刷法" in note and "還原自動" in btns
+
+        def bar_t(bi, d=0.05):
+            b = bars_[bi]["beats"]
+            return (b[1] if len(b) > 1 else b[0]) + d
+
+        def regular(bi):
+            b = bars_[bi]
+            return len(b["beats"]) == ts_ and not b.get("beat_offset") and not b.get("irregular")
+
+        # D-01
+        r = js("const m = document.querySelector('#strumMode'), b = [...m.querySelectorAll('button')];"
+               "return [m.getClientRects().length > 0, b.length, b[0].classList.contains('on'), S.strumMode, b[1].disabled]")
+        check(f"D-01 {tg} three mode buttons, 段落 selected, 實際刷點 {'enabled' if guitar else 'disabled (no guitar stem)'}",
+              r == [True, 3, True, "section", not guitar], str(r))
+        # D-02
+        got = json.loads(js("return JSON.stringify({map: D.barSec, sa: TL.strum_analysis ?? null,"
+                            " secs: TL.sections.map(s => [s.strum ?? null, s.strum_user ?? null]), bars: TL.bars.map(b => b.strum ?? null)})"))
+        want = {"map": bsec, "sa": tl.get("strum_analysis"), "secs": [[s.get("strum"), s.get("strum_user")] for s in secs],
+                "bars": [b.get("strum") for b in bars_]}
+        check(f"D-02 {tg} bars -> sections == grid.section_bars; the strum fields load unchanged (valid analysis output passes checkStrum as is)",
+              got == want, str([k for k in want if got.get(k) != want[k]]))
+        # D-03
+        samples = [(ix[0], si) for si, ix in enumerate(sb) if ix]
+        outside = next((bi for bi, si in enumerate(bsec) if si < 0), None)
+        if outside is not None:
+            samples.append((outside, -1))
+        bad = []
+        for bi, si in samples:
+            r = res(si)
+            s = st_at(bar_t(bi))
+            name = js("return document.querySelector('#secName').textContent")
+            times = G.bar_slots(bars_[bi], r["grid"], ts_, r["swing"])
+            want_g = [GLYPH_PY[r["pattern"][k % len(r["pattern"])]] if times[k] == times[k] else "·" for k in range(len(times))]
+            ok = (s["bar"] == bi and s["n"] == len(times) and s["pat"] == f"刷法 {r['pattern']}" and chip_word(r) in (s["chip"] or "")
+                  and s["tag"] == TAG_PY[r["grid"]] and s["g"] == want_g and ["ghost" in c.split() for c in s["cls"]] == [t != t for t in times]
+                  and note_ok(s, r, si, bi) and name == ((secs[si].get("label") or secs[si].get("name") or "") if si >= 0 else ""))
+            if not ok:
+                bad.append((bi, si, r["pattern"], r["grid"], r["source"], s["pat"], s["n"], s["chip"], s["tag"], s["note"], name))
+        check(f"D-03 {tg} 段落 mode: every section shows its resolved pattern / grid / source / note ({len(samples)} sections"
+              f"{', one bar outside them' if outside is not None else ''})", samples and not bad, str(bad[:2]))
+        # D-04
+        bad, tested = [], []
+        for g in sorted({res(si)["grid"] for _, si in samples}):
+            pick = None
+            for _, si in samples:
+                r = res(si)
+                if r["grid"] != g:
+                    continue
+                for bi in (sb[si] if si >= 0 else [outside]):
+                    if not regular(bi):
+                        continue
+                    times = G.bar_slots(bars_[bi], g, ts_, r["swing"])
+                    k = next((k for k in range(1, len(times) - 1) if r["pattern"][k % len(r["pattern"])] != "-"
+                              and times[k + 1] - times[k] > 0.02 and times[k] - times[k - 1] > 0.02), None)
+                    if k is not None:
+                        pick = (bi, k, float(times[k]))
+                        break
+                if pick:
+                    break
+            if not pick:
+                continue
+            bi, k, tk = pick
+            at(tk - 0.005)
+            before = lit_now()
+            at(tk + 0.005)
+            after, lb = lit_now(), js("return D.laneBar")
+            tested.append(g)
+            if not (lb == bi and k not in before and after == [k]):
+                bad.append((g, bi, k, before, after, lb))
+        check(f"D-04 {tg} every grid in use ({tested}) lights its slot at the grid time ±5 ms", tested and not bad, str(bad[:2]))
+        # D-05
+        jsg = js("return TL.bars.map(b => [8, 12, 16].map(g => [0.5, 0.6].map(s => barSlots(b, g, strumTs(TL), s))))")
+        worst = 0.0
+        for bi, bar in enumerate(bars_):
+            for gi, g in enumerate((8, 12, 16)):
+                for si, sw in enumerate((0.5, 0.6)):
+                    py, jv = G.bar_slots(bar, g, ts_, sw), jsg[bi][gi][si]
+                    if len(jv) != len(py):
+                        worst = 1e9
+                        continue
+                    for a, c in zip(jv, py):
+                        worst = max(worst, 0.0 if (a is None and c != c) else 1e9 if (a is None) != (c != c) else abs(a - c))
+        check(f"D-05 {tg} JS barSlots() == grid.bar_slots() for every bar, grid and swing", worst < 0.0005, f"max diff {worst}")
+        # D-06 / D-07
+        if guitar:
+            mode_btn("bars")
+            evb = [bi for bi, b in enumerate(bars_) if isinstance(b.get("strum"), dict) and b["strum"].get("events") and b["strum"].get("style") != "none"]
+            nob = [bi for bi, b in enumerate(bars_) if bi not in evb]
+            bad = []
+            for bi in evb[::max(1, len(evb) // 4)][:4] + nob[:1]:
+                st = bars_[bi].get("strum") or {}
+                times = G.bar_slots(bars_[bi], st.get("grid") or sa.get("grid") or 8, ts_)
+                want, top = ["·"] * len(times), {}
+                for e in (sorted(st.get("events") or [], key=lambda e: e["t"]) if bi in evb else []):
+                    if e["slot"] not in top or e.get("conf", 0.5) > top[e["slot"]].get("conf", 0.5):
+                        top[e["slot"]] = e
+                for k, e in top.items():
+                    want[k] = GLYPH_PY["X" if e.get("kind") == "mute" else "P" if e.get("kind") == "pluck" else (e.get("dir") or "N")]
+                s = st_at(bar_t(bi))
+                if not (s["mode"] == "bars" and s["n"] == len(times) and s["g"] == want and ("實際刷點" if top else "沒有刷點") in (s["chip"] or "")):
+                    bad.append((bi, s["g"], want, s["chip"]))
+            check(f"D-06 {tg} 實際刷點: sampled bars show their detected strokes (direction / mute / pluck, the surest per slot)", evb and not bad, str(bad[:2]))
+            cand = None
+            for bi in evb:
+                evs = sorted(bars_[bi]["strum"]["events"], key=lambda e: e["t"])
+                times = G.bar_slots(bars_[bi], bars_[bi]["strum"]["grid"], ts_)
+                for j, e in enumerate(evs):
+                    tgd = float(times[e["slot"]])
+                    if (tgd == tgd and e["slot"] > 0 and e["t"] - tgd > 0.010 and (j == 0 or (evs[j - 1]["slot"] != e["slot"] and evs[j - 1]["t"] < tgd))
+                            and (j + 1 == len(evs) or evs[j + 1]["t"] > e["t"] + 0.02)):
+                        cand = (bi, e, tgd)
+                        break
+                if cand:
+                    break
+            if cand:
+                bi, e, tgd = cand
+                at(e["t"] - 0.005)
+                l1 = lit_now()
+                at(e["t"] + 0.005)
+                l2 = lit_now()
+                at(tgd + 0.005)
+                l3 = lit_now()
+                check(f"D-07 {tg} a detected stroke lights at its own time ±5 ms, not at its grid time", e["slot"] not in l1 and e["slot"] in l2 and e["slot"] not in l3,
+                      f"bar {bi} slot {e['slot']} dt={e['t'] - tgd:.4f} {l1} {l2} {l3}")
+            else:
+                print(f"  D-07 {tg}: no stroke > 10 ms after its grid time with free neighbours - skipped")
+            mode_btn("section")
+        # D-08
+        mode_btn("fixed")
+        bi = samples[0][0]
+        b = bars_[bi]
+        s = st_at(bar_t(bi))
+        check(f"D-08 {tg} 固定: 8-grid slots and the default pattern", s["mode"] == "fixed" and s["pat"] == f"刷法 {default}"
+              and s["n"] == 2 * max(len(b["beats"]) + (b.get("beat_offset") or 0), ts_), str(s))
+        mode_btn("section")
+        # D-09 / D-10 / D-11
+        si = next(i for i, ix in enumerate(sb) if ix)
+        bi = sb[si][0]
+        m0 = js("return buildMst()")
+        at(bar_t(bi))
+        js("document.querySelector('#strumEdit').click()")
+        d = js("return [document.querySelector('#strumDlg').open, document.querySelector('#sdSec').value]")
+        grids = js("return [8, 12, 16].filter(g => libFor(g).length)")
+        g = next((x for x in (16, 12, 8) if x in grids and x != res(si)["grid"]), grids[0])
+        js("document.querySelector('#strumDlg input[name=sdGrid][value=\"' + arguments[0] + '\"]').click()", g)
+        js("const l = document.querySelector('#sdLib'); l.selectedIndex = 0; l.dispatchEvent(new Event('change'))")
+        p = js("return document.querySelector('#sdPat').value")
+        nm = secs[si].get("name")
+        targets = [si] + [j for j, x in enumerate(secs) if j != si and nm and x.get("name") == nm]
+        js("document.querySelector('#sdOk').click()")
+        s = st_at(bar_t(bi) + 0.001)
+        su = js("return TL.sections.map(s => s.strum_user ?? null)")
+        want_su = [{"pattern": p, "grid": g} if j in targets else secs[j].get("strum_user") for j in range(len(secs))]
+        m1 = js("return buildMst()")
+        ok9 = d == [True, str(si)] and su == want_su and s["n"] == G.bar_slot_count(bars_[bi], g, ts_) and "你改的" in (s["chip"] or "") \
+            and s["pat"] == f"刷法 {p}" and js("return TL.edited === true")
+        js("window.__dl = null; download = (n, t) => { window.__dl = t; }")
+        js("document.querySelector('#expJson').click()")
+        out = json.loads(js("return window.__dl"))
+        kept = out.get("strum_analysis") == tl.get("strum_analysis") and all(out["sections"][j].get("strum") == secs[j].get("strum") for j in range(len(secs))) \
+            and all(out["bars"][j].get("strum") == bars_[j].get("strum") for j in range(len(bars_)))
+        load(write_tl(out))
+        s2 = st_at(bar_t(bi))
+        check(f"D-09 {tg} ✎ 改這段 ({len(targets)} section(s) named {nm!r}, {TAG_PY[g]} {p}) -> shown at once; exported with the analysis fields untouched; "
+              "reloading the export keeps it", ok9 and kept and out["sections"][si].get("strum_user") == {"pattern": p, "grid": g}
+              and "你改的" in (s2["chip"] or "") and s2["n"] == s["n"] and s2["pat"] == s["pat"], f"{d} {su[si]} {s['n']} {s['chip']} kept={kept} {s2['chip']}")
+        js("document.querySelector('#strumEdit').click()")
+        js("document.querySelector('#sdReset').click()")
+        s3 = st_at(bar_t(bi) + 0.001)
+        r0 = res(si, {k: v for k, v in secs[si].items() if k != "strum_user"})
+        gone = js("return arguments[0].map(j => TL.sections[j].strum_user ?? null)", targets)
+        check(f"D-10 {tg} 還原自動 removes the override from every target; the section shows the analysis result again",
+              gone == [None] * len(targets) and chip_word(r0) in (s3["chip"] or "") and s3["pat"] == f"刷法 {r0['pattern']}", f"{gone} {s3['chip']} {s3['pat']}")
+        check(f"D-11 {tg} .mst ignores section overrides", m0 == m1 and f"strum: {default}\n" in m1)
+        # D-12 (390x844)
+        load(path, fresh=True, clear=True)
+        viewport(390, 844, mobile=True)
+        res12 = {}
+        for _, si2 in samples:
+            r = res(si2)
+            bi2 = next((x for x in (sb[si2] if si2 >= 0 else [outside]) if regular(x)), None)
+            if r["grid"] in res12 or bi2 is None:
+                continue
+            at(bar_t(bi2))
+            res12[r["grid"]] = js("""const rows = [...document.querySelectorAll('#lane .laneRow')];
+                const ws = [...document.querySelectorAll('#lane .slot:not(.ghost)')].map(e => e.getBoundingClientRect().width);
+                const mb = [...document.querySelectorAll('#strumMode button')].map(b => b.getBoundingClientRect());
+                return {fit: document.documentElement.scrollWidth <= innerWidth, minw: Math.min(...ws), rows: rows.map(r => r.querySelectorAll('.slot').length),
+                  btns: mb.every(r => r.left >= 0 && r.right <= innerWidth)}""")
+        want_rows = {8: [2 * ts_], 12: [3 * ts_], 16: [8, 8] if ts_ == 4 else None}
+        check(f"D-12 {tg} phone 390x844, every grid in use ({sorted(res12)}): no overflow, slots >= 24 px, 16 grid in two rows of 8",
+              res12 and all(x["fit"] and x["minw"] >= 24 and x["btns"] and (want_rows[g] is None or x["rows"] == want_rows[g]) for g, x in res12.items()), str(res12))
+        drv.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+        # D-13
+        bad_tl = copy.deepcopy(tl)
+        si_s = next((i for i, x in enumerate(secs) if isinstance(x.get("strum"), dict) and sb[i]), None)
+        bi_e = next((i for i, x in enumerate(bars_) if len((x.get("strum") or {}).get("events") or []) >= 3), None)
+        if si_s is not None:
+            bad_tl["sections"][si_s]["strum"]["pattern"] = "D<U"
+        n_ev = 0
+        if bi_e is not None:
+            ev = sorted(bad_tl["bars"][bi_e]["strum"]["events"], key=lambda e: e["t"])
+            bad_tl["bars"][bi_e]["strum"]["events"] = ev
+            n_ev = len(ev)
+            ev[0]["kind"], ev[1]["slot"], ev[2]["t"] = "slap", 999, "x"
+        js("window.__errs = []; window.addEventListener('error', e => __errs.push(String(e.message)))")
+        load(write_tl(bad_tl))
+        r13 = js("return [arguments[0] === null || TL.sections[arguments[0]].strum === undefined,"
+                 " arguments[1] === null ? null : TL.bars[arguments[1]].strum.events.map(e => e.kind), window.__errs]", si_s, bi_e)
+        chip13 = st_at(bar_t(sb[si_s][0]))["chip"] if si_s is not None else ""
+        want13 = chip_word(res(si_s, {k: v for k, v in secs[si_s].items() if k != "strum"})) if si_s is not None else ""
+        check(f"D-13 {tg} invalid strum fields are dropped (pattern 'D<U', kind 'slap' -> strum, slot 999 / t 'x' events removed), no JS error",
+              r13[0] is True and (bi_e is None or (r13[1][0] == "strum" and len(r13[1]) == n_ev - 2)) and not r13[2] and want13 in (chip13 or ""),
+              f"{r13} {chip13} want {want13}")
+
+    IS_FIXTURE = HAS_STRUM and (TL.get("strum_analysis") or {}).get("backend") == "fixture"
+    if HAS_STRUM:
+        strum_data(tl_path, tl_path.name)
     if not HAS_STRUM:
         print("  (strum ui: old timeline -> only P-24; run with tests/data/strum_fixture.timeline.json for P-01..P-32)")
         old_behaviour(tl_path, tl_path.name)
+    elif not IS_FIXTURE:
+        print("  (strum ui: analysis output -> data-driven D-01..D-13 above + P-24 on the same timeline without strum fields;"
+              " P-01..P-32 assert the hand-written fixture: tests/data/strum_fixture.timeline.json)")
+        old_behaviour(write_tl(strip_strum(TL)), "stripped " + tl_path.name)
     else:
         drv.set_window_size(1280, 1000)
         FX = TL
@@ -1104,6 +1402,199 @@ def keys_tests():
 
 
 keys_tests()
+
+
+# ==== a library song: the header 匯出 link and 存回曲庫 (feat/export-entry, docs/export.md), E-02..E-11
+def library_tests():
+    """A temporary server.py (free port) on a temporary library holding this run's audio + timeline as the song "song"."""
+    import os
+    import socket
+    import subprocess
+    import tempfile
+    import urllib.request
+    import imageio_ffmpeg
+
+    tmpl = Path(tempfile.mkdtemp(prefix="autostrum_lib_"))
+    d = tmpl / "library" / "song"
+    d.mkdir(parents=True)
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", str(audio), "-ac", "1", "-b:a", "96k", str(d / "song.mp3")], check=True)
+    orig_bytes = tl_path.read_bytes()
+    tlp, origp = d / "song.timeline.json", d / "song.timeline.orig.json"
+    tlp.write_bytes(orig_bytes)
+    (d / "meta.json").write_text(json.dumps({"slug": "song", "title": TL.get("title") or "song", "duration": TL.get("duration")},
+                                            ensure_ascii=False), encoding="utf-8")
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    slog = open(tmpl / "server.log", "w", encoding="utf-8")
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(port), "--library", str(tmpl / "library")],
+                           cwd=str(ROOT), env=dict(os.environ, PYTHONIOENCODING="utf-8"), stdout=slog, stderr=slog)
+    B = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(B + "/api/library", timeout=1).read()
+            break
+        except OSError:
+            time.sleep(0.1)
+    o = webdriver.ChromeOptions()
+    for a in ("--headless=new", "--autoplay-policy=no-user-gesture-required", "--window-size=1280,1000"):
+        o.add_argument(a)
+    ed = webdriver.Chrome(options=o)
+    q = "?audio=/library/song/song.mp3&timeline=/library/song/song.timeline.json"
+    saved = lambda: json.loads(tlp.read_text(encoding="utf-8"))  # noqa: E731
+    LIBUI = ("return [document.querySelector('#expLink').hidden, document.querySelector('#expLink').getAttribute('href'),"
+             " document.querySelector('#saveLib').hidden, document.querySelector('#saveLib').disabled, isDirty()]")
+
+    def ejs(code, *a):
+        return ed.execute_script(code, *a)
+
+    def ewait(cond, timeout=10.0, *a):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            try:
+                if ejs("return !!(" + cond + ")", *a):
+                    return True
+            except Exception:  # noqa: BLE001  (page still loading)
+                pass
+            time.sleep(0.1)
+        return False
+
+    def pload():
+        ed.get(f"{B}/player.html{q}")
+        ewait("typeof TL !== 'undefined' && !!TL && audio.readyState >= 1")
+        ejs("S.lead = 0")
+
+    def unload_blocked():   # what leaving would do: the page's beforeunload handler
+        return ejs("const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented")
+
+    def sel(css, value):
+        ejs("const s = document.querySelector(arguments[0]); s.value = arguments[1]; s.dispatchEvent(new Event('change'))", css, str(value))
+
+    def edit(bi, chord):   # the chord dialog, as typed by the user; returns what the bar now holds
+        ejs("openEditor(arguments[0]); document.querySelector('#edInput').value = arguments[1]; document.querySelector('#edOk').click()", bi, chord)
+        return ejs("return TL.bars[arguments[0]].chord_changes[0].chord", bi)
+
+    lines = [ln for ln in TL["lyrics"] if ln["words"]]
+    t0 = lines[0]["words"][0]["start"]
+    k = max(i for i, b in enumerate(TL["bars"]) if b["start"] <= t0 + 0.05)   # the bar the first sung line starts in
+    used = {c["chord"] for b in TL["bars"] for c in (b.get("chord_changes") or [{"chord": b.get("chord")}])}
+    from autostrum import sheet as SH   # chords this song does not use, spelled as the player stores them in its key (F#m7 / Gbm7)
+    fresh = [x for x in (SH.transpose_chord(c, 0, TL.get("key") or "C") for c in ("F#m7", "G#7", "C#m7", "Ebmaj7", "Bbm7", "Abmaj7")) if x not in used]
+    secs = TL.get("sections") or []
+    si = next((i for i, x in enumerate(secs) if x["start"] <= t0 < x["end"]), None) if "strum_analysis" in TL else None
+    FIRST_SST = ("const g = [...document.querySelectorAll('#sheet .grp')].find(g => g.querySelector('.lyl')), s = g && g.querySelector('h3 .sst');"
+                 " return s ? s.textContent : null")
+    try:
+        ed.get(B + "/player.html")
+        ejs("localStorage.clear()")
+        pload()
+        r = ejs(LIBUI)
+        check("E-02 library song: header 匯出 -> export.html?slug=song; 存回曲庫 shown, disabled (nothing to save); leaving is not blocked",
+              r == [False, "export.html?slug=song", False, True, False] and not unload_blocked(), str(r))
+        sel("#aKey", -3)
+        sel("#capo", 2)
+        href = ejs("return document.querySelector('#expLink').getAttribute('href')")
+        ejs("document.querySelector('#expLink').click()")
+        ok = ewait("location.pathname.endsWith('/export.html') && !!ST.info && !!cur()")
+        ex = ejs("const f = fmtById('pdf'), v = vals(f); return [ST.slug, cur().id, v.transpose, v.capo, v.chords]") if ok else None
+        check("E-03 匯出 carries the key settings and opens the sheet tab on PDF", href == "export.html?slug=song&transpose=-3&capo=2&chords=shape"
+              and ex == ["song", "pdf", -3, 2, "shape"], f"{href} {ex}")
+        pload()
+        ejs("setKeys({transpose: 0, follow: true})")
+        # E-04
+        main = ed.current_window_handle
+        ed.switch_to.new_window("tab")
+        show_tab = ed.current_window_handle
+        ed.get(f"{B}/show.html{q}")
+        ewait("typeof SHEET !== 'undefined' && !!TL && !!SHEET")
+        old_n = ejs("return document.querySelectorAll('#sheet .cl[data-c=\"' + arguments[0] + '\"]').length", fresh[0])
+        old_sst = ejs(FIRST_SST)
+        ed.switch_to.window(main)
+        c1 = edit(k, fresh[0])
+        if si is not None:
+            ejs("setUserStrum([arguments[0]], {pattern: 'D-D-DUDU', grid: 8})", si)
+        r = ejs(LIBUI)
+        check("E-04 an edit marks the song unsaved: 存回曲庫 enabled and highlighted, leaving asks first",
+              r[3] is False and r[4] is True and ejs("return document.querySelector('#saveLib').classList.contains('on')") and unload_blocked(), str(r))
+        # E-05
+        ejs("document.querySelector('#saveLib').click()")
+        ok = ewait("!isDirty() && !D.saving")
+        sv = saved()
+        check("E-05 存回曲庫: chord + section override stored, the analysis kept as .timeline.orig.json, nothing unsaved any more",
+              ok and sv["bars"][k]["chord_changes"][0]["chord"] == c1 and sv.get("edited") is True and origp.read_bytes() == orig_bytes
+              and (si is None or sv["sections"][si].get("strum_user") == {"pattern": "D-D-DUDU", "grid": 8})
+              and not unload_blocked() and ejs("return document.querySelector('#saveLib').disabled")
+              and "已存回曲庫" in ejs("return document.querySelector('#toast').textContent"),
+              f"{ok} {sv['bars'][k].get('chord_changes')} {origp.exists()}")
+        # E-06
+        ed.switch_to.window(show_tab)
+        ed.refresh()
+        ewait("typeof SHEET !== 'undefined' && !!TL && !!SHEET")
+        new_n = ejs("return document.querySelectorAll('#sheet .cl[data-c=\"' + arguments[0] + '\"]').length", c1)
+        new_sst = ejs(FIRST_SST)
+        check("E-06 the sheet page, reloaded after 存回曲庫, shows the corrected chord" + (" and the section override (✎ 你改的)" if si is not None else ""),
+              old_n == 0 and new_n > 0 and (si is None or ("你改的" in (new_sst or "") and "你改的" not in (old_sst or ""))), f"{old_n} {new_n} {old_sst!r} -> {new_sst!r}")
+        ed.close()
+        ed.switch_to.window(main)
+        # E-07
+        pload()
+        r = ejs("return [TL.bars[arguments[0]].chord_changes[0].chord, isDirty(), document.querySelector('#saveLib').disabled,"
+                " arguments[1] === null ? null : TL.sections[arguments[1]].strum_user]", k, si)
+        check("E-07 reopening the player loads the saved version, with nothing unsaved", r[:3] == [c1, False, True]
+              and (si is None or r[3] == {"pattern": "D-D-DUDU", "grid": 8}) and not unload_blocked(), str(r))
+        # E-08
+        c2 = edit(k, fresh[1])
+        ejs("document.querySelector('#showLink').click()")
+        a8 = ejs("return [document.querySelector('#leaveDlg').open, location.pathname]")
+        ejs("document.querySelector('#lvCancel').click()")
+        b8 = ejs("return [document.querySelector('#leaveDlg').open, location.pathname, isDirty()]")
+        ejs("document.querySelector('#expLink').click()")
+        c8 = ejs("return document.querySelector('#leaveDlg').open")
+        ejs("document.querySelector('#lvGo').click()")
+        ok = ewait("location.pathname.endsWith('/export.html') && !!ST.info")
+        check("E-08 leaving with unsaved edits asks first: 取消 stays, 不存，直接前往 leaves without saving",
+              a8 == [True, "/player.html"] and b8 == [False, "/player.html", True] and c8 and ok
+              and saved()["bars"][k]["chord_changes"][0]["chord"] == c1, f"{a8} {b8} {c8} {ok}")
+        # E-09
+        pload()
+        c2 = edit(k, fresh[1])
+        ejs("document.querySelector('#showLink').click()")
+        ejs("document.querySelector('#lvSave').click()")
+        ok = ewait("location.pathname.endsWith('/show.html') && typeof SHEET !== 'undefined' && !!SHEET", 15)
+        n9 = ejs("return document.querySelectorAll('#sheet .cl[data-c=\"' + arguments[0] + '\"]').length", c2) if ok else 0
+        check("E-09 存回並前往: saved, then the sheet page shows it; the backup still holds the analysis",
+              ok and n9 > 0 and saved()["bars"][k]["chord_changes"][0]["chord"] == c2 and origp.read_bytes() == orig_bytes, f"{ok} {n9}")
+        # E-10
+        ed.get(B + "/export.html?slug=song")
+        ewait("!!ST.info")
+        src = ejs("return [document.querySelector('#srcText').textContent, document.querySelector('#restoreBtn').hidden]")
+        mst = urllib.request.urlopen(B + "/api/export/song/mst", timeout=10).read().decode("utf-8")
+        ejs("window.confirm = () => true; document.querySelector('#restoreBtn').click()")
+        restored = ewait("document.querySelector('#srcText').textContent.includes('曲庫分析結果')")
+        check("E-10 the export page uses the saved version (修正過的, .mst has the chord); 還原分析結果 puts the analysis back byte for byte",
+              "修正過的" in src[0] and src[1] is False and f"[{c2}]" in mst and restored and tlp.read_bytes() == orig_bytes and not origp.exists(),
+              f"{src} {restored}")
+        # E-11
+        pload()
+        c3 = edit(k, fresh[2])
+        ejs("window.__d = TL.duration; TL.duration = TL.duration * 3 + 60; document.querySelector('#saveLib').click()")
+        ewait("!D.saving && document.querySelector('#toast').textContent.includes('沒有存回曲庫')")
+        r = ejs("const r = [isDirty(), document.querySelector('#toast').textContent, document.querySelector('#saveLib').disabled]; TL.duration = window.__d; return r")
+        check("E-11 a refused save (400) says why and keeps the edits unsaved; the library is untouched",
+              r[0] is True and "沒有存回曲庫" in r[1] and "長度" in r[1] and r[2] is False and tlp.read_bytes() == orig_bytes and bool(c3), str(r))
+    finally:
+        ed.quit()
+        srv.terminate()
+        try:
+            srv.wait(5)
+        except subprocess.TimeoutExpired:
+            srv.kill()
+        slog.close()
+        shutil.rmtree(tmpl, ignore_errors=True)
+
+
+library_tests()
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

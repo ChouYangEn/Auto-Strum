@@ -9,7 +9,7 @@ and synthetic songs (Chinese + English lines, Intro / Interlude / Outro, slash c
 on one syllable, chords after the last word, a long song).
 
 Checks:
-  - registry: the four formats, option schema, order (.mst stays the sheet tab's default)
+  - registry: the four formats, option schema, order (PDF is the sheet tab's default, .mst last)
   - HTML: every lyric line == the timeline's words; every chord on the syllable place_chords gives;
     group labels / chord-only rows; no <script>, no external file; transpose / capo / shape / actual;
     chords / diagrams / labels / columns / font / paper / footer options; hostile text escaped
@@ -304,7 +304,7 @@ def sec_registry(lib):
           [(fm[f]["mode"], fm[f]["preview"]) for f in ("pdf", "png", "html", "chordpro")]
           == [("job", "iframe"), ("job", "iframe"), ("direct", "iframe"), ("direct", "text")])
     sheet_fmts = [f["id"] for f in d["formats"] if f["group"] == "sheet" and f["available"] and not f["advanced"]]
-    check(".mst stays the sheet tab's default (first), then pdf png html chordpro", sheet_fmts[:5] == ["mst", "pdf", "png", "html", "chordpro"],
+    check("PDF is the sheet tab's default (first), then png html chordpro, .mst last", sheet_fmts[:5] == ["pdf", "png", "html", "chordpro", "mst"],
           sheet_fmts)
     o = [x["id"] for x in fm["pdf"]["options"]]
     check("pdf options", o == ["transpose", "capo", "chords", "font", "cols", "paper", "show_chords", "diagrams", "labels", "footer"], o)
