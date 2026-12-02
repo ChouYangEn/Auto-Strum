@@ -176,6 +176,37 @@ try:
         check("next chord countdown", js("return document.querySelector('#nextIn').textContent") == "1 拍後",
               js("return document.querySelector('#nextIn').textContent"))
 
+    # ---- irregular bars (beats != time signature): lane shows the real beats, labelled
+    ts = TL.get("time_signature", 4)
+    k = next(i for i in range(10, len(TL["bars"]) - 1)
+             if len(TL["bars"][i]["beats"]) == ts and len(TL["bars"][i + 1]["beats"]) == ts)
+    js("""const k = arguments[0], a = TL.bars[k], b = TL.bars[k + 1]; window._bk = JSON.stringify(TL.bars);
+          b.beats = a.beats.slice(2).concat(b.beats); b.start = b.beats[0]; b.irregular = true;
+          a.beats = a.beats.slice(0, 2); a.end = b.start; a.irregular = true;
+          rebuildEvents(); rebuildStrums();""", k)
+    a, b2 = js("return [TL.bars[arguments[0]], TL.bars[arguments[0] + 1]]", k)
+    lane_js = ("const s = [...document.querySelectorAll('#lane .slot')];"
+               "return [s.length, s.filter(e => !e.classList.contains('ghost')).length,"
+               " s.findIndex(e => e.classList.contains('hit')), document.querySelector('#bpmLabel').textContent,"
+               " document.querySelector('#lane').style.outline,"
+               " parseFloat(document.querySelector('#cursor').style.left.replace('calc(', ''))]")
+    at(a["beats"][1] + 0.004)
+    short = js(lane_js)
+    at((a["beats"][1] + a["end"]) / 2)
+    cur = js(lane_js)[5]
+    at(b2["beats"][4] + 0.004)
+    long_ = js(lane_js)
+    at(bars[5]["beats"][1] + 0.004)
+    normal = js(lane_js)
+    check("irregular 2-beat bar: 4 strum slots on the full-bar grid, beat 2 lights, labelled",
+          short[:3] == [2 * ts, 4, 2] and "不規則：本小節 2 拍" in short[3] and "dashed" in short[4], str(short))
+    check("irregular 2-beat bar: cursor moves over its 2 beats only", abs(cur - 100 * 1.5 / ts) < 0.05, str(cur))
+    check("irregular 6-beat bar: 12 strum slots, beat 5 lights, labelled",
+          long_[:3] == [12, 12, 8] and "不規則：本小節 6 拍" in long_[3], str(long_))
+    check("regular bar: no beat-count label, no outline", "拍" not in normal[3] and "dashed" not in normal[4]
+          and normal[:2] == [2 * ts, 2 * ts], str(normal))
+    js("TL.bars = JSON.parse(window._bk); rebuildEvents(); rebuildStrums();")
+
     # ---- screenshots
     at(bars[8]["beats"][1] + 0.01)
     shots.mkdir(parents=True, exist_ok=True)
