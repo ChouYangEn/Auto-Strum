@@ -13,6 +13,7 @@ Chinese: one CJK character = one token. Latin script: one word = one token.
 from __future__ import annotations
 
 import math
+import os
 import re
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -118,6 +119,13 @@ def unit_similarity(a: str, b: str) -> float:
 class AlignModel:
     def __init__(self, lang: str, device: str, model_name: str | None = None, log=print):
         import torch
+
+        # The HF wav2vec2 models (zh, ja) have only pytorch_model.bin on their main branch.
+        # When transformers 4.x loads such a .bin online it also starts a background
+        # "auto_conversion" thread that downloads the safetensors bot's PR copy
+        # (model.safetensors, +1.2 GB for zh) which is never used. Switch that off; the .bin
+        # loads exactly as before. An explicit user setting of the variable is respected.
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
 
         self.torch = torch
         self.device = device

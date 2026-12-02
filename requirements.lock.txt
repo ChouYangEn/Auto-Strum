@@ -1,0 +1,148 @@
+# AutoStrum - locked versions for a reproducible install (e.g. the Windows installer).
+# requirements.txt is the human-readable list with version ranges; this file pins every
+# package that analyze.py / server.py need at runtime, at the versions we test with.
+#
+# Source: `pip freeze` of the dev venv (Windows 11 x64, Python 3.11.9, 2026-12-02), reduced to the
+# dependency closure of requirements.txt. Left out: selenium and its deps (trio, trio-websocket,
+# outcome, sniffio, h11, wsproto, websocket-client, PySocks; only tests/*_e2e.py use them), pip, setuptools.
+# Python 3.11+ (pyannote-audio 4.1.1, numpy 2.4, pandas 3 need it). On Linux, whisperx also pulls
+# triton and PyPI torch pulls nvidia-* wheels; those are not listed here.
+#
+# Install:
+#   1) PyTorch first, pick ONE (same versions as the torch lines below):
+#      GPU (NVIDIA, CUDA 12.6):
+#        pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+#      CPU only:
+#        pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+#   2) pip install -r requirements.lock.txt
+#
+# ---- PyTorch: the pins carry no +cu126 / +cpu suffix, so either build from step 1 satisfies
+# them (PEP 440 ignores the local version label) and pip leaves it in place. Without step 1,
+# pip takes torch from PyPI (CPU-only on Windows).
+torch==2.8.0                                # via requirements.txt
+torchaudio==2.8.0                           # via requirements.txt
+torchvision==0.23.0                         # via requirements.txt
+
+# ---- everything else (alphabetical; "via" = who needs it)
+aiohappyeyeballs==2.7.1                     # via aiohttp
+aiohttp==3.14.5                             # via fsspec
+aiosignal==1.4.0                            # via aiohttp
+alembic==1.20.1                             # via optuna
+asteroid-filterbanks==0.4.0                 # via pyannote-audio
+attrs==26.1.0                               # via aiohttp
+audioread==3.1.0                            # via librosa
+av==18.1.1                                  # via faster-whisper
+beat-this==1.1.0                            # via requirements.txt
+certifi==2026.11.20                         # via requests
+cffi==2.1.1                                 # via soundfile
+charset-normalizer==3.5.3                   # via requests
+click==8.5.1                                # via nltk
+cloudpickle==3.1.3                          # via joblib
+colorama==0.4.6 ; sys_platform == "win32"   # via colorlog, tqdm
+colorlog==6.12.0                            # via optuna
+contourpy==1.3.3                            # via matplotlib
+ctranslate2==4.9.1                          # via faster-whisper, whisperx
+cycler==0.12.1                              # via matplotlib
+decorator==5.3.2                            # via librosa
+defusedxml==0.7.1                           # via nltk
+demucs==4.1.0                               # via requirements.txt
+einops==0.8.2                               # via beat-this, demucs, pyannote-audio (+1)
+faster-whisper==1.2.1                       # via whisperx
+filelock==4.2.4                             # via huggingface-hub, pyannote-pipeline, torch (+1)
+flatbuffers==25.12.19                       # via onnxruntime
+fonttools==4.69.1                           # via matplotlib
+frozenlist==1.8.0                           # via aiohttp, aiosignal
+fsspec==2026.9.0                            # via huggingface-hub, lightning, pytorch-lightning (+1)
+googleapis-common-protos==1.76.0            # via opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http
+grpcio==1.85.4                              # via opentelemetry-exporter-otlp-proto-grpc
+huggingface_hub==0.36.2                     # via demucs, faster-whisper, pyannote-audio (+3)
+idna==3.20                                  # via requests, yarl
+imageio-ffmpeg==0.8.1                       # via requirements.txt
+Jinja2==3.1.6                               # via torch
+joblib==1.6.0                               # via librosa, nltk, scikit-learn
+julius==0.2.8                               # via demucs, torch-audiomentations
+kiwisolver==1.5.1                           # via matplotlib
+lameenc==1.9.0                              # via demucs
+lazy-loader==0.6                            # via librosa
+librosa==0.11.0                             # via requirements.txt
+lightning==2.6.6                            # via pyannote-audio
+lightning-utilities==0.15.3                 # via lightning, pytorch-lightning, torchmetrics
+llvmlite==0.50.0                            # via numba
+Mako==1.4.3                                 # via alembic
+markdown-it-py==4.3.0                       # via rich
+MarkupSafe==3.0.3                           # via jinja2, mako
+matplotlib==3.11.2                          # via pyannote-audio
+mdurl==0.1.2                                # via markdown-it-py
+mpmath==1.3.0                               # via sympy
+msgpack==1.2.4                              # via librosa
+multidict==7.2.1                            # via aiohttp, yarl
+narwhals==2.29.0                            # via scikit-learn
+networkx==3.6.1                             # via torch
+nltk==3.10.4                                # via whisperx
+numba==0.68.1                               # via librosa
+numpy==2.4.6                                # via requirements.txt
+omegaconf==2.4.0                            # via whisperx
+onnxruntime==1.32.0                         # via faster-whisper
+opencc-python-reimplemented==0.1.7          # via requirements.txt
+opentelemetry-api==1.45.2                   # via opentelemetry-exporter-http-transport, opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http (+3)
+opentelemetry-exporter-http-transport==0.66b2  # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp==1.45.2         # via pyannote-audio
+opentelemetry-exporter-otlp-common==0.66b2  # via opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.45.2  # via opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-grpc==1.45.2  # via opentelemetry-exporter-otlp
+opentelemetry-exporter-otlp-proto-http==1.45.2  # via opentelemetry-exporter-otlp
+opentelemetry-proto==1.45.2                 # via opentelemetry-exporter-otlp-proto-common, opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.45.2                   # via opentelemetry-exporter-otlp-common, opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-http (+1)
+opentelemetry-semantic-conventions==0.66b2  # via opentelemetry-sdk
+optuna==5.1.0                               # via pyannote-pipeline
+packaging==26.4                             # via huggingface-hub, lazy-loader, lightning (+9)
+pandas==3.1.1                               # via pyannote-core, pyannote-database, pyannote-metrics (+1)
+pillow==13.0.0                              # via matplotlib, torchvision
+platformdirs==4.14.8                        # via pooch
+pooch==1.9.0                                # via librosa
+primePy==1.3                                # via torch-pitch-shift
+propcache==0.5.4                            # via aiohttp, yarl
+protobuf==7.36.2                            # via googleapis-common-protos, onnxruntime, opentelemetry-proto
+pyannote-audio==4.1.1                       # via whisperx
+pyannote-core==6.1.0                        # via pyannote-audio, pyannote-database, pyannote-metrics (+1)
+pyannote-database==6.3.0                    # via pyannote-audio, pyannote-metrics, pyannote-pipeline
+pyannote-metrics==4.2.0                     # via pyannote-audio
+pyannote-pipeline==4.1.0                    # via pyannote-audio
+pyannoteai-sdk==0.4.0                       # via pyannote-audio
+pycparser==3.12                             # via cffi
+Pygments==2.21.0                            # via rich
+pyparsing==3.3.3                            # via matplotlib
+pypinyin==0.55.0                            # via requirements.txt
+python-dateutil==4.0.0                      # via matplotlib, pandas
+pytorch-lightning==2.6.6                    # via lightning
+pytorch-metric-learning==2.9.0              # via pyannote-audio
+PyYAML==6.0.4                               # via ctranslate2, demucs, huggingface-hub (+7)
+regex==2026.11.25                           # via nltk, transformers
+requests==2.34.2                            # via huggingface-hub, opentelemetry-exporter-http-transport, opentelemetry-exporter-otlp-proto-http (+3)
+rich==15.0.0                                # via pyannote-audio
+rotary-embedding-torch==0.9.2               # via beat-this
+safetensors==0.8.0                          # via demucs, pyannote-audio, transformers
+scikit-learn==1.9.1                         # via librosa, pyannote-metrics, pytorch-metric-learning
+scipy==1.17.1                               # via requirements.txt
+sortedcontainers==2.4.0                     # via pyannote-core
+soundfile==0.14.0                           # via requirements.txt
+soxr==1.1.0                                 # via beat-this, librosa
+sphn==0.2.1                                 # via demucs
+SQLAlchemy==2.1.9                           # via alembic, optuna
+sympy==1.14.0                               # via torch
+threadpoolctl==3.8.0                        # via scikit-learn
+tokenizers==0.22.2                          # via faster-whisper, transformers
+torch-audiomentations==0.12.0               # via pyannote-audio
+torch_pitch_shift==1.2.5                    # via torch-audiomentations
+torchcodec==0.7.0                           # via pyannote-audio, whisperx
+torchmetrics==1.9.0                         # via lightning, pyannote-audio, pytorch-lightning
+tqdm==4.70.1                                # via demucs, faster-whisper, huggingface-hub (+7)
+transformers==4.57.6                        # via requirements.txt
+typing_extensions==4.16.0                   # via aiohttp, aiosignal, alembic (+15)
+tzdata==2026.6                              # via pandas, python-dateutil
+urllib3==2.8.0                              # via requests
+whisperx==3.8.6                             # via requirements.txt
+yarl==1.25.1                                # via aiohttp
+yt-dlp==2026.11.23                          # via requirements.txt
+
+# ---- tests only, not installed by this file: selenium==4.54.0 (tests/*_e2e.py; also needs Chrome)
