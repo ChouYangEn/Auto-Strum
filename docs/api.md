@@ -52,7 +52,7 @@
 
 ## 靜態檔
 
-只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）與 `library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`，其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔）。
+只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}` 與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
 
 ## 限制與參數
 
