@@ -7,7 +7,7 @@
 
 ## 軌道
 
-第三輪：規劃與研究（Fable medium）進行中——分析開關、不確定顯示、主旋律與鋼琴譜。
+第三輪（規劃書：[docs/plans/2026-12-round3.md](docs/plans/2026-12-round3.md)）：分析開關、不確定顯示、主旋律與鋼琴譜。
 
 實作與檢查一律 Opus 5.5 extra-high（xhigh）；規劃 Fable（medium）。
 
@@ -23,6 +23,12 @@
 | 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
+| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 第三輪：主旋律核心（音高追蹤、音符化、合成旋律歌、評估） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 第三輪：工作區分析開關 UI | `feat/analysis-toggle` | | | 待辦 | 2026-12-02 | 等 packaging（index.html、server.py）與 round3-analysis |
+| 第三輪：不確定的和弦／刷法顏色 | `feat/unsure-ui` | | | 待辦 | 2026-12-02 | 等 round3-analysis |
+| 第三輪：主旋律譜／鋼琴譜匯出（MusicXML、MIDI、OSMD） | `feat/melody-export` | | | 待辦 | 2026-12-02 | 等 core/melody |
+| 第三輪：安裝包補依賴與授權、6s 模型改選用下載 | `hotfix/packaging-round3` | | | 待辦 | 2026-12-02 | 最後 |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | （已移除） | Opus xhigh | 已合併（預設 stems） | 2026-12-02 | |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
@@ -32,6 +38,8 @@
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 
 ## 已決定
+
+- 2026-12-02 第三輪待決（自動核准，採推薦）：CLI 預設也改 `--strum-analysis off`；列印／PDF 預設標示不確定和弦（進階可關）；五線譜渲染用 OSMD（BSD-3）；接受簡單模式和弦較不準（留出集 majmin 81% 對 89%）；鋼琴譜定位為「可在 MuseScore 修改的草稿」、標為實驗。
 
 - 2026-12-02 使用者回饋（第三輪需求）：(1) 分析分「簡單」與「吉他刷法」，以一個開關切換，預設簡單；(2) 不確定的刷法與和弦用顏色區分；(3) 研究依人聲抓主旋律、產生簡易鋼琴譜（MusicXML／MIDI／PDF）；(4) **UI 維持簡潔乾淨**是所有新功能的設計原則。
 
