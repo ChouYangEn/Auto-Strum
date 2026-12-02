@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- 刷法測試平台：刷法合成歌三首（`make_test_song.py --song strum`，htdemucs_6s 認得的吉他音色、逐刷點標準答案）、`tests/strum_bench.py`（L1 乾吉他／L2 完整混音跑分）、
+  `strum_eval` 多首彙總與段落樣式指標、GuitarSet 評估（`tests/strum_datasets.py`，資料只放本機）、真歌離線標註工具 `tools/strum_label.py`
 - 段落代表刷法改用樣式庫歸納（`pattern_backend: "library"`）：55 個常見敬拜／民謠刷法（含 3/4、6/8、16 分、三連音、切音 X、低音 B，與播放器預設一致）；
   段落內穩健投票（前奏、過門、最後一小節不會帶偏）、同名段落互相佐證；信心以合成資料校準（高信心逐格 99.8%、中 93.4%）。`autostrum/strum_presets.py`、`tests/pattern_unit.py`
 - 匯出頁 `export.html`（樂譜／音樂／歌詞三分頁、即時預覽、ZIP 打包、常用組合、換上修正過的 timeline.json、匯出用歌名）與匯出 API；

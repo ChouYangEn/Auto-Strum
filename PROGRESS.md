@@ -15,7 +15,7 @@
 | 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | （已移除） | Opus xhigh | 已合併（7cdc627） | 2026-12-02 | |
 | 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
 | 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 刷法測試平台 | `feat/strum-testbed` | `../chord_catcher-strum-testbed` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | `../chord_catcher-strum-detect` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-strum-ui-design.md） | 2026-12-02 | |
@@ -46,6 +46,9 @@
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
+
+- 刷法基準（main 最簡偵測＋樣式庫歸納，合成歌三首）：L1 刷點 F1 76.0%、方向 86.2%、段落逐格 66.1%；L2 F1 51.8%、方向 88.0%、段落 51.2%。CP2 門檻 L1 95/90/98、L2 85/80/90，由 feat/strum-detect 追。
+- 合成測試歌的和弦準確率在不同分支間落在 78–87%，疑似 demucs 分離的隨機性（測試平台也觀察到分離捕獲比例浮動）；之後考慮固定分離亂數種子，讓 evaluate.py 可重現。
 
 - 2026-12-02 協調者在共用 venv 安裝 python-pptx 1.0.2（MIT），供 PPTX 匯出；`requirements.txt` 由 export-lyrics 軌補上。
 - export-core agent 曾執行範圍過廣的 `taskkill /IM python.exe`（約 12:25），可能誤關當時其他 Python 行程（含使用者的 start.bat 伺服器）。
