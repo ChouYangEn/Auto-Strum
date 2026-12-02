@@ -1,5 +1,7 @@
 # 開發進度
 
+> **2026-12-02 暫停**（使用者 token 不足）。下次從 [docs/handoff.md](docs/handoff.md) 接手。
+
 協調流程：parallel-dev-orchestrator（規劃 → 核准 → core → 平行軌道 → 檢查節點）。合併一律 `git merge --no-ff`。
 2026-12-02 使用者指示「全部先 auto approve，直接開發完再一起看」：以下待決事項一律採規劃者推薦方案。
 
@@ -23,8 +25,8 @@
 | 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
-| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 第三輪：主旋律核心（音高追蹤、音符化、合成旋律歌、評估） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis`（空） | Opus xhigh | 暫停（未開始寫程式） | 2026-12-02 | |
+| 第三輪：主旋律核心（音高追蹤、音符化、合成旋律歌、評估） | `core/melody` | `../chord_catcher-melody`（空） | Opus xhigh | 暫停（未開始寫程式） | 2026-12-02 | |
 | 第三輪：工作區分析開關 UI | `feat/analysis-toggle` | | | 待辦 | 2026-12-02 | 等 packaging（index.html、server.py）與 round3-analysis |
 | 第三輪：不確定的和弦／刷法顏色 | `feat/unsure-ui` | | | 待辦 | 2026-12-02 | 等 round3-analysis |
 | 第三輪：主旋律譜／鋼琴譜匯出（MusicXML、MIDI、OSMD） | `feat/melody-export` | | | 待辦 | 2026-12-02 | 等 core/melody |
@@ -34,7 +36,7 @@
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 暫停（3 個 commit 未審查、未合併） | 2026-12-02 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 
 ## 已決定

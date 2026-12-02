@@ -176,6 +176,7 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/testing.md](docs/testing.md) | 合成測試歌、準確率驗收、E2E 測試 |
 | [docs/development.md](docs/development.md) | 分支模型、版本號、CHANGELOG、發版檢查 |
 | [docs/licensing.md](docs/licensing.md) | 授權說明：哪些用途可以、商業授權、貢獻者條款、第三方套件 |
+| [docs/handoff.md](docs/handoff.md) | 開發交接單：目前狀態、未完成項目、下次從哪裡接 |
 | [docs/plans/](docs/plans/)、[docs/research/](docs/research/) | 各功能的規劃書與調查報告（決策脈絡） |
 
 變更紀錄見 [CHANGELOG.md](CHANGELOG.md)。
