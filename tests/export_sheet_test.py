@@ -286,7 +286,7 @@ def mst_rows(tl: dict) -> list[str]:
     return out
 
 
-VOICINGS = [dict(), dict(transpose=2), dict(capo=3), dict(capo=3, chords="actual"), dict(transpose=2, capo=3),
+VOICINGS = [dict(), dict(transpose=2), dict(capo=3), dict(capo=3, chords="actual"), dict(transpose=2, capo=3), dict(transpose=-3, capo=10),
             dict(transpose=2, capo=3, chords="actual"), dict(transpose=-5, capo=1)]
 
 
@@ -361,6 +361,9 @@ def sec_html(lib, slugs):
     check("capo 3, shape -> B (= transpose(D, -3) in B)", first(capo=3) == sheet.transpose_chord("D", -3, sheet.transpose_key("D", -3)) == "B")
     check("capo 3, actual -> D", first(capo=3, chords="actual") == "D")
     check("+2 capo 3 shape -> Db, actual -> E", first(transpose=2, capo=3) == "Db" and first(transpose=2, capo=3, chords="actual") == "E")
+    check("capo up to 11 (the pages' shape E over a high key): −3 capo 10 shape -> Db, actual -> B",
+          first(transpose=-3, capo=10) == sheet.transpose_chord("D", -13, sheet.transpose_key("D", -13)) == "Db"
+          and first(transpose=-3, capo=10, chords="actual") == "B" and first(capo=11) == "Eb")
     # options
     H = lambda slug="syn", **o: X.produce(X.get("html"), X.load_song(lib, slug), opts_for("html", X.load_song(lib, slug), **o)).data.decode()  # noqa: E731
     base = parse_sheet(H())

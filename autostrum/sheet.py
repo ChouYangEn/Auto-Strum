@@ -119,7 +119,7 @@ class Voicing:
     """How the chords of an export are written.
 
     transpose: semitones relative to the original key (the real pitch, -11..11)
-    capo:      fret of the capo (0..9)
+    capo:      fret of the capo (0..11; the pages mark 8 and up as too high)
     mode:      "shape"  - chords as the hand plays them with the capo (default)
                "actual" - chords as they sound
     Same formulas as the pages: actual = transpose(c, t); shape = transpose(c, t - capo).

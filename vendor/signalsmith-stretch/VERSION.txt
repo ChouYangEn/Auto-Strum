@@ -1,0 +1,12 @@
+套件：signalsmith-stretch 1.3.2（npm，Web Audio／WASM／AudioWorklet 版）
+來源：https://registry.npmjs.org/signalsmith-stretch/-/signalsmith-stretch-1.3.2.tgz
+tarball integrity：sha512-tJqRbwPCoWLSHXwO29UQ75u72IwPsHns3RG+TKzuOAp7OduJiJMzEtz32JEFbPFQcTR7aiKCIVc+/Kzw8bMZUw==
+上游：https://github.com/Signalsmith-Audio/signalsmith-stretch（web/release/SignalsmithStretch.mjs，與 tarball 內容逐位元組相同）
+授權：MIT（package.json 的 license；npm 套件沒有附授權檔，LICENSE.txt 取自上游 repo 的 LICENSE.txt，
+      另附 WASM 內含的 Signalsmith Linear（MIT）與 Emscripten 產生的載入程式（MIT）授權）
+取得日期：2026-12-02
+修改：無（SignalsmithStretch.mjs 原封不動；頁面以 moduleUrl 指向同源檔案，不用套件預設的 blob: 網址）
+
+sha256（tests/security_e2e.py 檢查 repo 內檔案與這裡相符）：
+97530b11d5bc01015af4cde40d6aa55ff10c40aa1294ca4c8c5762027d517a46  SignalsmithStretch.mjs
+6420c43dd915875539b6b86ed0163fad196789094fe6695fe8d79a2151a387aa  LICENSE.txt

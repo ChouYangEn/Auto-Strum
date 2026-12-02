@@ -73,6 +73,19 @@ main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px
 #play{width:52px;height:40px;font-size:20px;background:var(--hl);color:#1a1205;border:0}
 #seek{flex:1;min-width:120px}
 #time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;min-width:92px}
+/* ==== keys ==== audio key / shape / capo (docs/transpose-capo.md) */
+#keyRow{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+#keyRow .kg{display:inline-flex;align-items:center;gap:8px;min-width:0}   /* a label wraps together with its control */
+#keyRow .lab{color:var(--dim);font-size:13px;white-space:nowrap}
+#keyRow .kc{display:flex;align-items:center;gap:4px;min-width:0}
+#keyRow select,#keyRow button{min-height:36px}
+#keyRow button:disabled,#keyRow select:disabled{opacity:.45;cursor:default}
+#keyRow select.on{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
+#keyFoot{flex-basis:100%;display:flex;align-items:center;gap:8px;min-height:1.4em}
+#keyNote{flex:1;min-width:0;font-size:12px;color:var(--dim);line-height:1.6}
+#keyNote .kw{color:var(--warn)}#keyNote .ke{color:var(--hl2)}#keyNote .kok{color:var(--ok)}
+#keyNote button,#keyReset{padding:1px 8px;font-size:12px;min-height:0}
+#chartKey{color:var(--fg)}
 #chart{grid-area:chart}
 #chartHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap}
 #chartHead .lab{color:var(--dim);font-size:13px}
@@ -169,6 +182,11 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   #nextDiagram{display:none}
   #bars{grid-template-columns:repeat(2,1fr)}
   header{padding:8px 10px}
+  #keyRow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px}
+  #keyRow .kg{display:contents}
+  #keyRow .lab{min-width:4.8em}
+  #keyRow .kc select{flex:1;min-width:0}
+  #keyFoot{grid-column:1/-1}
 }
 </style>
 </head>
@@ -229,13 +247,14 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <select id="loopB" title="B：結束段落"></select>
       <button id="loopBtn">循環</button>
     </div>
-    <div class="row">
-      <span class="lab">移調</span>
-      <button id="tDown">−</button><span id="tVal" style="min-width:2.4em;text-align:center">0</span><button id="tUp">＋</button>
-      <span class="lab" style="margin-left:8px">Capo</span>
-      <select id="capo"></select>
-      <span class="lab" style="margin-left:8px">和弦提前</span>
-      <input id="lead" type="number" min="0" max="2000" step="50" value="250"><span class="lab">ms</span>
+    <div id="keyRow">
+      <span class="kg"><span class="lab" id="aKeyLab">音檔 Key</span>
+      <span class="kc"><button id="aKeyDown" aria-label="音檔 Key 降半音" title="音檔降半音">−</button><select id="aKey" aria-label="音檔 Key（聽到的調）"></select><button id="aKeyUp" aria-label="音檔 Key 升半音" title="音檔升半音">＋</button></span></span>
+      <span class="kg"><span class="lab">指型</span>
+      <span class="kc"><select id="shapeKey" aria-label="指型（用哪個調的指法彈）"></select></span></span>
+      <span class="kg"><span class="lab">Capo</span>
+      <span class="kc"><select id="capo" aria-label="Capo（夾第幾格）"></select></span></span>
+      <div id="keyFoot"><span id="keyNote" aria-live="polite"></span><button id="keyReset" aria-label="還原調設定（原調、不夾 Capo）" hidden>還原</button></div>
     </div>
     <div class="row">
       <span class="lab">刷法</span>
@@ -247,12 +266,14 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <input id="synthVol" type="range" min="0" max="1" step="0.05" value="0.5" title="合成音量">
       <span class="lab" style="margin-left:8px" title="耳機/藍牙延遲時，把畫面往後推">畫面延遲</span>
       <input id="latency" type="number" min="-500" max="1000" step="10" value="0"><span class="lab">ms</span>
+      <span class="lab" style="margin-left:8px">和弦提前</span>
+      <input id="lead" type="number" min="0" max="2000" step="50" value="250"><span class="lab">ms</span>
     </div>
   </section>
 
   <section id="chart" class="panel">
     <div id="chartHead">
-      <span class="lab">和弦譜（點小節＝跳轉；編輯模式下點小節＝改和弦）</span>
+      <span class="lab">和弦譜（點小節＝跳轉；編輯模式下點小節＝改和弦）<span id="chartKey"></span></span>
       <div class="row">
         <button id="editBtn">✎ 編輯和弦</button>
         <button id="expJson">匯出 timeline.json</button>
@@ -444,17 +465,18 @@ const PRESETS = [
   ["D--UDUDU","D--UDUDU　切分"],["B-DUB-DU","B-DUB-DU　低音+刷"],["D-DUXUDU","D-DUXUDU　切音（X）"],
   ["D-D-DU","D-D-DU　3/4"],["B-D-D-","B-D-D-　3/4 華爾滋"],
 ];
-const S = Object.assign({transpose:0, capo:0, lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0, strumMode:"section"},
-  JSON.parse(localStorage.getItem("autostrum.settings") || "{}"), {synth:false, transpose:0, capo:0});
+const S = Object.assign({lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0, strumMode:"section"},
+  JSON.parse(localStorage.getItem("autostrum.settings") || "{}"), {synth:false, transpose:0, capo:0, shapeMode:"follow", shapePc:0});
 if(!["section", "bars", "fixed"].includes(S.strumMode)) S.strumMode = "section";
 const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency, strumMode:S.strumMode}));
 let TL = null, jsonName = "song.timeline.json";
 const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set(),
-  sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false};
+  sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false, tlUrl:null};
 const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
 const dispChord = c => transposeChord(c, S.transpose, curKey());
 const shapeKey = () => transposeKey(curKey(), -S.capo);
 const shapeChord = c => transposeChord(c, S.transpose - S.capo, shapeKey());
+const vis = c => S.capo ? shapeChord(c) : dispChord(c);   // what the page shows: the shape with a capo, else the real chord
 
 function bsearch(arr, t, get){ // last index with get(arr[i]) <= t, or -1
   let lo = 0, hi = arr.length - 1, ans = -1;
@@ -619,7 +641,7 @@ function updateStrum(t){
       const box = $("#bars"), top = el.offsetTop;   // scroll only the chart box, never the page
       if(top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({top: top - box.clientHeight / 3, behavior: "smooth"});
     }
-    const changes = (b.chord_changes || []).map(c => dispChord(c.chord)).join(" → ");
+    const changes = (b.chord_changes || []).map(c => vis(c.chord)).join(" → ");
     $("#barInfo").innerHTML = `<span>和弦：${changes}</span><span>${TL.time_signature || 4}/4</span>`;
   }
 }
@@ -1005,10 +1027,10 @@ window.addEventListener("resize", () => { if(!D.sx) return; clearTimeout(D.rzT);
 /* ============================================================ chord chart */
 function barText(b){
   const ch = b.chord_changes || [{at_beat:0, chord:b.chord}]; const n = b.beats.length;
-  if(ch.length === 1) return dispChord(ch[0].chord);
-  if(ch.length === 2 && ch[0].at_beat === 0 && ch[1].at_beat === n/2) return ch.map(c => dispChord(c.chord)).join(" ");
+  if(ch.length === 1) return vis(ch[0].chord);
+  if(ch.length === 2 && ch[0].at_beat === 0 && ch[1].at_beat === n/2) return ch.map(c => vis(c.chord)).join(" ");
   const out = []; let k = 0;
-  for(let i = 0; i < n; i++){ if(k < ch.length && ch[k].at_beat === i){ out.push(dispChord(ch[k].chord)); k++; } else out.push("."); }
+  for(let i = 0; i < n; i++){ if(k < ch.length && ch[k].at_beat === i){ out.push(vis(ch[k].chord)); k++; } else out.push("."); }
   return out.join(" ");
 }
 function renderChart(){
@@ -1028,7 +1050,7 @@ function renderChart(){
       + (loop && b.start >= loop.a - 0.01 && b.start < loop.b - 0.01 ? " inloop" : "");
     d.dataset.i = bi;
     const ch = b.chord_changes || [{chord:b.chord}];
-    d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${dispChord(c.chord)}</span>`).join("")}</div>`
+    d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${vis(c.chord)}</span>`).join("")}</div>`
       + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}${secMark.get(bi) || ""}</div>` : "");
     d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
     box.appendChild(d);
@@ -1040,13 +1062,14 @@ let editBar = -1;
 function openEditor(bi){
   editBar = bi; const b = TL.bars[bi];
   $("#edTitle").textContent = `修改第 ${bi + 1} 小節和弦`;
+  const where = S.capo ? `指型 ${shapeKey()}，Capo ${S.capo}` : `${curKey()}${S.transpose ? `，原調 ${transposeKey(TL.key || "C", 0)} ${signed(S.transpose)}` : ""}`;
   $("#edHelp").innerHTML = `本小節 ${b.beats.length} 拍。輸入 1 個和弦＝整小節；2 個＝前後半小節；`
-    + `${b.beats.length} 個＝每拍一個（用 <b>.</b> 表示延續）。以目前顯示的調（移調 ${S.transpose >= 0 ? "+" : ""}${S.transpose}）輸入，不含 Capo。<br>N＝無和弦。`;
+    + `${b.beats.length} 個＝每拍一個（用 <b>.</b> 表示延續）。以目前畫面的調輸入（${esc(where)}）。<br>N＝無和弦。`;
   $("#edInput").value = barText(b);
   const dl = $("#chordList"); if(!dl.childElementCount){
-    const k = curKey(), set = new Set(); D.events.forEach(e => set.add(dispChord(e.chord)));
+    const k = shapeKey(), set = new Set(); D.events.forEach(e => set.add(vis(e.chord)));
     ["","m","7","maj7","m7","sus4","sus2"].forEach(q => (FLAT_KEYS.has(k) ? FLAT : SHARP).forEach(r => set.add(r + q)));
-    dl.innerHTML = [...set].map(s => `<option value="${s}">`).join("");
+    dl.innerHTML = [...set].map(s => `<option value="${esc(s)}">`).join("");
   }
   $("#editDlg").showModal(); setTimeout(() => $("#edInput").select(), 30);
 }
@@ -1062,7 +1085,7 @@ function applyEdit(){
   const key = TL.key || "C", out = [];
   toks.forEach((t, i) => {
     if(t === "." || t === "%") return;
-    const c = /^(N|N\.C\.?|NC)$/i.test(t) ? "N" : transposeChord(t, -S.transpose, key);
+    const c = /^(N|N\.C\.?|NC)$/i.test(t) ? "N" : transposeChord(t, -(S.transpose - S.capo), key);   // typed as shown -> original key
     if(out.length && out[out.length-1].chord === c) return;
     const ab = at(i); if(out.length && out[out.length-1].at_beat === ab) out[out.length-1].chord = c; else out.push({at_beat: ab, chord: c});
   });
@@ -1076,21 +1099,23 @@ function download(name, text, type){
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-function chordEventsForMst(bars, n){
+function chordEventsForMst(bars, n, key){
   const ev = []; let last = null;
   bars.forEach(b => (b.chord_changes || [{at_beat:0, chord:b.chord}]).forEach(c => {
     const t = b.beats[Math.min(c.at_beat|0, b.beats.length-1)];
     if(!parseChord(c.chord)){ last = null; return; }
-    const name = transposeChord(c.chord, n, transposeKey(TL.key || "C", n));
+    const name = transposeChord(c.chord, n, key);
     if(name !== last){ ev.push([t, name]); last = name; }
   }));
   return ev;
 }
-function buildMst(){ // JS port of autostrum/export.py build_mst
+/* JS port of autostrum/export.py build_mst. With a capo the chords are the shapes and key: the shape key
+   (= Voicing(mode="shape") / transform_timeline); the real key is key + capo. */
+function buildMst(){
   const ts = TL.time_signature || 4, beat = 60 / Math.max(30, TL.tempo || 90), tol = 0.6 * beat, barLen = beat * ts;
-  const head = [`title: ${TL.title || ""}`, `key: ${curKey()}`, `time: ${ts}/4`, `tempo: ${Math.round(TL.tempo || 90)}`,
+  const head = [`title: ${TL.title || ""}`, `key: ${S.capo ? shapeKey() : curKey()}`, `time: ${ts}/4`, `tempo: ${Math.round(TL.tempo || 90)}`,
     `capo: ${S.capo}`, `strum: ${S.pattern}`, ""];
-  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(TL.bars, S.transpose);
+  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(TL.bars, S.transpose - S.capo, shapeKey());
   const inline = lines.map(() => []), pre = lines.map(() => []), post = [];
   const gaps = new Map();
   for(const [t, c] of events){
@@ -1124,13 +1149,169 @@ function buildMst(){ // JS port of autostrum/export.py build_mst
 }
 const stemName = () => jsonName.replace(/\.timeline\.json$|\.json$/i, "");
 
+/* ============================================================ keys (player only: page settings for the shared block below) */
+const KEYS_PAGE = {lock: true, audience: false};   // lock: without the pitch shifter the audio key stays at the original key
+/* ==== keys ==== audio key / shape key / capo + the audio pitch shifter (same code in show.html, docs/transpose-capo.md) */
+const KEY_MAX = 6, CAPO_HIGH = 8, REC_MAJ = [0, 7, 2, 9, 4], REC_MIN = [9, 4, 2];   // open-chord keys: C G D A E / Am Em Dm
+const KEY_MSG = {file: "直接開啟檔案（file://）時無法變調，請透過 AutoStrum 伺服器開啟。",
+  insecure: "這個網址不是 HTTPS（例如內網 IP），瀏覽器不提供即時變調，音檔 Key 固定為原調；指型與 Capo 仍可使用。",
+  browser: "這個瀏覽器不支援即時變調，音檔 Key 固定為原調；指型與 Capo 仍可使用。"};
+const STRETCH_URL = "vendor/signalsmith-stretch/SignalsmithStretch.mjs", STRETCH_TIMEOUT = 8000, FADE = 0.025;
+const KEYS_LS = "autostrum.keys", KEYS_MAX_SONGS = 200;
+let actx = null, bus = null;
+const K = {state: "idle", why: "", song: null, node: null, src: null, dry: null, wet: null, lag: 0, on: false, semis: 0,
+  seq: 0, tries: 0, SS: null, modOk: false, want: 0};
+K.why = location.protocol === "file:" ? "file" : !window.isSecureContext ? "insecure"
+  : !(window.AudioWorkletNode && window.WebAssembly && (window.AudioContext || window.webkitAudioContext)) ? "browser" : "";
+if(K.why) K.state = "unsupported";
+const signed = n => (n > 0 ? "+" : "−") + Math.abs(n);
+const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const keyMinor = () => { const c = TL && parseChord(TL.key); return !!c && (c.q === "m" || c.q === "m7"); };
+const origPc = () => { const c = TL && parseChord(TL.key); return c ? c.root : 0; };   // an unreadable key counts as C
+const keyName = pc => (keyMinor() ? MIN_KEYS : MAJ_KEYS)[mod12(pc)];
+const audioPc = () => mod12(origPc() + S.transpose);
+const keyLocked = () => KEYS_PAGE.lock && haveAudio && (K.state === "unsupported" || K.state === "error");
+const lagMs = () => K.state === "ready" && K.on ? K.lag * 1000 : 0;   // the shifter's delay while the audio goes through it
+const audioShift = () => K.state === "ready" && K.on ? K.semis : 0;    // semitones the audio really is shifted
+function bestShape(){ const a = audioPc(); return (keyMinor() ? REC_MIN : REC_MAJ).map(pc => ({pc, capo: mod12(a - pc)})).sort((x, y) => x.capo - y.capo)[0]; }
+/* the one entry point: transpose (audio key), shapePc (a named shape key), capo (n -> shape = audio key - n; 0 = follow),
+   follow (shape key = audio key). Capo is derived, then one redraw. user = a change by the user (saved, may load the shifter). */
+function setKeys(o = {}, user = true){
+  if(o.follow) S.shapeMode = "follow";
+  if(Number.isInteger(o.transpose)) S.transpose = clamp(o.transpose, -KEY_MAX, KEY_MAX);
+  if(Number.isInteger(o.shapePc)){ S.shapeMode = "fixed"; S.shapePc = mod12(o.shapePc); }
+  if(Number.isInteger(o.capo)){ const c = clamp(o.capo, 0, 11); if(c){ S.shapeMode = "fixed"; S.shapePc = mod12(audioPc() - c); } else S.shapeMode = "follow"; }
+  if(keyLocked()) S.transpose = 0;   // the page always shows the key you hear
+  S.capo = S.shapeMode === "fixed" ? mod12(audioPc() - S.shapePc) : 0;
+  if(user) keysSave();
+  if(user) stretchGesture(); else stretchApply();   // first: the redraw shows the shifter's new state
+  keysChanged();
+}
+function keysFill(){   // the three selects, rebuilt on every change (the capo numbers move with the audio key); text only
+  const a = $("#aKey"), sk = $("#shapeKey"), cp = $("#capo"), o0 = origPc(), ap = audioPc(), rec = keyMinor() ? REC_MIN : REC_MAJ;
+  a.textContent = "";
+  for(let n = KEY_MAX; n >= -KEY_MAX; n--) a.add(new Option(`${keyName(o0 + n)}（${n ? signed(n) : "原調"}）`, String(n)));
+  a.value = String(S.transpose);
+  const item = pc => { const c = mod12(ap - pc); return new Option(`${keyName(pc)}（Capo ${c}${c >= CAPO_HIGH ? "，太高" : ""}）`, String(pc)); };
+  const byCapo = (x, y) => mod12(ap - x) - mod12(ap - y), g1 = document.createElement("optgroup"), g2 = document.createElement("optgroup");
+  g1.label = "推薦（開放和弦）"; g2.label = "其他";
+  rec.slice().sort(byCapo).forEach(pc => g1.append(item(pc)));
+  Array.from({length: 12}, (_, pc) => pc).filter(pc => !rec.includes(pc)).sort(byCapo).forEach(pc => g2.append(item(pc)));
+  sk.textContent = ""; sk.add(new Option("跟著音檔 Key（不夾 Capo）", "follow")); sk.append(g1, g2);
+  sk.value = S.shapeMode === "fixed" ? String(S.shapePc) : "follow";
+  cp.textContent = "";
+  for(let i = 0; i <= 11; i++) cp.add(new Option(i ? `${i} → 指型 ${keyName(ap - i)}${i >= CAPO_HIGH ? "（太高）" : ""}` : "無", String(i)));
+  cp.value = String(S.capo); cp.classList.toggle("on", S.capo > 0);
+}
+function keysWire(){
+  $("#aKey").onchange = e => setKeys({transpose: parseInt(e.target.value, 10)});
+  $("#aKeyDown").onclick = () => setKeys({transpose: S.transpose - 1});
+  $("#aKeyUp").onclick = () => setKeys({transpose: S.transpose + 1});
+  $("#shapeKey").onchange = e => setKeys(e.target.value === "follow" ? {follow: true} : {shapePc: parseInt(e.target.value, 10)});
+  $("#capo").onchange = e => setKeys({capo: parseInt(e.target.value, 10)});
+}
+/* the export page takes the same settings (export.html?slug=..&transpose=&capo=&chords=); "" = defaults */
+function exportQuery(){ return S.transpose || S.capo ? `transpose=${S.transpose}&capo=${S.capo}` + (S.capo ? "&chords=shape" : "") : ""; }
+/* per-song memory in localStorage["autostrum.keys"] = {v:1, songs:{id:{t, s (shape pc or null = follow), at}}}; input, so checked */
+function keysStore(){
+  try{ const o = JSON.parse(localStorage.getItem(KEYS_LS) || "null"); if(isPlain(o) && o.v === 1 && isPlain(o.songs)) return o; }catch(e){}
+  return {v: 1, songs: {}};
+}
+const keysOk = r => isPlain(r) && intIn(r.t, -KEY_MAX, KEY_MAX) && (r.s === null || intIn(r.s, 0, 11));
+function keysRec(id){ const songs = keysStore().songs; return id && Object.prototype.hasOwnProperty.call(songs, id) && keysOk(songs[id]) ? songs[id] : null; }
+function keysSave(){
+  const id = K.song; if(!id || !TL) return;
+  try{
+    const old = keysStore().songs, songs = Object.create(null), at = r => finite(r.at) ? r.at : 0;
+    for(const k of Object.keys(old)) if(k !== id && keysOk(old[k])) songs[k] = old[k];
+    if(S.transpose || S.shapeMode === "fixed") songs[id] = {t: S.transpose, s: S.shapeMode === "fixed" ? S.shapePc : null, at: Math.floor(Date.now() / 1000)};
+    const ids = Object.keys(songs);
+    if(ids.length > KEYS_MAX_SONGS) ids.sort((x, y) => at(songs[x]) - at(songs[y])).slice(0, ids.length - KEYS_MAX_SONGS).forEach(k => delete songs[k]);
+    localStorage.setItem(KEYS_LS, JSON.stringify({v: 1, songs}));
+  }catch(e){}
+}
+function keysRestore(id){   // a song was loaded: its remembered settings, else the original key without capo
+  K.song = id; const r = keysRec(id);
+  S.transpose = r ? r.t : 0; S.shapeMode = r && r.s !== null ? "fixed" : "follow"; S.shapePc = r && r.s !== null ? r.s : 0;
+  setKeys({}, false);
+}
+function songIdFor(tlUrl){   // library song: its slug; a dropped file: "f:" + title + "|" + seconds
+  try{ const m = tlUrl && /^\/library\/([A-Za-z0-9_-]{1,64})\/\1\.timeline\.json$/.exec(new URL(tlUrl, location.href).pathname); if(m) return m[1]; }catch(e){}
+  return ("f:" + String(TL && TL.title || "") + "|" + Math.round(Number(TL && TL.duration) || 0)).slice(0, 80);
+}
+/* ---- the pitch shifter (vendor/signalsmith-stretch, MIT): <audio> stays the clock (currentTime, seeking, loops,
+   playbackRate + preservesPitch for the speed); the AudioWorklet node only shifts the pitch, as an effect after it ---- */
+function audioBus(){   // one AudioContext per page: everything -> bus -> __keyTap (analyser, test hook) -> speakers
+  if(actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  bus = actx.createGain();
+  const tap = actx.createAnalyser(); tap.fftSize = 16384;
+  bus.connect(tap); tap.connect(actx.destination);
+  window.__keyTap = tap;
+}
+function stretchGesture(){   // called from clicks / changes: the AudioContext may start and the shifter may load here
+  if(actx && actx.state === "suspended") actx.resume().catch(() => {});
+  if(S.transpose && haveAudio && (K.state === "idle" || (K.state === "error" && !KEYS_PAGE.lock))) stretchStart();
+  else stretchApply();
+}
+async function stretchStart(){
+  if(KEYS_PAGE.audience || K.state === "unsupported" || K.state === "loading" || K.state === "ready") return;
+  const seq = ++K.seq; let timer = 0;
+  K.state = "loading"; keysStatus("loading");
+  try{
+    audioBus(); actx.resume().catch(() => {});
+    if(!K.src){   // <audio> -> Web Audio, once (cannot be undone): dry = direct, wet = through the shifter
+      K.src = actx.createMediaElementSource(audio);
+      K.dry = actx.createGain(); K.wet = actx.createGain(); K.wet.gain.value = 0;
+      K.src.connect(K.dry); K.dry.connect(bus); K.wet.connect(bus);
+    }
+    const url = new URL(STRETCH_URL, location.href);
+    if(K.tries++) url.search = "?r=" + K.tries;   // a failed module load is cached per URL: a retry asks again
+    const node = await Promise.race([(async () => {
+      if(!K.SS) K.SS = (await import(url.href)).default;
+      K.SS.moduleUrl = url.href;   // the worklet comes from this same-origin file, never from the package's blob: URL (CSP)
+      if(!K.modOk){ await actx.audioWorklet.addModule(url.href); K.modOk = true; }
+      const n = await K.SS(actx);
+      K.lag = Math.max(0, Number(await n.latency()) || 0);
+      await n.start();
+      return n;
+    })(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), STRETCH_TIMEOUT); })]);
+    clearTimeout(timer);
+    if(seq !== K.seq) return;
+    K.node = node; K.src.connect(node); node.connect(K.wet);
+    K.state = "ready"; K.on = false;
+    stretchApply(); keysStatus("ready");
+  }catch(e){
+    clearTimeout(timer);
+    if(seq !== K.seq) return;
+    K.seq++; K.state = "error"; K.want = S.transpose;
+    setKeys({}, false); keysStatus("error");
+  }
+}
+function stretchRetry(){ if(K.state !== "error") return; K.state = "idle"; S.transpose = K.want; setKeys({}); }
+function stretchApply(){   // dry when the audio key is the original, else through the shifter; 25 ms fades (no clicks)
+  if(K.state !== "ready") return;
+  const n = S.transpose, on = n !== 0, t = actx.currentTime, node = K.node;
+  const ramp = (g, v, t0) => { g.cancelScheduledValues(t0); g.setValueAtTime(g.value, t0); g.linearRampToValueAtTime(v, t0 + FADE); };
+  if(on && K.on && n !== K.semis){   // another pitch: dip the shifted path, change it, come back
+    ramp(K.wet.gain, 0, t);
+    setTimeout(() => { node.schedule({semitones: K.semis}); if(K.on) ramp(K.wet.gain, 1, actx.currentTime + 0.01); }, FADE * 1000 + 5);
+  } else if(on){ node.schedule({semitones: n}); ramp(K.wet.gain, 1, t); ramp(K.dry.gain, 0, t); }
+  else if(K.on){ ramp(K.wet.gain, 0, t); ramp(K.dry.gain, 1, t); }
+  K.on = on; if(on) K.semis = n;
+}
+Object.defineProperty(window, "__keys", {value: Object.freeze({get state(){ return K.state; }, get transpose(){ return S.transpose; },
+  get shapeMode(){ return S.shapeMode; }, get shapePc(){ return S.shapePc; }, get capo(){ return S.capo; }, get stretchLag(){ return lagMs(); }})});
+/* ==== end keys ==== */
+function keysStatus(){ keysUI(); }   // player: the shifter's state is shown in #keyNote
+
 /* ============================================================ synth guitar (Web Audio, Karplus-Strong) */
-let actx = null, master = null; const ksCache = new Map(); let synthIdx = 0;
+let master = null; const ksCache = new Map(); let synthIdx = 0;
 function ensureAudioCtx(){
-  if(actx) return; actx = new (window.AudioContext || window.webkitAudioContext)();
+  if(master) return; audioBus();
   master = actx.createGain(); master.gain.value = S.vol;
   const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
-  master.connect(lp); lp.connect(actx.destination);
+  master.connect(lp); lp.connect(bus);
 }
 function ksBuffer(midi){
   if(ksCache.has(midi)) return ksCache.get(midi);
@@ -1155,8 +1336,10 @@ function noiseChuck(when, k = 1){
 function playStrum(ev, when, rate){
   const vk = finite(ev.vel) ? 0.5 + 0.5 * ev.vel : 1;   // detected strokes carry a relative velocity
   const c = chordAt(ev.t + 0.001); if(!c || !parseChord(c.chord)) { if(ev.sym === "X") noiseChuck(when, vk); return; }
-  const shape = shapeFor(c.chord); if(!shape) return;   // concert pitch, capo 0: sounds like the record
-  const notes = shape.frets.map((f, s) => f < 0 ? null : OPEN_MIDI[s] + f).filter(x => x != null);
+  // sounds in the key you hear: the shape on the page played with the capo (what your hands would make), shifted
+  // back by what the audio is not (yet) transposed (loading / error / unsupported); no shape -> the original voicing
+  const off = audioShift() - S.transpose, shp = shapeFor(shapeChord(c.chord)), shape = shp || shapeFor(c.chord); if(!shape) return;
+  const notes = shape.frets.map((f, s) => f < 0 ? null : OPEN_MIDI[s] + f + (shp ? S.capo + off : audioShift())).filter(x => x != null);
   const beatDur = 60 / (TL.tempo || 90) / rate;
   if(ev.sym === "D" || ev.sym === "N") notes.forEach((m, k) => pluck(m, when + k * 0.011 / rate, 0.33 * vk, beatDur * (ev.grid === 16 ? 0.5 : 0.9)));
   else if(ev.sym === "U") notes.slice(-4).reverse().forEach((m, k) => pluck(m, when + k * 0.01 / rate, 0.22 * vk, beatDur * 0.5));
@@ -1174,7 +1357,7 @@ function scheduleSynth(t){
   while(synthIdx < D.strums.length && D.strums[synthIdx].t < t + look * rate){
     const ev = D.strums[synthIdx++]; const dt = (ev.t - t) / rate;
     if(dt < -0.03 || ev.sym === "-") continue;
-    playStrum(ev, actx.currentTime + Math.max(0, dt) + S.latency/1000, rate);
+    playStrum(ev, actx.currentTime + Math.max(0, dt) + (S.latency + lagMs())/1000, rate);   // + the pitch shifter's delay
   }
 }
 
@@ -1191,7 +1374,7 @@ function frame(){
     if(Math.abs(raw - lastT) > 0.4 || raw < lastT - 0.05) resetSynthCursor();
     lastT = raw;
     if(D.loop && !audio.paused && raw >= D.loop.b){ audio.currentTime = D.loop.a; lastT = D.loop.a; resetSynthCursor(); }
-    const t = raw - S.latency / 1000;
+    const t = raw - S.latency / 1000 - lagMs() / 1000 * audio.playbackRate;   // what you hear now (pitch shifter delay in media time)
     updateLyrics(t); updateChord(t); updateStrum(t); scheduleSynth(raw);
     if(!seeking){ $("#seek").value = raw; }
     $("#time").textContent = `${fmt(raw)} / ${fmt(TL.duration || audio.duration)}`;
@@ -1205,11 +1388,11 @@ function loadStatus(){
   $("#loadSt").innerHTML = `${haveAudio ? '<span class="ok">✓ 音檔</span>' : "✗ 音檔"}　${TL ? '<span class="ok">✓ timeline</span>' : "✗ timeline"}`;
   if(haveAudio && TL) $("#welcome").style.display = "none";
 }
-function loadAudioFile(f){ audio.src = URL.createObjectURL(f); haveAudio = true; loadStatus(); }
+function loadAudioFile(f){ audio.src = URL.createObjectURL(f); haveAudio = true; loadStatus(); setKeys({}, false); }
 async function loadJsonFile(f){
   try{
     const tl = checkTL(JSON.parse(await f.text()));
-    jsonName = f.name; setTimeline(tl); loadStatus();
+    jsonName = f.name; D.tlUrl = null; setTimeline(tl); loadStatus();
   }catch(e){ toast("載入失敗：" + e.message); }
 }
 function setTimeline(tl){
@@ -1221,17 +1404,17 @@ function setTimeline(tl){
   setupStrumUI();
   rebuildEvents(); rebuildStrums(); renderChart(); fillLoopSelects();
   $("#seek").max = TL.duration || 1;
-  $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　調 <span class="k" id="keyLab" title="點擊修改調性">${esc(curKey() || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
+  $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　原調 <span class="k" id="keyLab" title="點擊修改原調（分析結果的調）">${esc(transposeKey(TL.key || "C", 0) || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
     + `　${TL.analysis ? "和弦:" + esc(TL.analysis.chord_backend || "-") : ""}`;
-  $("#keyLab").onclick = () => { const k = prompt("調性（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setMeta(); } };
+  $("#keyLab").onclick = () => { const k = prompt("原調（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setKeys({}, false); } };
   if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
-  syncPatternUI(); updateTransposeUI();
+  syncPatternUI(); keysRestore(songIdFor(D.tlUrl));
   if(D.sx){   // strum ui: sections fall back to the (possibly just adopted) default pattern
     rebuildStrums(); renderChart();
     const a = TL.strum_analysis; if(a && NOTE_SONG.has(a.reason)) toast(NOTE_SONG.get(a.reason));
   }
 }
-function setMeta(){ const k = $("#keyLab"); if(k) k.textContent = curKey(); lastChordKey = ""; }
+function setMeta(){ const k = $("#keyLab"); if(k && TL) k.textContent = transposeKey(TL.key || "C", 0); lastChordKey = ""; }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* a timeline (file or URL) is untrusted input: numeric fields that end up in HTML must be numbers */
 function checkTL(tl){
@@ -1284,15 +1467,42 @@ function setPattern(p){
   if(p.length !== 2 * ts) toast(`提示：${ts}/4 一小節是 ${2*ts} 格，目前 ${p.length} 格會循環套用`);
   S.pattern = p; saveSettings(); syncPatternUI(); if(TL) rebuildStrums();
 }
-function updateTransposeUI(){
-  $("#tVal").textContent = (S.transpose > 0 ? "+" : "") + S.transpose;
-  $("#capo").innerHTML = Array.from({length:10}, (_, i) => `<option value="${i}">${i === 0 ? "無" : i}</option>`).join(""); $("#capo").value = S.capo;
+function keysChanged(){   // redraw everything that depends on the key settings (setKeys calls this once)
+  keysUI();
   lastChordKey = ""; if(TL){ setMeta(); renderChart(); D.curBar = -1; }
   $("#chordList").innerHTML = "";
+  $("#chartKey").textContent = S.capo ? ` · 指型 ${shapeKey()}（Capo ${S.capo}）` : "";
+}
+function keysUI(){   // player: the three selects + the status line under them (#keyNote)
+  keysFill();
+  const locked = keyLocked(), T = S.transpose, why = K.why === "file" ? KEY_MSG.file : K.why === "insecure" ? KEY_MSG.insecure : KEY_MSG.browser;
+  $("#aKey").disabled = locked; $("#aKeyDown").disabled = locked || T <= -KEY_MAX; $("#aKeyUp").disabled = locked || T >= KEY_MAX;
+  if(locked && K.state === "unsupported") $("#aKey").title = why; else $("#aKey").removeAttribute("title");
+  const note = $("#keyNote"); note.textContent = "";
+  const add = (text, cls) => { const s = document.createElement("span"); s.textContent = text; if(cls) s.className = cls; note.append(s); return s; };
+  const btn = (text, fn, id) => { const b = document.createElement("button"); b.textContent = text; b.onclick = fn; if(id) b.id = id; note.append(b); };
+  add(`原調 ${TL ? transposeKey(TL.key || "C", 0) : "—"}`);
+  if(T) add(` · ${haveAudio ? "音檔已變調" : "移調"} ${signed(T)}`);
+  if(S.capo) add(` · 夾第 ${S.capo} 格，用 ${shapeKey()} 調指法`);
+  if(TL && !haveAudio) add("（未載入音檔）");
+  else if(haveAudio){
+    if(K.state === "unsupported") add(" · " + why);
+    else if(K.state === "error"){ add(" · 變調元件載入失敗，音檔維持原調。", "ke"); btn("重試", stretchRetry, "keyRetry"); }
+    else if(K.state === "loading") add(" · 載入變調元件…");
+    else if(K.state === "ready" && K.on){ add(" · 變調中 "); add("●", "kok"); }
+    else if(K.state === "idle" && T) add(" · 按播放後開始變調");
+  }
+  if(S.capo >= CAPO_HIGH){
+    const best = bestShape();
+    note.append(document.createElement("br"));
+    add(`Capo ${S.capo} 太高，建議改用 `, "kw");
+    btn(`指型 ${keyName(best.pc)}（Capo ${best.capo}）`, () => setKeys({shapePc: best.pc}), "keySuggest");
+  }
+  $("#keyReset").hidden = !(T || S.shapeMode === "fixed");
 }
 $("#play").onclick = async () => {
   if(!haveAudio){ toast("請先載入音檔"); return; }
-  if(audio.paused){ if(actx && actx.state === "suspended") await actx.resume(); resetSynthCursor(); audio.play(); } else audio.pause();
+  if(audio.paused){ stretchGesture(); if(actx && actx.state === "suspended") await actx.resume(); resetSynthCursor(); audio.play(); } else audio.pause();
 };
 audio.addEventListener("play", () => $("#play").textContent = "❚❚");
 audio.addEventListener("pause", () => $("#play").textContent = "▶");
@@ -1302,9 +1512,8 @@ $("#seek").addEventListener("change", e => { audio.currentTime = +e.target.value
 $("#speed").oninput = e => { audio.playbackRate = +e.target.value; $("#speedVal").textContent = (+e.target.value).toFixed(2) + "×"; resetSynthCursor(); };
 $("#loopBtn").onclick = () => setLoop(!D.loop);
 $("#loopA").onchange = $("#loopB").onchange = () => { if(D.loop) setLoop(true); };
-$("#tUp").onclick = () => { S.transpose = Math.min(11, S.transpose + 1); updateTransposeUI(); };
-$("#tDown").onclick = () => { S.transpose = Math.max(-11, S.transpose - 1); updateTransposeUI(); };
-$("#capo").onchange = e => { S.capo = +e.target.value; lastChordKey = ""; };
+keysWire();
+$("#keyReset").onclick = () => setKeys({transpose: 0, follow: true});
 $("#lead").value = S.lead; $("#lead").onchange = e => { S.lead = Math.max(0, +e.target.value || 0); saveSettings(); };
 $("#latency").value = S.latency; $("#latency").onchange = e => { S.latency = +e.target.value || 0; saveSettings(); };
 $("#patSel").onchange = e => { if(e.target.value === "__custom") $("#patCustom").focus(); else setPattern(e.target.value); };
@@ -1315,7 +1524,7 @@ $("#synthBtn").onclick = () => {
 };
 $("#synthVol").value = S.vol; $("#synthVol").oninput = e => { S.vol = +e.target.value; if(master) master.gain.value = S.vol; saveSettings(); };
 $("#editBtn").onclick = () => { const on = document.body.classList.toggle("editing"); $("#editBtn").classList.toggle("on", on); toast(on ? "編輯模式：點小節改和弦" : "已離開編輯模式"); };
-$("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - S.latency/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
+$("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - (S.latency + lagMs() * audio.playbackRate)/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
 $("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
 $("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); applyEdit(); } });
 $("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); D.strumDirty = false; };
@@ -1350,7 +1559,7 @@ window.addEventListener("keydown", e => {
   }
 });
 window.addEventListener("beforeunload", e => { if(TL && TL.edited){ e.preventDefault(); e.returnValue = ""; } });
-syncPatternUI(); updateTransposeUI(); loadStatus();
+syncPatternUI(); keysChanged(); loadStatus();
 requestAnimationFrame(frame);
 
 /* ============================================================ ?audio=URL&timeline=URL (when served by server.py) */
@@ -1366,7 +1575,7 @@ requestAnimationFrame(frame);
     const tl = checkTL(await r.json());
     jsonName = decodeURIComponent(new URL(tu).pathname.split("/").pop()) || jsonName;
     audio.src = au; haveAudio = true;   // streamed (HTTP Range) so seeking works without downloading first
-    setTimeline(tl); loadStatus();
+    D.tlUrl = tu; setTimeline(tl); loadStatus();
   }catch(e){ $("#welcome").style.display = "flex"; toast("載入失敗：" + e.message); }
 })();
 </script>

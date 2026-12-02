@@ -599,8 +599,103 @@ def sec_browser():
         drv.quit()
 
 
+def track_keys():
+    """Key settings carried in from the player / sheet page: export.html?slug=..&transpose=&capo=&chords=
+    (docs/plans/2026-12-transpose-capo-design.md 6.3, X-01..X-06; X-02 also runs in player_e2e / show_e2e)."""
+    if args.no_browser:
+        return
+    print("== keys carried into the export page")
+    from selenium import webdriver
+
+    opt = webdriver.ChromeOptions()
+    for a in ("--headless=new", "--window-size=1280,900", "--autoplay-policy=no-user-gesture-required"):
+        opt.add_argument(a)
+    opt.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+    drv = webdriver.Chrome(options=opt)
+
+    def js(code, *a):
+        return drv.execute_script(code, *a)
+
+    def wait(cond, timeout=10.0, *a):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            try:
+                if js("return !!(" + cond + ")", *a):
+                    return True
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.15)
+        return False
+
+    KV = """return ST.info.formats.filter(f => f.options.some(o => o.id === 'transpose')).map(f => [f.id, vals(f).transpose, vals(f).capo, vals(f).chords])"""
+    K0 = KEY or "C"
+    try:
+        drv.get(BASE + "/export.html?slug=test_song")
+        wait("ST.info", 10)
+        stored0 = js("return localStorage.getItem('autostrum.export.opts')")
+        # X-01
+        drv.get(BASE + "/export.html?slug=test_song&fmt=chordpro&transpose=-3&capo=2&chords=shape")
+        wait("ST.info && cur()", 10)
+        kv = js(KV)
+        desc = sheet.Voicing(K0, -3, 2, "shape").describe()
+        ctl = js("return [document.querySelector('#o_transpose').value, document.querySelector('#o_capo').value,"
+                 " document.querySelector('input[name=o_chords][data-ci=\"0\"]').checked, cur().id]")
+        api = req("GET", "/api/export/test_song/chordpro?transpose=-3&capo=2&chords=shape")[2].decode()
+        ok_pv = wait("document.querySelector('#pvTitle').textContent.includes(arguments[0]) && document.querySelector('#pvText')"
+                     " && document.querySelector('#pvText').textContent === arguments[1]", 10, desc, api)
+        check("X-01 ?transpose=-3&capo=2&chords=shape: every chord format takes −3 / 2 / 指型; ChordPro preview header == Voicing.describe()",
+              kv and all(x[1:] == [-3, 2, "shape"] for x in kv) and ctl == ["-3", "2", True, "chordpro"] and ok_pv,
+              f"{kv[:3]} {ctl} {js('return document.querySelector(arguments[0]).textContent', '#pvTitle')!r} want {desc!r}")
+        # X-04
+        stored1 = js("return localStorage.getItem('autostrum.export.opts')")
+        drv.get(BASE + "/export.html?slug=test_song&fmt=chordpro")
+        wait("ST.info && cur()", 10)
+        kv2 = js(KV)
+        check("X-04 carried values are not remembered: localStorage unchanged, a plain reload is back to 0 / 0",
+              stored1 == stored0 and all(x[1:3] == [0, 0] for x in kv2), f"{stored0!r} {stored1!r} {kv2[:2]}")
+        # X-03
+        drv.get_log("browser")
+        drv.get(BASE + "/export.html?slug=test_song&fmt=mst&transpose=99&capo=-1&chords=%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+        wait("ST.info && cur()", 10)
+        time.sleep(0.5)
+        kv3 = js(KV)
+        errs = [m["message"] for m in drv.get_log("browser") if m["level"] == "SEVERE" and "favicon" not in m["message"]]
+        check("X-03 bad values (transpose=99, capo=-1, chords=<script>) ignored, defaults, no errors",
+              all(x[1:3] == [0, 0] and x[3] in ("shape", "actual") for x in kv3) and not errs and js("return document.querySelectorAll('script').length") == 1,
+              f"{kv3[:2]} {errs[:2]}")
+        # X-05
+        drv.get(BASE + "/export.html?slug=test_song&fmt=mst&capo=10&chords=shape")
+        wait("ST.info && cur()", 10)
+        st10, _, b10 = req("GET", "/api/export/test_song/mst?capo=10&chords=shape")
+        ok5 = js("return vals(fmtById('mst')).capo") == 10 and st10 == 200 and "capo: 10\n" in b10.decode() \
+            and f"key: {sheet.transpose_key(K0, -10)}\n" in b10.decode() \
+            and wait("document.querySelector('#pvText') && document.querySelector('#pvText').textContent === arguments[0]", 10, b10.decode())
+        drv.get(BASE + "/export.html?slug=test_song&fmt=mst&capo=12")
+        wait("ST.info && cur()", 10)
+        check("X-05 capo=10 carried in and exported (limit 11); capo=12 ignored", ok5 and js("return vals(fmtById('mst')).capo") == 0
+              and req("GET", "/api/export/test_song/mst?capo=12")[0] == 400 and req("GET", "/api/export/test_song/mst?capo=11")[0] == 200, f"{st10}")
+        # X-06 (+ X-02): the player's .mst and the export of the same settings agree
+        drv.get(BASE + "/player.html?audio=/library/test_song/test_song.mp3&timeline=/library/test_song/test_song.timeline.json")
+        wait("!!TL", 10)
+        q0 = js("return exportQuery()")
+        js("const a = document.querySelector('#aKey'); a.value = '-3'; a.dispatchEvent(new Event('change'));"
+           "const c = document.querySelector('#capo'); c.value = '2'; c.dispatchEvent(new Event('change'));")
+        q = js("return exportQuery()")
+        pm = js("return buildMst()").split("\n")
+        ex = req("GET", f"/api/export/test_song/mst?{q}")[2].decode().split("\n")
+        drv.get(f"{BASE}/export.html?slug=test_song&fmt=mst&{q}")
+        wait("ST.info && cur()", 10)
+        same_pv = wait("document.querySelector('#pvText') && document.querySelector('#pvText').textContent === arguments[0]", 10, "\n".join(ex))
+        check("X-02 player exportQuery(): '' by default, then transpose=-3&capo=2&chords=shape", q0 == "" and q == "transpose=-3&capo=2&chords=shape", f"{q0!r} {q!r}")
+        check("X-06 player buildMst() and the export with the same query agree on key: / capo: / chords (and the preview shows it)",
+              [x for x in pm if x.startswith(("key:", "capo:"))] == [x for x in ex if x.startswith(("key:", "capo:"))] == [f"key: {sheet.transpose_key(K0, -5)}", "capo: 2"]
+              and pm[7:] == ex[7:] and same_pv, f"{pm[:7]} {ex[:7]}")
+    finally:
+        drv.quit()
+
+
 # export tracks: add one function + one line here
-TRACKS: list = []
+TRACKS: list = [("keys", track_keys)]
 
 try:
     sec_api()

@@ -12,7 +12,8 @@
 | 別的網站在背景呼叫本機 API（CSRF、DNS rebinding） | Host 必須是 loopback、Origin 必須等於本伺服器（含埠）、POST 只收 `application/json` |
 | 惡意 timeline／曲庫資料注入網頁（XSS） | 所有欄位插入 DOM 前跳脫、數值欄位先驗證；`?timeline=`／`?audio=` 只接受同源；CSP 只放行已知的 inline script |
 | 觀眾視窗被別的網站操控 | 只接受同源、且來自配對視窗的訊息；頁面不可被跨站 iframe 嵌入 |
-| 讀取不該公開的檔案 | 靜態檔白名單：只有五個頁面與曲庫的 mp3／timeline／歌詞 |
+| 讀取不該公開的檔案 | 靜態檔白名單：只有五個頁面、曲庫的 mp3／timeline／歌詞，以及 `vendor/signalsmith-stretch/` 的兩個檔（完全比對，資料夾與 `VERSION.txt` 一律 404） |
+| 第三方程式碼（音檔變調的 WASM，[transpose-capo.md](transpose-capo.md)） | 固定版本放在 repo 內（MIT，sha256 記在 `VERSION.txt`，測試會核對）、同源載入、不用 CDN；CSP 的 `script-src` 只在播放器與歌譜頁多一個 `'wasm-unsafe-eval'`（允許編譯 WebAssembly，不允許 `eval()`），沒有 `'unsafe-eval'`、`'unsafe-inline'`、`blob:`；worklet 模組指向同源檔案（套件預設的 `blob:` 網址會被 CSP 擋下） |
 | 路徑穿越、命令注入 | slug 白名單；子行程以參數列表呼叫、不經 shell |
 | 資源耗盡 | 請求大小、連線逾時、連線數、工作佇列、影片長度與大小都有上限 |
 | 錯誤訊息洩漏本機路徑 | 前端只看到一般性訊息，細節只寫伺服器 log |
@@ -24,7 +25,7 @@
 | 部署方式 | 建議 | 還要補的 |
 |---|---|---|
 | **自己電腦上用**（現在的用法） | ✅ 目前就是為此設計 | 無 |
-| **教會內網單機／VPN**，給同工使用 | ✅ 推薦 | `server.py` 目前只接受 loopback 的 Host：需要新增可設定的綁定位址與 Host 白名單，並在前面放反向代理加一組共用密碼 |
+| **教會內網單機／VPN**，給同工使用 | ✅ 推薦 | `server.py` 目前只接受 loopback 的 Host：需要新增可設定的綁定位址與 Host 白名單，並在前面放反向代理加一組共用密碼。非 HTTPS 的內網部署（`http://192.168.x.x`）瀏覽器沒有 AudioWorklet，音檔變調不可用（指型與 Capo 照常）；要變調請用 HTTPS |
 | **公開網站，只開放上傳音檔分析** | ⚠️ 可行但工作量大 | 帳號與資料隔離、配額與速率限制、持久化工作佇列、分析完刪除音檔、HTTPS、正式等級的 HTTP 伺服器、使用條款與下架流程、`pip-audit` |
 | **公開網站並提供 YouTube 下載** | ❌ 不建議 | 違反 YouTube 服務條款，伺服器保存並播放 mp3 涉及重製與公開傳輸；這些是法律風險，改程式解決不了。資料中心 IP 也常被 YouTube 擋 |
 

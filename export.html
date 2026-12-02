@@ -421,8 +421,24 @@ async function loadSong(slug, wantFmt){
   const wf = wantFmt && fmtById(wantFmt);
   if(wf){ ST.tab = wf.group; if(wf.available) ST.sel[wf.group] = wf.id; }
   if(!groupOf(ST.tab)) ST.tab = ST.info.groups[0].id;
+  if(changed && ST.carry){ applyCarry(ST.carry); ST.carry = null; }
   renderSong(); renderTabs(); renderFormats(); renderPack();
   $("#cols").hidden = false;
+}
+/* ?transpose=&capo=&chords= from the player / sheet page (exportQuery() there): every format with that option takes the
+   value if it passes validVal(); bad values are ignored; they only live in this visit (never written to localStorage) */
+function readCarry(q){
+  const out = {}, n = v => v != null && /^-?\d{1,2}$/.test(v) ? parseInt(v, 10) : undefined;
+  if(n(q.get("transpose")) !== undefined) out.transpose = n(q.get("transpose"));
+  if(n(q.get("capo")) !== undefined) out.capo = n(q.get("capo"));
+  if(q.get("chords") != null) out.chords = q.get("chords");
+  return Object.keys(out).length ? out : null;
+}
+function applyCarry(c){
+  for(const f of ST.info.formats){
+    const v = vals(f);
+    for(const o of f.options) if(Object.prototype.hasOwnProperty.call(c, o.id) && validVal(o, c[o.id])) v[o.id] = c[o.id];
+  }
 }
 async function reloadInfo(){  // after title / timeline changes: keep the selection and options
   try{ ST.info = await api(apiBase()); }catch(e){ $("#songErr").textContent = e.message; return; }
@@ -772,6 +788,7 @@ $("#zipBtn").addEventListener("click", startZip);
 (async function boot(){
   if(location.protocol === "file:"){ serverDown("目前是直接開啟檔案（file://），不是透過伺服器"); return; }
   const q = new URLSearchParams(location.search), slug = q.get("slug");
+  ST.carry = readCarry(q);
   try{ ST.lib = await api("/api/library"); }
   catch(e){ serverDown(e.message); return; }
   renderSongSel();

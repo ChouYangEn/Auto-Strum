@@ -87,9 +87,11 @@ EXPORTERS = [
 | `int` | `min`／`max`（可配 `choices` 當標籤） | 數字框 |
 | `text` | 字串，`maxlen`，控制字元會被移除 | 文字框 |
 | `transpose` | −11…11 半音 | 下拉，標出移調後的調（「G（原調）」） |
-| `capo` | 0…9 | 下拉，標出指型（「2 → 指型 F」） |
+| `capo` | 0…11 | 下拉，標出指型（「2 → 指型 F」）；上限 11 是因為頁面算出的 Capo（音檔 Key − 指型）可到 11 |
 
 其他欄位：`section`（頁面上的小標題，如「調與 Capo」「版面」）、`help`、`when`（`{"id":"capo","ne":0}`／`"eq"`／`"in"`：條件成立才顯示）、`persist`（瀏覽器記住上次的值；調與 Capo 為 `False`，每首歌重設）。
+
+從播放器／歌譜頁帶設定過來：`export.html?slug=…&transpose=-3&capo=2&chords=shape`（兩頁的 `exportQuery()` 產生；預設值時省略）。匯出頁把這三個值套到每個有該選項的格式，先經 `validVal()` 檢查，不合格就忽略；只用於這次開啟，不寫入 localStorage。匯出的 MP3／MP4 音軌不會變調（見 [transpose-capo.md](transpose-capo.md)）。
 
 共用選項：`key_options()` → `transpose`、`capo`、`chords`（`shape` 指型／`actual` 實際音，預設指型），所有和弦格式一律用這三個參數名稱；`footer_option()` → 頁尾版權文字（預設空白）。`chord_timeline(song, opts)` 依這三個選項回傳已轉好的 timeline：沒有移調也沒有 Capo 時就是原本的 timeline（所以預設輸出與分析結果完全相同）；有 Capo 且寫指型時，`key` 改成指型的調、`capo` 寫入格數。和弦名稱與頁面顯示一致（`transpose_chord` 是 JS 的移植，e2e 對 12 個調逐一比對）。
 

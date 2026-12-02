@@ -9,6 +9,11 @@ real playback progress; saves desktop + mobile screenshots.
 Strum UI (docs/plans/2026-12-strum-ui-design.md section 6.1, P-01..P-32): run it with the strum fixture
     python tests/player_e2e.py tests/data/test_song.wav tests/data/strum_fixture.timeline.json
 With an old timeline (no strum_analysis) only P-24 "old timelines behave as before" applies.
+
+Keys (docs/plans/2026-12-transpose-capo-design.md section 6.1, K-01..K-23) run at the end in every mode: a temporary
+server.py on a free port with synthetic 440 Hz songs (sinef in F, sinea in Am; ffmpeg), the real pitch shifter
+(vendor/signalsmith-stretch) measured through window.__keyTap, a copy of the pages without vendor/ (load failure),
+AudioWorkletNode removed (unsupported) and file://.
 """
 from __future__ import annotations
 
@@ -111,17 +116,16 @@ try:
     check("chord lead switches early", js("return document.querySelector('#chordName').textContent") == nxt)
     js("S.lead = 0")
 
-    # ---- transpose / capo
+    # ---- audio key / shape / capo (file://: the audio key is locked to the original; the K-xx section below runs on a server)
     at(b1["start"] + 0.3)
-    js("document.querySelector('#tUp').click(); document.querySelector('#tUp').click();")
-    at(b1["start"] + 0.31)
-    tr = js("return document.querySelector('#chordName').textContent")
-    check("transpose +2 changes display", tr == js("return transposeChord(arguments[0], 2, curKey())", b1["chord"]), tr)
+    check("file://: audio key locked, shape / capo usable", js("return [document.querySelector('#aKey').disabled, document.querySelector('#aKeyUp').disabled,"
+          " document.querySelector('#shapeKey').disabled, document.querySelector('#capo').disabled, __keys.state]") == [True, True, False, False, "unsupported"])
     js("const c=document.querySelector('#capo'); c.value='2'; c.dispatchEvent(new Event('change'));")
     at(b1["start"] + 0.32)
     cap = js("return [document.querySelector('#chordName').textContent, document.querySelector('#chordSub').textContent]")
-    check("capo 2 shows shape of original chord", cap[0] == b1["chord"] and tr in cap[1], str(cap))
-    js("S.transpose=0; S.capo=0; updateTransposeUI();")
+    want_shape = js("return transposeChord(arguments[0], -2, transposeKey(TL.key, -2))", b1["chord"])
+    check("capo 2 shows the shape, real chord below", cap[0] == want_shape and "Capo 2" in cap[1] and f"實際：{b1['chord']}" in cap[1], str(cap))
+    js("setKeys({transpose: 0, follow: true})")   # as the user would: also drops this song's remembered setting
 
     # ---- every chord in the song has a diagram
     missing = js("return [...new Set(D.events.map(e=>e.chord))].filter(c=>parseChord(c) && !shapeFor(c))")
@@ -686,6 +690,420 @@ try:
     shutil.rmtree(tmpd, ignore_errors=True)
 finally:
     drv.quit()
+
+
+# ==== keys: audio key / shape / capo + the audio pitch shifter (docs/plans/2026-12-transpose-capo-design.md 6.1, K-01..K-23)
+def keys_fixture(tmpk):
+    """A temporary library with two synthetic songs on a 440 Hz sine (12 s): sinef (key F) and sinea (key Am)."""
+    import subprocess
+    import imageio_ffmpeg
+    lib = tmpk / "library"
+    mp3 = tmpk / "sine440.mp3"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=12:sample_rate=44100",
+                    "-ac", "1", "-b:a", "192k", str(mp3)], check=True)
+    out = {}
+    for slug, key, chords in (("sinef", "F", ["F", "Bb", "C", "Dm", "F", "C", "Bb", "F"]), ("sinea", "Am", ["Am", "Dm", "E", "Am", "F", "G", "E", "Am"])):
+        d = lib / slug
+        d.mkdir(parents=True)
+        shutil.copy(mp3, d / f"{slug}.mp3")
+        bars = [{"start": 1.5 * i, "end": 1.5 * i + 1.5, "beats": [1.5 * i + 0.375 * k for k in range(4)], "bpm": 160.0, "chord": c,
+                 "chord_changes": [{"at_beat": 0, "chord": c}]} for i, c in enumerate(chords)]
+        words = lambda text, t0: [{"text": ch, "start": round(t0 + 0.4 * k, 3), "end": round(t0 + 0.4 * k + 0.3, 3)} for k, ch in enumerate(text)]  # noqa: E731
+        tl = {"title": f"Sine {key}", "key": key, "time_signature": 4, "tempo": 160, "duration": 12.0, "strum": "D-DU-UDU", "bars": bars,
+              "lyrics": [{"line": "奇異恩典何等甘甜", "section": "Verse", "words": words("奇異恩典何等甘甜", 0.2)},
+                         {"line": "我罪已得赦免", "section": "Chorus", "words": words("我罪已得赦免", 6.2)}]}
+        (d / f"{slug}.timeline.json").write_text(json.dumps(tl, ensure_ascii=False), encoding="utf-8")
+        (d / "meta.json").write_text(json.dumps({"slug": slug, "title": tl["title"], "duration": 12}, ensure_ascii=False), encoding="utf-8")
+        out[slug] = tl
+    return lib, mp3, out
+
+
+def keys_tests():
+    import os
+    import socket
+    import subprocess
+    import tempfile
+    import urllib.request
+    from autostrum import sheet as SH
+
+    def free_port():
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        p = s.getsockname()[1]
+        s.close()
+        return p
+
+    def start_server(root, lib, log):
+        port = free_port()
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=str(ROOT))
+        p = subprocess.Popen([sys.executable, str(root / "server.py"), "--port", str(port), "--library", str(lib)],
+                             cwd=str(root), env=env, stdout=log, stderr=log)
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/library", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.1)
+        return p, f"http://127.0.0.1:{port}"
+
+    tmpk = Path(tempfile.mkdtemp(prefix="autostrum_keys_"))
+    lib, mp3, TLS = keys_fixture(tmpk)
+    slog_path = tmpk / "server.log"
+    slog = open(slog_path, "w", encoding="utf-8")
+    srv, B = start_server(ROOT, lib, slog)
+    # K-18: the same server code and pages from a folder without vendor/ -> the shifter's files are 404
+    root404 = tmpk / "no_vendor"
+    root404.mkdir()
+    for f in ("server.py", "index.html", "player.html", "show.html", "download.html", "export.html"):
+        shutil.copy(ROOT / f, root404 / f)
+    srv404, B404 = start_server(root404, lib, slog)
+    o = webdriver.ChromeOptions()
+    for a in ("--headless=new", "--autoplay-policy=no-user-gesture-required", "--window-size=1280,1000", "--allow-file-access-from-files"):
+        o.add_argument(a)
+    o.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+    kd = webdriver.Chrome(options=o)
+
+    def kjs(code, *a):
+        return kd.execute_script(code, *a)
+
+    def url(slug, base=B):
+        return f"{base}/player.html?audio=/library/{slug}/{slug}.mp3&timeline=/library/{slug}/{slug}.timeline.json"
+
+    def kload(slug="sinef", base=B, clear=False):
+        if clear:
+            kd.get(base + "/player.html")
+            kjs("localStorage.clear()")
+        kd.get(url(slug, base))
+        for _ in range(80):
+            if kjs("return !!TL && audio.readyState >= 1"):
+                break
+            time.sleep(0.1)
+        kjs("S.lead = 0; window.__errs = []; window.addEventListener('error', e => __errs.push(String(e.message)));"
+            "window.addEventListener('unhandledrejection', e => __errs.push(String(e.reason)))")
+
+    def sel(css, value):
+        kjs("const s = document.querySelector(arguments[0]); s.value = arguments[1]; s.dispatchEvent(new Event('change'))", css, str(value))
+
+    def keys():
+        return kjs("return {state: __keys.state, t: __keys.transpose, mode: __keys.shapeMode, pc: __keys.shapePc, capo: __keys.capo, lag: __keys.stretchLag,"
+                   " a: document.querySelector('#aKey').selectedOptions[0].textContent, s: document.querySelector('#shapeKey').selectedOptions[0].textContent,"
+                   " sv: document.querySelector('#shapeKey').value, c: document.querySelector('#capo').value, note: document.querySelector('#keyNote').textContent}")
+
+    def kat(t):
+        kjs("audio.pause(); audio.currentTime = arguments[0];", t)
+        kd.execute_async_script("const cb = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(cb));")
+
+    def chord_now(t):
+        kat(t)
+        return kjs("return [document.querySelector('#chordName').textContent, document.querySelector('#chordSub').textContent]")
+
+    def wait_state(*states, timeout=12.0):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if kjs("return __keys.state") in states:
+                return True
+            time.sleep(0.1)
+        return False
+
+    PEAK = """const an = __keyTap; an.smoothingTimeConstant = 0; const d = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(d);
+        let k = 1; for(let i = 1; i < d.length - 1; i++) if(d[i] > d[k]) k = i; const a = d[k-1], b = d[k], c = d[k+1];
+        return (k + 0.5 * (a - c) / (a - 2 * b + c)) * an.context.sampleRate / an.fftSize;"""
+
+    def peak_after(wait=1.2):
+        time.sleep(wait)
+        return kjs(PEAK)
+
+    def vendor_hits():
+        slog.flush()
+        return sum("/vendor/" in ln for ln in slog_path.read_text(encoding="utf-8", errors="replace").splitlines())
+
+    def stored():
+        return kjs("try{ return JSON.parse(localStorage.getItem('autostrum.keys')); }catch(e){ return 'bad'; }")
+
+    sig = lambda n: ("+" if n > 0 else "−") + str(abs(n))  # noqa: E731
+    F = TLS["sinef"]
+    try:
+        # K-01
+        v0 = vendor_hits()
+        kload(clear=True)
+        k = keys()
+        check("K-01 original key F: F（原調）, follow, capo 無, note 原調 F", k["a"] == "F（原調）" and k["sv"] == "follow" and k["c"] == "0"
+              and kjs("return document.querySelector('#capo').selectedOptions[0].textContent") == "無" and "原調 F" in k["note"] and k["state"] == "idle", str(k))
+        # K-02
+        sel("#shapeKey", 0)
+        k = keys()
+        cn = chord_now(0.3)
+        check("K-02 shape C -> capo 5, shape shown, 實際 below", k["capo"] == 5 and k["s"] == "C（Capo 5）" and k["mode"] == "fixed"
+              and cn[0] == SH.transpose_chord("F", -5, "C") == "C" and "Capo 5" in cn[1] and "實際：F" in cn[1], f"{k} {cn}")
+        # K-16 (part 1: lazy) default audio key, playing, shape / capo changes: the shifter is never requested
+        kjs("audio.currentTime = 0.5; audio.play()")
+        time.sleep(1.0)
+        sel("#capo", 3)
+        sel("#shapeKey", 0)
+        kjs("audio.pause()")
+        lazy = (vendor_hits() == v0, kjs("return __keys.state"))
+        # K-23 (strum panel untouched by key changes)
+        kat(4.6)
+        strum_dom = lambda: kjs("return ['#strumHead', '#strumInfo', '#lane', '#strumNote'].map(s => document.querySelector(s).outerHTML).join('|')")  # noqa: E731
+        dom0 = strum_dom()
+        # K-03
+        sel("#aKey", -3)
+        k = keys()
+        check("K-03 audio key D (−3) with shape C -> capo 2, shape stays C", k["t"] == -3 and k["capo"] == 2 and k["pc"] == 0 and k["mode"] == "fixed"
+              and k["a"] == "D（−3）" and k["s"] == "C（Capo 2）", str(k))
+        q3 = kjs("return exportQuery()")
+        # K-20 (part 1: remembered per song)
+        rec = stored()
+        ok20a = isinstance(rec, dict) and rec.get("v") == 1 and rec["songs"].get("sinef", {}).get("t") == -3 and rec["songs"]["sinef"].get("s") == 0
+        # K-04
+        sel("#aKey", -5)
+        k = keys()
+        check("K-04 audio key C -> capo 0, shape still C, still fixed", k["t"] == -5 and k["capo"] == 0 and k["pc"] == 0 and k["mode"] == "fixed"
+              and k["s"] == "C（Capo 0）" and k["c"] == "0", str(k))
+        # K-05
+        sel("#aKey", 0)
+        sel("#capo", 3)
+        k = keys()
+        check("K-05 capo 3 over F -> shape D", k["capo"] == 3 and k["pc"] == 2 and k["s"] == "D（Capo 3）" and k["mode"] == "fixed", str(k))
+        # K-06
+        sel("#capo", 0)
+        kjs("document.querySelector('#aKeyDown').click(); document.querySelector('#aKeyDown').click()")
+        k = keys()
+        cn = chord_now(0.3)
+        check("K-06 capo 無 -> follow; audio −2 -> capo 0, chords in Eb", k["mode"] == "follow" and k["t"] == -2 and k["capo"] == 0
+              and kjs("return curKey()") == "Eb" and cn[0] == "Eb" and kjs("return [...document.querySelectorAll('#bars .bar .c span')].map(e => e.textContent)")
+              == [SH.transpose_chord(c, -2, "Eb") for c in [b["chord"] for b in F["bars"]]], f"{k} {cn}")
+        # K-07
+        sel("#aKey", -5)
+        k = keys()
+        ok7 = k["t"] == -5 and k["a"] == "C（−5）" and kjs("return [...document.querySelectorAll('#aKey option')].every(o => o.value !== '7')")
+        for _ in range(3):
+            kjs("document.querySelector('#aKeyDown').click()")
+        dn = kjs("return [__keys.transpose, document.querySelector('#aKeyDown').disabled, document.querySelector('#aKeyUp').disabled]")
+        for _ in range(14):
+            kjs("const b = document.querySelector('#aKeyUp'); if(!b.disabled) b.click()")
+        up = kjs("return [__keys.transpose, document.querySelector('#aKeyDown').disabled, document.querySelector('#aKeyUp').disabled]")
+        check("K-07 F -> C is −5 (no +7); − stops at −6, ＋ at +6", ok7 and dn == [-6, True, False] and up == [6, False, True], f"{k} {dn} {up}")
+        # K-23
+        sel("#shapeKey", 7)
+        kat(4.6 + kjs("return __keys.stretchLag") / 1000)   # the same heard time (the shifter delays what you hear)
+        dom1 = strum_dom()
+        check("K-23 strum panel DOM unchanged by key / shape changes", dom0 == dom1)
+        # K-08
+        opts = kjs("return [...document.querySelectorAll('#aKey option')].map(o => [o.value, o.textContent])")
+        want = [[str(n), f"{SH.transpose_key('F', n)}（{'原調' if n == 0 else sig(n)}）"] for n in range(6, -7, -1)]
+        check("K-08 13 audio key options (original marked, spelling = transposeKey)", opts == want, str(opts))
+        # K-09
+        sel("#aKey", 0)
+        sel("#capo", 9)
+        k = keys()
+        hi = kjs("return [[...document.querySelectorAll('#capo option')].filter(o => +o.value >= 8).every(o => o.textContent.includes('（太高）')),"
+                 " [...document.querySelectorAll('#capo option')].filter(o => +o.value < 8).some(o => o.textContent.includes('太高')),"
+                 " [...document.querySelectorAll('#shapeKey option')].filter(o => /Capo (8|9|10|11)）/.test(o.textContent)).every(o => o.textContent.includes('，太高')),"
+                 " document.querySelector('#keySuggest') && document.querySelector('#keySuggest').textContent]")
+        kjs("document.querySelector('#keySuggest').click()")
+        k2 = keys()
+        check("K-09 capo 9: 太高 marks, suggestion E (capo 1) applies", k["capo"] == 9 and "Capo 9 太高" in k["note"] and hi[:3] == [True, False, True]
+              and hi[3] == "指型 E（Capo 1）" and k2["pc"] == 4 and k2["capo"] == 1 and k2["mode"] == "fixed", f"{k} {hi} {k2}")
+        # K-10
+        sel("#aKey", -2)
+        had = "sinef" in (stored() or {}).get("songs", {})
+        vis_reset = kjs("return !document.querySelector('#keyReset').hidden")
+        kjs("document.querySelector('#keyReset').click()")
+        k = keys()
+        check("K-10 還原 -> original key, follow, capo 無, record removed", had and vis_reset and k["t"] == 0 and k["mode"] == "follow" and k["capo"] == 0
+              and "sinef" not in (stored() or {}).get("songs", {}) and kjs("return document.querySelector('#keyReset').hidden"), str(k))
+        # K-11
+        sel("#shapeKey", 0)
+        kat(0.3)
+        chart = kjs("return [...document.querySelectorAll('#bars .bar .c span')].map(e => e.textContent)")
+        want = [SH.transpose_chord(b["chord"], -5, "C") for b in F["bars"]]
+        head = kjs("return document.querySelector('#chartHead').textContent")
+        kjs("document.querySelector('#editBtn').click()")
+        kjs("openEditor(1)")
+        help_ = kjs("return [document.querySelector('#edHelp').textContent, document.querySelector('#edInput').value]")
+        kjs("document.querySelector('#edInput').value = 'G'; applyEdit(); document.querySelector('#editBtn').click()")
+        kjs("window.__dl = null; download = (n, t) => { window.__dl = t; }; document.querySelector('#expJson').click()")
+        out = json.loads(kjs("return window.__dl"))
+        check("K-11 chart shows shapes with a capo; a shape typed in the editor is saved in the original key",
+              chart == want and "指型 C（Capo 5）" in head and "指型 C，Capo 5" in help_[0] and help_[1] == "F"
+              and out["bars"][1]["chord"] == "C" and out["bars"][1]["chord_changes"] == [{"at_beat": 0, "chord": "C"}] and out["key"] == "F",
+              f"{chart} {head!r} {help_} {out['bars'][1]}")
+        kjs("TL.edited = false")
+        # K-12 + X-02 (player)
+        kload(clear=True)
+        x0 = kjs("return exportQuery()")
+        sel("#aKey", -3)
+        sel("#shapeKey", 0)
+        m_cap = kjs("return buildMst()")
+        py_cap = build_mst(SH.transform_timeline(F, SH.Voicing("F", -3, 2, "shape")))
+        sel("#shapeKey", "follow")
+        m_fol = kjs("return buildMst()")
+        py_fol = build_mst(SH.transform_timeline(F, SH.Voicing("F", -3, 0, "shape")))
+        check("K-12 buildMst(): capo 2 shape C -> key: C, capo: 2, shapes; follow −3 -> key: D, capo: 0 (== Python transform_timeline + build_mst)",
+              m_cap == py_cap and "key: C\n" in m_cap and "capo: 2\n" in m_cap and m_fol == py_fol and "key: D\n" in m_fol and "capo: 0\n" in m_fol,
+              "" if (m_cap, m_fol) == (py_cap, py_fol) else "\n".join([m_cap, py_cap, m_fol, py_fol]))
+        check("X-02 player exportQuery(): defaults -> '', K-03 state -> transpose=-3&capo=2&chords=shape", x0 == "" and q3 == "transpose=-3&capo=2&chords=shape", f"{x0!r} {q3!r}")
+        # K-16 (part 2) + K-13 + K-14 on a fresh page: idle -> loading -> ready, real pitch, real speed
+        check("K-16 default audio key (playing, shape / capo changed) never requests vendor/ (lazy loading)", lazy == (True, "idle"), str(lazy))
+        kload(clear=True)
+        nb = vendor_hits()
+        kjs("window.__st = []; const _ks = keysStatus; keysStatus = s => { __st.push(__keys.state); _ks(s); };")
+        kjs("audio.currentTime = 0.5; audio.play()")
+        sel("#aKey", 2)
+        ready = wait_state("ready", "error")
+        n1 = vendor_hits()
+        st = kjs("return [__st, __keys.state, __keys.stretchLag]")
+        p2 = peak_after(1.4)
+        check("K-13 audio key +2: 440 Hz sine peaks at 493.9 Hz ±1.5% (live, through the shifter)", ready and st[1] == "ready" and abs(p2 / 493.88 - 1) < 0.015, f"{p2:.2f} Hz {st}")
+        sel("#aKey", -5)
+        p5 = peak_after(1.2)
+        sel("#aKey", 0)
+        p0 = peak_after(1.2)
+        check("K-13 −5 -> 329.6 Hz ±1.5%; back to 0 -> 440 Hz ±0.5% (dry)", abs(p5 / 329.63 - 1) < 0.015 and abs(p0 / 440 - 1) < 0.005 and kjs("return __keys.stretchLag") == 0,
+              f"{p5:.2f} {p0:.2f}")
+        check("K-16 states idle -> loading -> ready; back to 0 makes no new vendor/ request", st[0] == ["loading", "ready"] and n1 > nb and vendor_hits() == n1,
+              f"{st} hits {nb}->{n1}->{vendor_hits()}")
+        print(f"  shifter latency reported: {st[2]:.0f} ms; peaks +2 {p2:.2f} / −5 {p5:.2f} / 0 {p0:.2f} Hz")
+        sel("#aKey", 2)
+        kjs("audio.currentTime = 0.5; audio.play()")
+        time.sleep(0.3)
+        c0, w0 = kjs("return audio.currentTime"), time.time()
+        time.sleep(3.0)
+        c1, w1 = kjs("return audio.currentTime"), time.time()
+        d1 = (c1 - c0) / (w1 - w0) * 3
+        kjs("const s = document.querySelector('#speed'); s.value = 0.5; s.dispatchEvent(new Event('input'))")
+        time.sleep(0.3)
+        c0, w0 = kjs("return audio.currentTime"), time.time()
+        time.sleep(3.0)
+        c1, w1 = kjs("return audio.currentTime"), time.time()
+        d2 = (c1 - c0) / (w1 - w0) * 3
+        p2s = kjs(PEAK)
+        kjs("audio.pause(); const s = document.querySelector('#speed'); s.value = 1; s.dispatchEvent(new Event('input'))")
+        check("K-14 speed unchanged by the shift: 3 s wall -> +3.0 ±0.15 s; at 0.5× -> +1.5 ±0.1 s and still 493.9 Hz ±1.5%",
+              abs(d1 - 3.0) <= 0.15 and abs(d2 - 1.5) <= 0.1 and abs(p2s / 493.88 - 1) < 0.015, f"{d1:.3f} {d2:.3f} {p2s:.2f}")
+        # K-19 (node ready, audio −3, shape C capo 2: the synth plays what a capo'd guitar sounds like = the audio key)
+        sel("#aKey", -3)
+        sel("#shapeKey", 0)
+        plucks = kjs("""ensureAudioCtx(); const res = [], _p = pluck; let cur = null;
+            pluck = (m, w, g, d) => { if(cur) cur.push(m); };
+            try{ for(let bi = 0; bi < 4; bi++){ cur = []; playStrum({t: TL.bars[bi].start + 0.01, sym: 'D'}, actx.currentTime + 0.05, 1); res.push(cur); } }
+            finally{ pluck = _p; }
+            return res;""")
+        want19 = []
+        for bi in range(4):
+            c = SH.parse_chord(SH.transpose_chord(F["bars"][bi]["chord"], -3, "D"))
+            tones = {(c[0] + x) % 12 for x in {"": (0, 4, 7), "m": (0, 3, 7)}[c[1]]}
+            want19.append((c[0], tones))
+        ok19 = kjs("return __keys.state") == "ready" and all(p and min(p) % 12 == r and {m % 12 for m in p} == tones for p, (r, tones) in zip(plucks, want19))
+        check("K-19 synth guitar: shape C + capo 2 sounds in D (lowest note = root, chord tones of the audio-key chord)", ok19, f"{plucks} {want19}")
+        # K-15 (offline, reproducible)
+        off = kd.execute_async_script("""const cb = arguments[arguments.length - 1];
+            (async () => { const u = new URL('vendor/signalsmith-stretch/SignalsmithStretch.mjs', location.href).href;
+              const SS = (await import(u)).default; SS.moduleUrl = u; const out = {};
+              for(const n of [2, -5, 6, -6]){
+                const sr = 44100, oc = new OfflineAudioContext(1, sr * 3, sr); await oc.audioWorklet.addModule(u);
+                const node = await SS(oc), b = oc.createBuffer(1, sr * 3, sr), d = b.getChannelData(0);
+                for(let i = 0; i < d.length; i++) d[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / sr);
+                const s = oc.createBufferSource(); s.buffer = b; s.connect(node); node.connect(oc.destination);
+                await node.start(0); await node.schedule({semitones: n}); s.start(0);
+                const y = (await oc.startRendering()).getChannelData(0); let zc = 0, f0 = -1, f1 = -1;
+                for(let i = sr + 1; i < y.length; i++) if(y[i - 1] < 0 && y[i] >= 0){ const x = i - 1 + y[i - 1] / (y[i - 1] - y[i]); zc++; if(f0 < 0) f0 = x; f1 = x; }
+                out[n] = (zc - 1) * sr / (f1 - f0); }
+              return out; })().then(cb, e => cb({err: String(e)}));""")
+        errs15 = {n: abs(off.get(str(n), 0) / (440 * 2 ** (n / 12)) - 1) for n in (2, -5, 6, -6)} if "err" not in off else {}
+        check("K-15 offline render (OfflineAudioContext): +2 −5 +6 −6 within 1% of 440·2^(n/12)", bool(errs15) and all(e < 0.01 for e in errs15.values()),
+              f"{off} {errs15}")
+        # K-20 (part 2: reload keeps the song's setting; another song starts from defaults; garbage is ignored)
+        kload()
+        k = keys()
+        ok20b = k["t"] == -3 and k["mode"] == "fixed" and k["pc"] == 0 and k["capo"] == 2 and "按播放後開始變調" in k["note"] and k["state"] == "idle"
+        kload("sinea")
+        ka = keys()
+        bad = []
+        for junk in ("not json", json.dumps({"v": 1, "songs": {"sinef": {"t": 99, "s": "x", "at": 1}}}), json.dumps({"v": 1, "songs": []}),
+                     json.dumps({"v": 2, "songs": {"sinef": {"t": -3, "s": 0}}}), json.dumps([1, 2]), json.dumps({"v": 1, "songs": {"sinef": {"t": -3, "s": 12}}})):
+            kjs("localStorage.setItem('autostrum.keys', arguments[0])", junk)
+            kload()
+            kk = keys()
+            if kk["t"] != 0 or kk["mode"] != "follow" or kjs("return __errs.length"):
+                bad.append((junk[:40], kk, kjs("return __errs")))
+        check("K-20 per-song memory: reload restores (play starts the shift), another song = defaults, garbage = defaults without errors",
+              ok20a and ok20b and ka["t"] == 0 and ka["mode"] == "follow" and not bad, f"{ok20a} {k} {ka} {bad[:2]}")
+        # K-08 (minor song)
+        kload("sinea")
+        rec_m = kjs("return [...document.querySelectorAll('#shapeKey optgroup')[0].querySelectorAll('option')].map(o => o.textContent.split('（')[0])")
+        minor_all = kjs("return [...document.querySelectorAll('#aKey option')].every(o => /m（/.test(o.textContent))")
+        check("K-08 minor song: recommended shapes Am / Em / Dm, every audio key minor", sorted(rec_m) == ["Am", "Dm", "Em"] and minor_all, f"{rec_m} {minor_all}")
+        # K-21 (390x844)
+        kd.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+        time.sleep(0.4)
+        m21 = kjs("""const r = ['#aKey', '#shapeKey', '#capo'].map(s => document.querySelector(s).getBoundingClientRect());
+            return {tops: r.map(x => Math.round(x.top)), widths: r.map(x => Math.round(x.width)), fit: document.documentElement.scrollWidth <= innerWidth}""")
+        kd.save_screenshot(str(shots / "player_keys_mobile.png"))
+        kd.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+        check("K-21 mobile 390x844: one control per line, selects >= 180 px, no horizontal scroll",
+              len(set(m21["tops"])) == 3 and m21["tops"] == sorted(m21["tops"]) and min(m21["widths"]) >= 180 and m21["fit"], str(m21))
+        kload()
+        kd.save_screenshot(str(shots / "player_keys_desktop.png"))
+        # K-17 (no AudioWorklet: unsupported)
+        sid = kd.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": "delete window.AudioWorkletNode;"})["identifier"]
+        try:
+            kload(clear=True)
+            k = keys()
+            dis = kjs("return ['#aKey', '#aKeyDown', '#aKeyUp'].map(s => document.querySelector(s).disabled)")
+            sel("#shapeKey", 0)
+            k2 = keys()
+            cn = chord_now(0.3)
+            check("K-17 no AudioWorklet: audio key + ± disabled with the reason; shape / capo still work", k["state"] == "unsupported" and dis == [True, True, True]
+                  and "不支援即時變調" in k["note"] and "不支援" in (kjs("return document.querySelector('#aKey').title") or "")
+                  and k2["capo"] == 5 and cn[0] == "C" and "實際：F" in cn[1], f"{k} {dis} {k2} {cn}")
+        finally:
+            kd.execute_cdp_cmd("Page.removeScriptToEvaluateOnNewDocument", {"identifier": sid})
+        # K-18 (the shifter's files are 404)
+        kload(base=B404, clear=True)
+        kjs("audio.currentTime = 0.5; audio.play()")
+        sel("#aKey", 2)
+        err = wait_state("error", timeout=10)
+        k = keys()
+        t0 = kjs("return audio.currentTime")
+        time.sleep(1.0)
+        t1 = kjs("return audio.currentTime")
+        retry = kjs("return !!document.querySelector('#keyRetry')")
+        kjs("document.querySelector('#keyRetry').click()")
+        again = kjs("return __keys.state") in ("loading", "error") and wait_state("error", timeout=10)
+        kjs("audio.pause()")
+        check("K-18 load failure: state error, back to the original key, audio still plays, 重試 shown (and retries)",
+              err and k["t"] == 0 and k["capo"] == 0 and "變調元件載入失敗" in k["note"] and retry and t1 - t0 > 0.6 and again
+              and kjs("return document.querySelector('#aKey').disabled"), f"{k} {t0:.2f}->{t1:.2f} retry={retry} again={again}")
+        # K-22 (file://)
+        kd.get((ROOT / "player.html").as_uri())
+        kd.get_log("browser")
+        kjs("document.querySelectorAll('input[type=file]').forEach(e => e.hidden = false)")
+        kd.find_element(By.ID, "fileAudio").send_keys(str(mp3))
+        kd.find_element(By.ID, "fileJson").send_keys(str(lib / "sinef" / "sinef.timeline.json"))
+        for _ in range(60):
+            if kjs("return !!TL && audio.readyState >= 1"):
+                break
+            time.sleep(0.1)
+        k = keys()
+        sel("#shapeKey", 0)
+        logs = [m["message"] for m in kd.get_log("browser") if m["level"] == "SEVERE"]
+        check("K-22 file://: audio key disabled with the file:// note, no uncaught errors", k["state"] == "unsupported" and "file://" in k["note"]
+              and kjs("return document.querySelector('#aKey').disabled") and keys()["capo"] == 5 and not logs, f"{k} {logs[:2]}")
+    finally:
+        kd.quit()
+        for p in (srv, srv404):
+            p.terminate()
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        slog.close()
+        shutil.rmtree(tmpk, ignore_errors=True)
+
+
+keys_tests()
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

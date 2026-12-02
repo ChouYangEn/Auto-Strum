@@ -44,7 +44,9 @@ API:
 
 Security (a single-user / LAN tool; see docs/api.md):
     - static files are a whitelist: the five pages + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
-    - every response has CSP (inline <script> allowed by sha256 hash only), X-Frame-Options,
+      + the exact VENDOR files (vendor/signalsmith-stretch: the audio pitch shifter, MIT)
+    - every response has CSP (inline <script> allowed by sha256 hash only; 'wasm-unsafe-eval' on the
+      player and sheet pages only, for the pitch shifter's WebAssembly), X-Frame-Options,
       nosniff, Referrer-Policy; error messages are generic, details go to the server's stderr
     - POST needs Content-Type: application/json, a plain Content-Length <= 1 MB, a same-origin Origin;
       connections that stall for --timeout seconds are closed
@@ -786,20 +788,32 @@ def library_list() -> list[dict]:
 # ------------------------------------------------------------------ static files
 
 PAGES = ("index.html", "player.html", "show.html", "download.html", "export.html")
+# third-party files the pages load (docs/licensing.md): exact paths only, no folder prefix / pattern
+VENDOR = {"/vendor/signalsmith-stretch/SignalsmithStretch.mjs": "text/javascript; charset=utf-8",
+          "/vendor/signalsmith-stretch/LICENSE.txt": "text/plain; charset=utf-8"}
+# pages that may compile WebAssembly (the audio pitch shifter in vendor/signalsmith-stretch, docs/transpose-capo.md)
+WASM_PAGES = ("player.html", "show.html")
 # library files the pages use: audio, analysis result, saved lyrics (download.html reads them back)
 LIB_PATH_RE = re.compile(r"/library/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9_-]{1,64})(\.mp3|\.timeline\.json|\.lyrics\.txt)")
 LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
 
 
 def static_file(url_path: str) -> Path | None:
-    """Whitelist of static files: the five pages and library/<slug>/<slug>{.mp3,.timeline.json,
-    .lyrics.txt}. Everything else - source, docs, .git / .venv (also as 8.3 short names like GIT~1),
-    music_answer, <slug>_work/, meta.json, symlinks, other spellings of the same file - is None."""
+    """Whitelist of static files: the five pages, the VENDOR files and library/<slug>/<slug>{.mp3,
+    .timeline.json,.lyrics.txt}. Everything else - source, docs, .git / .venv (also as 8.3 short names
+    like GIT~1), music_answer, <slug>_work/, meta.json, symlinks, other spellings of the same file - is None."""
     p = unquote(url_path)
     if p == "/":
         p = "/index.html"
     if p[1:] in PAGES:
         return ROOT / p[1:]
+    if p in VENDOR:
+        want = ROOT / p[1:]
+        try:
+            real = want.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        return real if str(real) == str(want) and real.is_file() else None
     m = LIB_PATH_RE.fullmatch(p)
     if not m or m.group(1) != m.group(2):
         return None
@@ -835,7 +849,8 @@ def page_csp(page: Path) -> str:
             hashes.append("'sha256-%s'" % base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode())
     csp = "; ".join([
         "default-src 'self'",
-        "script-src 'self' " + " ".join(hashes),
+        # 'wasm-unsafe-eval' lets WebAssembly compile (the pitch shifter's AudioWorklet); it does not allow eval()
+        "script-src 'self' " + ("'wasm-unsafe-eval' " if page.name in WASM_PAGES else "") + " ".join(hashes),
         "style-src 'self' 'unsafe-inline'",              # style="" attributes are used throughout
         "img-src 'self' data: blob: https://*.ytimg.com",  # YouTube thumbnails in the download preview
         "media-src 'self' blob:",                          # library audio, or a local file (blob:)
@@ -1249,8 +1264,8 @@ class Handler(BaseHTTPRequestHandler):
         if target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
             self._csp = page_csp(target)
-        else:
-            ctype = LIB_TYPES[target.suffix]
+        else:  # vendor files and library files get CSP_OTHER (nothing may run if opened directly)
+            ctype = VENDOR.get(unquote(path)) or LIB_TYPES[target.suffix]
         self._send_file(target, ctype)
 
     def _send_file(self, target: Path, ctype: str, extra: dict | None = None, cache: str = "no-cache"):

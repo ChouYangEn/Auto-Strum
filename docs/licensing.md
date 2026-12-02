@@ -37,7 +37,7 @@ Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn040
 
 ## 第三方套件
 
-本專案**不轉散布**任何第三方程式碼或模型：套件由使用者自己 `pip install`，模型第一次執行時自動下載。
+Python 套件由使用者自己 `pip install`，模型第一次執行時自動下載，本專案不轉散布；唯一放在 repo 內的第三方程式碼是下面「放在 repo 內」那一列。
 主要依賴都是寬鬆授權，與本專案的非商業授權不衝突：
 
 | 套件 | 授權 |
@@ -50,7 +50,13 @@ Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn040
 | yt-dlp | Unlicense |
 | madmom（選用）的預訓練模型 | CC BY-NC-SA（同樣是非商業） |
 
-日後若把第三方程式碼直接放進 repo（例如前端函式庫），要一併附上它的授權檔。
+**放在 repo 內**（隨本專案散布，附授權檔；不在 PolyForm 授權範圍內，以各自的授權為準）：
+
+| 程式碼 | 授權 | 位置 | 用途 |
+|---|---|---|---|
+| [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.3.2（npm `signalsmith-stretch`，Web Audio／WASM 版；內含 Signalsmith Linear 與 Emscripten 產生的載入程式，皆 MIT） | MIT | `vendor/signalsmith-stretch/`（`LICENSE.txt` 全文、`VERSION.txt` 來源與 sha256，檔案未修改） | 播放器與歌譜頁的音檔即時變調（[transpose-capo.md](transpose-capo.md)） |
+
+再放第三方程式碼進 repo 時同樣要附授權檔與來源版本，且不可放入 GPL 等會要求整個專案改授權的程式碼。安裝包要帶 `vendor/` 整個資料夾。
 
 ## 歌曲本身不在授權範圍內
 
