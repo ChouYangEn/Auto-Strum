@@ -1,0 +1,2330 @@
+{
+ "version": 1,
+ "song": "strum_shuffle",
+ "generator": "tests/make_test_song.py --song strum_shuffle",
+ "duration": 79.08,
+ "time_signature": 4,
+ "key": "Am",
+ "beats": [
+  1.0,
+  1.7894736842105263,
+  2.5789473684210527,
+  3.3684210526315788,
+  4.157894736842105,
+  4.932088285229202,
+  5.706281833616298,
+  6.480475382003395,
+  7.254668930390492,
+  8.018046393200875,
+  8.781423856011259,
+  9.54480131882164,
+  10.308178781632023,
+  11.0676724525181,
+  11.827166123404176,
+  12.58665979429025,
+  13.346153465176327,
+  14.10953092798671,
+  14.872908390797093,
+  15.636285853607475,
+  16.399663316417858,
+  17.173856864804954,
+  17.94805041319205,
+  18.722243961579146,
+  19.496437509966242,
+  20.28591119417677,
+  21.075384878387293,
+  21.86485856259782,
+  22.654332246808348,
+  23.459701374325128,
+  24.265070501841905,
+  25.070439629358685,
+  25.875808756875465,
+  26.693226024749315,
+  27.51064329262316,
+  28.328060560497008,
+  29.145477828370858,
+  29.967395636590037,
+  30.789313444809213,
+  31.611231253028393,
+  32.43314906124757,
+  33.25056632912142,
+  34.06798359699526,
+  34.88540086486911,
+  35.70281813274296,
+  36.50818726025974,
+  37.31355638777652,
+  38.1189255152933,
+  38.924294642810075,
+  39.7137683270206,
+  40.50324201123113,
+  41.29271569544166,
+  42.082189379652185,
+  42.85638292803928,
+  43.63057647642638,
+  44.40477002481347,
+  45.17896357320057,
+  45.94234103601095,
+  46.705718498821334,
+  47.469095961631716,
+  48.2324734244421,
+  48.99196709532817,
+  49.75146076621425,
+  50.510954437100324,
+  51.2704481079864,
+  52.03382557079678,
+  52.79720303360716,
+  53.56058049641754,
+  54.323957959227926,
+  55.09815150761502,
+  55.87234505600212,
+  56.646538604389214,
+  57.42073215277631,
+  58.21020583698684,
+  58.999679521197365,
+  59.789153205407885,
+  60.57862688961841,
+  61.38399601713519,
+  62.18936514465197,
+  62.99473427216875,
+  63.800103399685526,
+  64.61752066755938,
+  65.43493793543323,
+  66.25235520330708,
+  67.06977247118093,
+  67.89169027940011,
+  68.71360808761928,
+  69.53552589583846,
+  70.35744370405764,
+  71.1748609719315,
+  71.99227823980534,
+  72.8096955076792,
+  73.62711277555304,
+  74.43248190306983,
+  75.2378510305866,
+  76.04322015810338
+ ],
+ "downbeats": [
+  1.0,
+  4.157894736842105,
+  7.254668930390492,
+  10.308178781632023,
+  13.346153465176327,
+  16.399663316417858,
+  19.496437509966242,
+  22.654332246808348,
+  25.875808756875465,
+  29.145477828370858,
+  32.43314906124757,
+  35.70281813274296,
+  38.924294642810075,
+  42.082189379652185,
+  45.17896357320057,
+  48.2324734244421,
+  51.2704481079864,
+  54.323957959227926,
+  57.42073215277631,
+  60.57862688961841,
+  63.800103399685526,
+  67.06977247118093,
+  70.35744370405764,
+  73.62711277555304
+ ],
+ "chords": [
+  {
+   "time": 1.0,
+   "bar": 0,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 4.157894736842105,
+   "bar": 1,
+   "at_beat": 0,
+   "chord": "E"
+  },
+  {
+   "time": 7.254668930390492,
+   "bar": 2,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 10.308178781632023,
+   "bar": 3,
+   "at_beat": 0,
+   "chord": "F"
+  },
+  {
+   "time": 13.346153465176327,
+   "bar": 4,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 16.399663316417858,
+   "bar": 5,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 19.496437509966242,
+   "bar": 6,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 22.654332246808348,
+   "bar": 7,
+   "at_beat": 0,
+   "chord": "F"
+  },
+  {
+   "time": 25.875808756875465,
+   "bar": 8,
+   "at_beat": 0,
+   "chord": "C"
+  },
+  {
+   "time": 29.145477828370858,
+   "bar": 9,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 32.43314906124757,
+   "bar": 10,
+   "at_beat": 0,
+   "chord": "F"
+  },
+  {
+   "time": 35.70281813274296,
+   "bar": 11,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 38.924294642810075,
+   "bar": 12,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 42.082189379652185,
+   "bar": 13,
+   "at_beat": 0,
+   "chord": "E"
+  },
+  {
+   "time": 45.17896357320057,
+   "bar": 14,
+   "at_beat": 0,
+   "chord": "F"
+  },
+  {
+   "time": 48.2324734244421,
+   "bar": 15,
+   "at_beat": 0,
+   "chord": "G"
+  },
+  {
+   "time": 51.2704481079864,
+   "bar": 16,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 54.323957959227926,
+   "bar": 17,
+   "at_beat": 0,
+   "chord": "E"
+  },
+  {
+   "time": 57.42073215277631,
+   "bar": 18,
+   "at_beat": 0,
+   "chord": "Dm"
+  },
+  {
+   "time": 60.57862688961841,
+   "bar": 19,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 63.800103399685526,
+   "bar": 20,
+   "at_beat": 0,
+   "chord": "E"
+  },
+  {
+   "time": 67.06977247118093,
+   "bar": 21,
+   "at_beat": 0,
+   "chord": "E"
+  },
+  {
+   "time": 70.35744370405764,
+   "bar": 22,
+   "at_beat": 0,
+   "chord": "Am"
+  },
+  {
+   "time": 73.62711277555304,
+   "bar": 23,
+   "at_beat": 0,
+   "chord": "Am"
+  }
+ ],
+ "lyrics": [
+  {
+   "section": "Verse",
+   "line": "風吹過小山坡",
+   "words": [
+    {
+     "text": "風",
+     "start": 7.2547
+    },
+    {
+     "text": "吹",
+     "start": 8.018
+    },
+    {
+     "text": "過",
+     "start": 8.7814
+    },
+    {
+     "text": "小",
+     "start": 9.5448
+    },
+    {
+     "text": "山",
+     "start": 10.3082
+    },
+    {
+     "text": "坡",
+     "start": 11.0677
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "我們走在月光下",
+   "words": [
+    {
+     "text": "我",
+     "start": 13.3462
+    },
+    {
+     "text": "們",
+     "start": 14.1095
+    },
+    {
+     "text": "走",
+     "start": 14.8729
+    },
+    {
+     "text": "在",
+     "start": 15.6363
+    },
+    {
+     "text": "月",
+     "start": 16.3997
+    },
+    {
+     "text": "光",
+     "start": 17.1739
+    },
+    {
+     "text": "下",
+     "start": 17.9481
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "把昨天輕輕放下",
+   "words": [
+    {
+     "text": "把",
+     "start": 19.4964
+    },
+    {
+     "text": "昨",
+     "start": 20.2859
+    },
+    {
+     "text": "天",
+     "start": 21.0754
+    },
+    {
+     "text": "輕",
+     "start": 21.8649
+    },
+    {
+     "text": "輕",
+     "start": 22.6543
+    },
+    {
+     "text": "放",
+     "start": 23.4597
+    },
+    {
+     "text": "下",
+     "start": 24.2651
+    }
+   ]
+  },
+  {
+   "section": "Verse",
+   "line": "明天會更好",
+   "words": [
+    {
+     "text": "明",
+     "start": 25.8758
+    },
+    {
+     "text": "天",
+     "start": 26.6932
+    },
+    {
+     "text": "會",
+     "start": 27.5106
+    },
+    {
+     "text": "更",
+     "start": 28.3281
+    },
+    {
+     "text": "好",
+     "start": 29.1455
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "心裡有一首歌",
+   "words": [
+    {
+     "text": "心",
+     "start": 32.4331
+    },
+    {
+     "text": "裡",
+     "start": 33.2506
+    },
+    {
+     "text": "有",
+     "start": 34.068
+    },
+    {
+     "text": "一",
+     "start": 34.8854
+    },
+    {
+     "text": "首",
+     "start": 35.7028
+    },
+    {
+     "text": "歌",
+     "start": 36.5082
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "唱給遠方的你",
+   "words": [
+    {
+     "text": "唱",
+     "start": 38.9243
+    },
+    {
+     "text": "給",
+     "start": 39.7138
+    },
+    {
+     "text": "遠",
+     "start": 40.5032
+    },
+    {
+     "text": "方",
+     "start": 41.2927
+    },
+    {
+     "text": "的",
+     "start": 42.0822
+    },
+    {
+     "text": "你",
+     "start": 42.8564
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "雨停了天就亮",
+   "words": [
+    {
+     "text": "雨",
+     "start": 45.179
+    },
+    {
+     "text": "停",
+     "start": 45.9423
+    },
+    {
+     "text": "了",
+     "start": 46.7057
+    },
+    {
+     "text": "天",
+     "start": 47.4691
+    },
+    {
+     "text": "就",
+     "start": 48.2325
+    },
+    {
+     "text": "亮",
+     "start": 48.992
+    }
+   ]
+  },
+  {
+   "section": "Chorus",
+   "line": "一路有你陪伴",
+   "words": [
+    {
+     "text": "一",
+     "start": 51.2704
+    },
+    {
+     "text": "路",
+     "start": 52.0338
+    },
+    {
+     "text": "有",
+     "start": 52.7972
+    },
+    {
+     "text": "你",
+     "start": 53.5606
+    },
+    {
+     "text": "陪",
+     "start": 54.324
+    },
+    {
+     "text": "伴",
+     "start": 55.0982
+    }
+   ]
+  },
+  {
+   "section": "Bridge",
+   "line": "抬頭看滿天星",
+   "words": [
+    {
+     "text": "抬",
+     "start": 57.4207
+    },
+    {
+     "text": "頭",
+     "start": 58.2102
+    },
+    {
+     "text": "看",
+     "start": 58.9997
+    },
+    {
+     "text": "滿",
+     "start": 59.7892
+    },
+    {
+     "text": "天",
+     "start": 60.5786
+    },
+    {
+     "text": "星",
+     "start": 61.384
+    }
+   ]
+  },
+  {
+   "section": "Bridge",
+   "line": "每一顆都在閃",
+   "words": [
+    {
+     "text": "每",
+     "start": 63.8001
+    },
+    {
+     "text": "一",
+     "start": 64.6175
+    },
+    {
+     "text": "顆",
+     "start": 65.4349
+    },
+    {
+     "text": "都",
+     "start": 66.2524
+    },
+    {
+     "text": "在",
+     "start": 67.0698
+    },
+    {
+     "text": "閃",
+     "start": 67.8917
+    }
+   ]
+  },
+  {
+   "section": "Outro",
+   "line": "讓我們一起唱",
+   "words": [
+    {
+     "text": "讓",
+     "start": 70.3574
+    },
+    {
+     "text": "我",
+     "start": 71.1749
+    },
+    {
+     "text": "們",
+     "start": 71.9923
+    },
+    {
+     "text": "一",
+     "start": 72.8097
+    },
+    {
+     "text": "起",
+     "start": 73.6271
+    },
+    {
+     "text": "唱",
+     "start": 74.4325
+    }
+   ]
+  }
+ ],
+ "strums": [
+  {
+   "time": 1.0091,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 1.2577,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 1.5206,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 1.7939,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 2.0597,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 2.3092,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 2.5805,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 2.8448,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 3.1026,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 3.3701,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 3.6367,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 3.9017,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 0,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 4.1555,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 4.4137,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 4.6738,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 4.9296,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 5.1971,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 5.4368,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 5.7023,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 5.9763,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 6.2205,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 6.4819,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 6.734,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 6.9865,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 1,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 7.2552,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 7.7642,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 2,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 8.0159,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 8.5269,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 5,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 8.7759,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 9.29,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 9.5449,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 10.0505,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 2,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 10.309,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 10.8158,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 2,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 11.0582,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 11.5693,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 11.8342,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 12.3377,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 12.5857,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 13.1039,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 3,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 13.3487,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 13.8503,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 2,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 14.1105,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 14.6231,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 5,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 14.8703,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 15.3852,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 8,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 15.6259,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 16.1458,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 4,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 16.3974,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 16.9194,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 2,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 17.1707,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 17.6917,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 5,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 17.9509,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 18.4651,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 18.7102,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 19.2488,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 5,
+   "slot": 11,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 19.4947,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 20.0309,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 2,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 20.2966,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 20.8135,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 21.0698,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 21.5953,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 8,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 21.8681,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 22.3865,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 6,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 22.6505,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 23.1945,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 2,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 23.46,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 23.9934,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 24.2626,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 24.8004,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 25.0751,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 25.6106,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 7,
+   "slot": 11,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 25.8767,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 26.4149,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 2,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 26.6971,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 27.2409,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 5,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 27.5097,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 28.0516,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 28.3219,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 28.8776,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 8,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 29.1465,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 29.6873,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 2,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 29.9587,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 30.5186,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 30.7903,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 31.3399,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 8,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 31.6106,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 32.1585,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 9,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 32.4211,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 33.2449,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 33.7928,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 5,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 34.0622,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 34.6122,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 34.8929,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 35.4398,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 10,
+   "slot": 11,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 35.7025,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 36.5049,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 37.0445,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 37.31,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 37.8562,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 38.1214,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 38.6672,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 11,
+   "slot": 11,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 38.92,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 39.72,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 40.2386,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 40.5101,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 41.0269,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 8,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 41.2947,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 41.8187,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 12,
+   "slot": 11,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 42.0758,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 42.8542,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 43.3677,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 5,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 43.6348,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 44.1485,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 44.4052,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 44.9205,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 13,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 45.1842,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 45.9433,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 46.4608,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 46.7012,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 47.2244,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 47.4698,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 47.9831,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 14,
+   "slot": 11,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 48.2344,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 48.9944,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 49.4985,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 5,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 49.7524,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 50.2579,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 50.5191,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 51.0089,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 15,
+   "slot": 11,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 51.2728,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 52.03,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 3,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 52.5362,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 5,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 52.7958,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 6,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 53.3051,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 8,
+   "grid": 12,
+   "strings": 4
+  },
+  {
+   "time": 53.5571,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 9,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 54.0641,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 16,
+   "slot": 11,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 54.3197,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 0,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 55.0938,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 3,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 55.6162,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 5,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 55.8734,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 6,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 56.3888,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 8,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 56.6484,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 9,
+   "grid": 12,
+   "strings": 6
+  },
+  {
+   "time": 57.16,
+   "dir": "U",
+   "kind": "strum",
+   "bar": 17,
+   "slot": 11,
+   "grid": 12,
+   "strings": 3
+  },
+  {
+   "time": 57.42,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 57.6871,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 57.9445,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 58.214,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 58.4795,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 58.7349,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 59.0064,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 59.2571,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 59.5211,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 59.7922,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 60.056,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 60.3156,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 18,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 60.5679,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 60.8501,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 61.1064,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 61.3797,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 61.6467,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 61.9233,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 62.1863,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 62.46,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 62.7284,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 62.9884,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 63.2571,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 63.5336,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 19,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 63.8035,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 64.0675,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 64.3355,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 64.62,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 64.8923,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 65.1594,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 65.4411,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 65.7176,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 65.9794,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 66.2564,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 66.5132,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 66.7955,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 20,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 67.0585,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 0,
+   "grid": 12
+  },
+  {
+   "time": 67.3478,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 1,
+   "grid": 12
+  },
+  {
+   "time": 67.6201,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 2,
+   "grid": 12
+  },
+  {
+   "time": 67.8942,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 3,
+   "grid": 12
+  },
+  {
+   "time": 68.1675,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 4,
+   "grid": 12
+  },
+  {
+   "time": 68.4404,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 5,
+   "grid": 12
+  },
+  {
+   "time": 68.7088,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 6,
+   "grid": 12
+  },
+  {
+   "time": 68.9921,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 7,
+   "grid": 12
+  },
+  {
+   "time": 69.2554,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 8,
+   "grid": 12
+  },
+  {
+   "time": 69.5384,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 9,
+   "grid": 12
+  },
+  {
+   "time": 69.8079,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 10,
+   "grid": 12
+  },
+  {
+   "time": 70.0941,
+   "dir": null,
+   "kind": "pluck",
+   "bar": 21,
+   "slot": 11,
+   "grid": 12
+  },
+  {
+   "time": 70.3655,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 22,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  },
+  {
+   "time": 73.6242,
+   "dir": "D",
+   "kind": "strum",
+   "bar": 23,
+   "slot": 0,
+   "grid": 12,
+   "strings": 5
+  }
+ ],
+ "sections": [
+  {
+   "name": "Intro",
+   "start": 1.0,
+   "end": 7.255,
+   "style": "arpeggio",
+   "grid": 12
+  },
+  {
+   "name": "Verse",
+   "start": 7.255,
+   "end": 32.433,
+   "style": "strum",
+   "pattern": "D-UD-UD-UD-U",
+   "grid": 12
+  },
+  {
+   "name": "Chorus",
+   "start": 32.433,
+   "end": 57.421,
+   "style": "strum",
+   "pattern": "D--D-UD-UD-U",
+   "grid": 12
+  },
+  {
+   "name": "Bridge",
+   "start": 57.421,
+   "end": 70.357,
+   "style": "arpeggio",
+   "grid": 12
+  },
+  {
+   "name": "Outro",
+   "start": 70.357,
+   "end": 76.849,
+   "style": "strum",
+   "pattern": "D-----------",
+   "grid": 12
+  }
+ ]
+}
