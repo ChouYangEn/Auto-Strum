@@ -8,6 +8,9 @@
 ## [Unreleased]
 
 ### Added
+- 移調／Capo 重新設計：播放器與歌譜頁改成「音檔 Key」（真的變調，−6～+6，速度不變，可和 0.5× 一起用）、「指型」（推薦 C／G／D／A／E、Am／Em／Dm）
+  與自動算出的 Capo（0～11，8 以上標「太高」並建議指型）；設定每首歌記住、兩頁共用。音檔即時變調用 Signalsmith Stretch 1.3.2（MIT，`vendor/`）。
+  有 Capo 時和弦譜與修改和弦用指型；合成吉他以指型＋Capo 發聲；`.mst` 有 Capo 時寫指型；匯出頁可由 `?transpose=&capo=&chords=` 帶入設定
 - 樂譜匯出：PDF、PNG（一張長圖）、HTML（單檔）、ChordPro；可移調、Capo、指型／實際音、字級、欄數、紙張、和弦圖、頁尾版權文字。
   PDF／PNG 用電腦內建的 Edge／Chrome 在背景產生，找不到時改用瀏覽器列印
 - 歌詞匯出：OpenLyrics XML（OpenLP／FreeShow；段落、演唱順序、可選和弦）、PowerPoint PPTX（16:9 黑底大字、每頁 2 行、純靜態）、SRT 字幕；「交給放映同工」組合
@@ -50,6 +53,7 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 匯出 Capo 上限從 9 改為 11；player／show 的 CSP 加 `'wasm-unsafe-eval'`（音檔變調的 WASM）
 - 刷法偵測改為逐格打分：段落格線（8／16／三連音、swing，不再全曲單一格線）；方向以鐘擺＋「有沒有重打低音弦」的聲音證據，有明確交替參考段時可抓全下刷；
   新增悶音（實驗性）與分解 vs 刷奏判斷；刷點時間對齊第一條弦；吉他只是鋪底時給低信心。
   合成歌 L1 刷點 F1 76→98%、方向 86→95%；L2 F1 52→87%、段落逐格 51→87%；GuitarSet 刷奏 F1 67→79%

@@ -18,7 +18,7 @@
 | 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法偵測 | `feat/strum-detect` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法第二輪：依歌詞段落切格線、補足 CP2 段落指標、分離可重現 | `feat/strum-sections` | `../chord_catcher-strum-sections` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 刷法 UI 測試修正：分析產生的 timeline（如 Pre-Chorus）讓 E2E 失敗 | `hotfix/strum-ui-real-timeline` | | | 待辦 | 2026-12-02 | 等 transpose-capo（同檔 player/show 與其測試） |
+| 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | `../chord_catcher-export-entry` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
@@ -27,8 +27,7 @@
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 移調／Capo 重設計 | `feat/transpose-capo` | `../chord_catcher-transpose-capo` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-transpose-capo-design.md） | 2026-12-02 | |
-| 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
+| 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 
 ## 已決定
 
