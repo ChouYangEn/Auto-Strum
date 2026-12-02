@@ -1,31 +1,46 @@
 # 開發進度
 
-協調流程：parallel-dev-orchestrator（規劃 → 使用者核准 → core → 平行軌道 → 檢查節點）。合併一律 `git merge --no-ff`。
+協調流程：parallel-dev-orchestrator（規劃 → 核准 → core → 平行軌道 → 檢查節點）。合併一律 `git merge --no-ff`。
+2026-12-02 使用者指示「全部先 auto approve，直接開發完再一起看」：以下待決事項一律採規劃者推薦方案。
 
-## 目前任務
+規劃書：[刷法分析](docs/plans/2026-12-strum-analysis.md)、[打包與匯出](docs/plans/2026-12-packaging-export.md)；調查：[教會放映](docs/research/worship-presentation.md)。
 
-1. 刷法自動分析 + 4/4 三刷 bug
-2. 架成網站的評估 + 安全性檢查
-3. exe 安裝包、匯出功能（樂譜／音樂／歌詞）、匯出頁面
+## 軌道
+
+實作與檢查一律 Opus 5.5 extra-high（xhigh）；規劃 Fable（medium）。
 
 | 軌道 | 分支 | worktree 路徑 | 負責 agent | 狀態 | 最後更新 | 阻塞原因 |
 |---|---|---|---|---|---|---|
-| 規劃：刷法分析與三刷 bug | —（不改 repo） | — | Fable（medium）規劃者 | 完成（計畫在 scratchpad/plan-strum.md，待整合） | 2026-12-02 | |
-| 調查：教會敬拜放映軟體與匯入格式 | —（只調查） | — | Sonnet 5.5（medium） | 完成（報告在 scratchpad/worship-presentation-research.md；匯入格式已轉給匯出規劃者） | 2026-12-02 | |
-| 評估：架站可行性與安全性檢查 | —（只檢查） | — | Opus 5.5（medium） | 完成（報告在 scratchpad/security-review.md，待整合） | 2026-12-02 | |
-| 規劃與 UI 設計：exe 打包、匯出、匯出頁 | —（不改 repo） | — | Fable（medium）規劃者／設計者 | 進行中 | 2026-12-02 | |
-
-三份結果回來後，由協調者整合成一份總計畫（統一軌道、檔案範圍、合併順序），交使用者核准後才開工。
+| 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | `../chord_catcher-hotfix-bars` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | `../chord_catcher-security` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | `../chord_catcher-deps` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | | | 待辦 | 2026-12-02 | 等 bar-regularize |
+| 刷法測試平台、偵測、段落樣式 | `feat/strum-testbed`、`feat/strum-detect`、`feat/strum-pattern` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
+| 刷法 UI | `feat/strum-ui` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
+| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
+| 匯出核心（export.html、API、docs/scope.md） | `feat/export-core` | | | 待辦 | 2026-12-02 | 等 security（server.py、index.html） |
+| 匯出：樂譜／歌詞／影音 | `feat/export-sheet`、`feat/export-lyrics`、`feat/export-media` | | | 待辦 | 2026-12-02 | 等匯出核心 |
+| 安裝包 | `feat/packaging` | | | 待辦 | 2026-12-02 | 等 deps、匯出核心 |
+| 移調／Capo 重設計 | `feat/transpose-capo` | | | 待辦 | 2026-12-02 | 等 strum-ui（同檔 player/show） |
+| 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
+| 首頁四步驟文案 | （併入 `feat/export-core`） | | | 待辦 | 2026-12-02 | 等 security（index.html） |
 
 ## 已決定
 
-- 2026-12-02 產品邊界：AutoStrum 只做「分析＋樂手練習」。教會放映功能（動態背景、多螢幕、排歌單、現場操作）不放進本專案，只輸出放映軟體能用的格式；`show.html` 放映模式維持現狀、不再擴充。這條邊界要寫成 `docs/scope.md`，排進總計畫的文件工作。
+- 產品邊界：AutoStrum 只做「分析＋樂手練習」；放映功能不進本專案，只輸出格式；`show.html` 放映模式維持現狀不擴充（寫成 `docs/scope.md`）。
+- 授權：PolyForm Noncommercial 1.0.0；不可把 GPL 程式碼放進 repo。
+- 文案：README 標題下一句話版（「0 AI token 費用」）；首頁使用教學最上方放四步驟版。
+- 刷法（規劃書待決 1–10，採推薦）：預設顯示段落代表刷法、逐小節實際刷點為實驗模式；分離只用 `htdemucs_6s` 且保留 htdemucs 給人聲；先做 DSP 版，ML backend（Klangio）延後、不採用未確認授權的權重；殘留不規則小節照實顯示並標示；提供「只重算小節」不蓋掉手改和弦；分支命名改 `core/` `feat/` `hotfix/` 並更新 docs/development.md；`feat/chords-stems` 這輪做但不擋發版。
+- 刷法真歌驗收（CP4）：需要使用者提供並標註 3 首以上明確刷奏的歌 → 留到使用者回來時處理；先以合成歌與現有三首驗證。
+- 打包與匯出（規劃書待決 1–13，採推薦）：小安裝包（內嵌 Python）＋首次啟動下載元件＋Inno Setup；無顯卡用 Whisper medium；先不買簽章憑證；曲庫放 `文件\AutoStrum\library`；MP4 先做「音樂＋字幕影片」、原影片第二順位；PDF/PNG 用系統瀏覽器背景產生；PPTX 每頁 2 行不含和弦；播放器改的和弦先支援上傳、再加「存回曲庫」；有 Capo 時 ChordPro 預設寫指型（可選實際音）；啟動是小控制視窗＋預設瀏覽器；做 wav2vec2 單一權重修正；頁尾版權文字欄位預設空白；發成 0.2.0。
+- 移調／Capo：音檔變調用方式 A（瀏覽器 Signalsmith Stretch，MIT）；有 Capo 時 `.mst` 寫指型。
 
-## 待使用者決定
+## 待使用者回來時確認
 
-- 實作者設定：skill 預設 Opus 5.5 medium，使用者指定 Opus 5.5 extra-high（xhigh），待規劃審核時確認。
-- 移調／Capo 重設計：音檔變調方式 A（瀏覽器 Signalsmith）或 B（伺服器），見 [docs/transpose-capo.md](docs/transpose-capo.md)。
+- 刷法真歌標註（CP4）。
+- 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
 
-- Agent 工具只能指定 `fable`（目前對應的 Fable 版本），無法指定 5.1；規劃者實際使用 `fable` + `medium`。
+- Agent 工具只能指定 `fable`，無法指定 5.1；規劃者實際使用 `fable` + `medium`。
+- 安全審查報告在漏洞修好合併後才放進 `docs/`，避免修好前公開漏洞細節。
