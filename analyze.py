@@ -103,7 +103,7 @@ def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, section
         secs["patterns"] = time.time() - t
     except Exception as e:  # noqa: BLE001 - strum analysis is optional, the rest of the timeline is not
         log(f"  strum analysis failed: {type(e).__name__}: {str(e)[:200]}")
-        meta.update(source="none", reason="error", error=f"{type(e).__name__}: {str(e)[:200]}")
+        meta.update(source="none", reason="error", error=type(e).__name__)  # no message: it may hold local paths
         result = None
         patterns = [P.fallback(args.strum, ts, "error") for _ in sections]
     meta["seconds"] = {k: round(v, 1) for k, v in secs.items()}

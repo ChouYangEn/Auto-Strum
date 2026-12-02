@@ -22,7 +22,8 @@ Metrics
              the overlap): slot accuracy of the analyser's guess (`detected`, or the pattern of an
              auto section; sections without a guess are left out and counted in "guessed"), slot
              accuracy of what the player shows (strum_user > auto > the song's default), grid hit
-             rate, and the shown accuracy split by confidence level (calibration)
+             rate, and the shown accuracy split by what was shown: auto high / auto medium /
+             preset (the default) / user (calibration: high should beat medium)
   schema     the timeline's strum fields follow docs/strum.md (exit code 1 if not)
 Slot accuracy compares symbols (D U X B -) slot by slot; when the grids differ, both patterns
 are laid on the common finer grid and every position where either has a slot counts.
@@ -163,7 +164,7 @@ def section_metrics(truth, pred, ts):
                 da = slot_accuracy(s["pattern"], tg, det, dg, ts)[0]
             shown = resolve_section_strum(p, pred["default"], ts)
             sa = slot_accuracy(s["pattern"], tg, shown["pattern"], shown["grid"], ts)[0]
-            level = "user" if shown["source"] == "user" else (st or {}).get("level", "low")
+            level = {"user": "user", "preset": "preset"}.get(shown["source"]) or (st or {}).get("level", "low")
             mine.append((w, da, sa, None if dg is None else dg == tg, level, p, det, dg, shown))
         pairs += [m[:5] for m in mine]
         if not mine:
@@ -189,7 +190,7 @@ def section_metrics(truth, pred, ts):
             "shown_acc": wmean([(p[0], p[2]) for p in pairs]),
             "grid_acc": wmean([(p[0], None if p[3] is None else float(p[3])) for p in pairs]),
             "by_level": {lv: wmean([(p[0], p[2]) for p in pairs if p[4] == lv])
-                         for lv in ("high", "medium", "low", "user") if any(p[4] == lv for p in pairs)},
+                         for lv in ("high", "medium", "low", "preset", "user") if any(p[4] == lv for p in pairs)},
             "rows": rows}
 
 
