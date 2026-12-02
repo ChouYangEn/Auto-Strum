@@ -93,7 +93,7 @@ def clean_text(s, maxlen: int = 200, oneline: bool = True) -> str:
 class Option:
     """One setting of a format. The page renders it; the server validates every request against it.
 
-    type      bool | choice | int | text | transpose (-11..11 semitones) | capo (0..9)
+    type      bool | choice | int | text | transpose (-11..11 semitones) | capo (0..11)
     choices   for choice (and to label int): [(value, label)] or [{"value", "label", "disabled": reason}]
     when      show only when another option matches: {"id": "capo", "ne": 0} / {"id": "x", "eq": v} /
               {"id": "x", "in": [..]}  (the server still accepts the value; it is just hidden)
@@ -122,7 +122,7 @@ class Option:
             self.min, self.max = (-11 if self.min is None else self.min), (11 if self.max is None else self.max)
             self.default = 0 if self.default is None else self.default
         if self.type == "capo":
-            self.min, self.max = (0 if self.min is None else self.min), (9 if self.max is None else self.max)
+            self.min, self.max = (0 if self.min is None else self.min), (11 if self.max is None else self.max)
             self.default = 0 if self.default is None else self.default
         if self.type == "bool":
             self.default = bool(self.default)
