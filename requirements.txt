@@ -24,6 +24,9 @@ pypinyin>=0.50,<1                   # homophone-aware matching of ASR text to ly
 yt-dlp                              # YouTube audio download; deliberately unpinned (update often: pip install -U yt-dlp)
 imageio-ffmpeg>=0.5,<1              # bundled ffmpeg binary for yt-dlp's mp3 conversion (no system ffmpeg needed)
 
+# ---- export page (export.html); without it only the PowerPoint format is unavailable
+python-pptx>=1.0,<2                 # lyrics slides (.pptx); MIT, brings lxml, XlsxWriter, Pillow
+
 # ---- optional backends (need a C compiler / extra binaries; used automatically if present)
 # madmom (beats+chords):  pip install cython && pip install git+https://github.com/CPJKU/madmom
 # Chordino:               pip install vamp  + install the "NNLS Chroma" Vamp plugin (nnls-chroma.dll/.so)

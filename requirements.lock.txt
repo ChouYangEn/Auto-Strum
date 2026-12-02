@@ -68,6 +68,7 @@ librosa==0.11.0                             # via requirements.txt
 lightning==2.6.6                            # via pyannote-audio
 lightning-utilities==0.15.3                 # via lightning, pytorch-lightning, torchmetrics
 llvmlite==0.50.0                            # via numba
+lxml==6.2.1                                 # via python-pptx
 Mako==1.4.3                                 # via alembic
 markdown-it-py==4.3.0                       # via rich
 MarkupSafe==3.0.3                           # via jinja2, mako
@@ -97,7 +98,7 @@ opentelemetry-semantic-conventions==0.66b2  # via opentelemetry-sdk
 optuna==5.1.0                               # via pyannote-pipeline
 packaging==26.4                             # via huggingface-hub, lazy-loader, lightning (+9)
 pandas==3.1.1                               # via pyannote-core, pyannote-database, pyannote-metrics (+1)
-pillow==13.0.0                              # via matplotlib, torchvision
+pillow==13.0.0                              # via matplotlib, python-pptx, torchvision
 platformdirs==4.14.8                        # via pooch
 pooch==1.9.0                                # via librosa
 primePy==1.3                                # via torch-pitch-shift
@@ -114,6 +115,7 @@ Pygments==2.21.0                            # via rich
 pyparsing==3.3.3                            # via matplotlib
 pypinyin==0.55.0                            # via requirements.txt
 python-dateutil==4.0.0                      # via matplotlib, pandas
+python-pptx==1.0.2                          # via requirements.txt
 pytorch-lightning==2.6.6                    # via lightning
 pytorch-metric-learning==2.9.0              # via pyannote-audio
 PyYAML==6.0.4                               # via ctranslate2, demucs, huggingface-hub (+7)
@@ -138,10 +140,11 @@ torchcodec==0.7.0                           # via pyannote-audio, whisperx
 torchmetrics==1.9.0                         # via lightning, pyannote-audio, pytorch-lightning
 tqdm==4.70.1                                # via demucs, faster-whisper, huggingface-hub (+7)
 transformers==4.57.6                        # via requirements.txt
-typing_extensions==4.16.0                   # via aiohttp, aiosignal, alembic (+15)
+typing_extensions==4.16.0                   # via aiohttp, aiosignal, alembic (+16)
 tzdata==2026.6                              # via pandas, python-dateutil
 urllib3==2.8.0                              # via requests
 whisperx==3.8.6                             # via requirements.txt
+xlsxwriter==3.3.5                           # via python-pptx
 yarl==1.25.1                                # via aiohttp
 yt-dlp==2026.11.23                          # via requirements.txt
 
