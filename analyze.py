@@ -1,10 +1,13 @@
 #!/usr/bin/env python
 """AutoStrum analysis (stage A).
 
-    python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu]
+    python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu] [--strum-analysis on|off]
 
 Outputs <stem>.timeline.json, <stem>.lrc, <stem>.ass, <stem>.mst next to the song (or in
 --out-dir). Intermediate stems and caches go to <out-dir>/<stem>_work/.
+Steps: A1 vocal separation, A2 beats / bars, A4 lyrics alignment, A3 chords, A5 strum analysis
+(htdemucs_6s guitar stem -> strokes per bar + a pattern per section, see docs/strum.md;
+--strum-analysis off leaves the timeline exactly as without it).
 """
 from __future__ import annotations
 
@@ -56,6 +59,73 @@ def _save(path: Path, data, key=None):
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
+def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, sections):
+    """Step A5: htdemucs_6s guitar stem -> strokes per bar (autostrum.strum) -> a pattern per
+    section (autostrum.strum_pattern). Never fails the analysis: on any error the sections fall
+    back to the song's default pattern and strum_analysis says why.
+    Returns (strum_analysis dict, [SectionStrum], StrumResult | None)."""
+    from autostrum import strum as S
+    from autostrum import strum_pattern as P
+
+    meta = {"version": 1, "source": "none", "backend": S.BACKEND, "pattern_backend": P.BACKEND,
+            "separation": "htdemucs_6s"}
+    secs = {}
+    try:
+        from autostrum.separate import separate_stems
+
+        t = time.time()
+        stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s",
+                                     shifts=args.shifts, force=args.force, log=log)
+        secs["separation"] = time.time() - t
+        gp = info["guitar"]
+        meta.update(guitar_presence=gp["presence"], guitar_share=gp["share"],
+                    guitar_activity=gp["activity"], stem_shares=gp["shares"])
+        log(f"  guitar stem: energy share {100 * gp['share']:.1f}%, active {100 * gp['activity']:.0f}% "
+            f"-> presence {gp['presence']:.2f} ({'usable' if gp['present'] else 'no usable guitar'})")
+        result = None
+        if gp["present"]:
+            t = time.time()
+            timing = [(b["beats"], b["end"], b.get("beat_offset", 0)) for b in bars]
+            key = _code("strum", "grid") + hashlib.sha1(json.dumps([ts, timing]).encode()).hexdigest()[:10]
+            sc = None if args.force else _cache(work / "strums.json", [stems["guitar"]], key=key)
+            if sc:
+                log("  [cache] strums.json")
+                result = S.StrumResult.from_cache(sc["result"])
+            else:
+                result = S.detect_strums(stems["guitar"], bars, ts, presence=gp, log=log)
+                _save(work / "strums.json", {"result": result.to_cache()}, key=key)
+            secs["detection"] = time.time() - t
+            meta.update(source="guitar_stem", grid=result.grid, swing=result.swing)
+        else:
+            meta["reason"] = "no_guitar"
+        t = time.time()
+        patterns = P.summarize_sections(sections, bars, result, ts, args.strum, presence=gp)
+        secs["patterns"] = time.time() - t
+    except Exception as e:  # noqa: BLE001 - strum analysis is optional, the rest of the timeline is not
+        log(f"  strum analysis failed: {type(e).__name__}: {str(e)[:200]}")
+        meta.update(source="none", reason="error", error=f"{type(e).__name__}: {str(e)[:200]}")
+        result = None
+        patterns = [P.fallback(args.strum, ts, "error") for _ in sections]
+    meta["seconds"] = {k: round(v, 1) for k, v in secs.items()}
+    auto = sum(1 for p in patterns if p.source == "auto")
+    log(f"  sections: {auto}/{len(patterns)} with a detected pattern, the rest use {args.strum}")
+    return meta, patterns, result
+
+
+def attach_strum(tl: dict, meta: dict, patterns, result):
+    """Write A5's result into the timeline (docs/strum.md): strum_analysis right after
+    "analysis", sections[i].strum, and bars[i].strum when there is a stroke detection."""
+    items = list(tl.items())
+    at = next(i for i, (k, _) in enumerate(items) if k == "analysis") + 1
+    tl.clear()
+    tl.update(items[:at] + [("strum_analysis", meta)] + items[at:])
+    for s, p in zip(tl["sections"], patterns):
+        s["strum"] = p.to_json()
+    if result is not None:
+        for b, r in zip(tl["bars"], result.bars):
+            b["strum"] = r.to_json()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("audio", type=Path, help="mp3 / wav / flac")
@@ -76,6 +146,8 @@ def main(argv=None):
     ap.add_argument("--demucs-model", default="htdemucs")
     ap.add_argument("--shifts", type=int, default=1, help="demucs test-time shifts (quality vs time)")
     ap.add_argument("--strum", default=DEFAULT_STRUM)
+    ap.add_argument("--strum-analysis", default="on", choices=["on", "off"],
+                    help="A5: detect strums on the htdemucs_6s guitar stem (off: no strum fields in the timeline)")
     ap.add_argument("--capo", type=int, default=0)
     ap.add_argument("--force", action="store_true", help="ignore caches")
     args = ap.parse_args(argv)
@@ -189,6 +261,15 @@ def main(argv=None):
                 c["chord"] = respell(c["chord"], key)
             b["chord"] = b["chord_changes"][0]["chord"]
     log(f"  key: {key or '-'}")
+    sections = compute_sections(lyrics, bars, duration)
+
+    # ---------------- A5 strum analysis
+    strum = None
+    if args.strum_analysis == "on":
+        t0 = time.time()
+        log("[A5] strum analysis (htdemucs_6s guitar stem)")
+        strum = strum_analysis(audio, work, device, args, bars, ts, sections)
+        timings["A5_strum"] = time.time() - t0
 
     tl = {
         "version": 1,
@@ -203,10 +284,12 @@ def main(argv=None):
         "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend,
                      "device": device, "generator": f"AutoStrum {__version__}",
                      "seconds": {k: round(v, 1) for k, v in timings.items()}},
-        "sections": compute_sections(lyrics, bars, duration),
+        "sections": sections,
         "bars": bars,
         "lyrics": lyrics,
     }
+    if strum is not None:
+        attach_strum(tl, *strum)
     base = str(out_dir / stem)
     write_timeline(Path(base + ".timeline.json"), tl)
     write_lrc(Path(base + ".lrc"), tl)
