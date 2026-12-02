@@ -11,6 +11,7 @@ python analyze.py tests/data/test_song.wav tests/data/test_song.lyrics.txt --out
 python tests/evaluate.py tests/out/test_song.timeline.json tests/data/test_song.truth.json tests/data/test_song.lyrics.txt
 python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline.json   # 需 pip install selenium + Chrome
 python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
+python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重
 ```
 
 最近一次結果（`evaluate.py`；抽樣 = 隨機 20 字）：

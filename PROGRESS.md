@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|---|
 | 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | `../chord_catcher-hotfix-bars` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | `../chord_catcher-security` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | `../chord_catcher-deps` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
 | 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | | | 待辦 | 2026-12-02 | 等 bar-regularize |
 | 刷法測試平台、偵測、段落樣式 | `feat/strum-testbed`、`feat/strum-detect`、`feat/strum-pattern` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
 | 刷法 UI | `feat/strum-ui` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
@@ -41,6 +41,8 @@
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
+
+- hotfix/deps 留下的小問題：lock 檔只在 Win11 + Python 3.11 驗證；是否加 `hf_xet` 加速 HF 下載未定（打包軌道再評估）。
 
 - Agent 工具只能指定 `fable`，無法指定 5.1；規劃者實際使用 `fable` + `medium`。
 - 安全審查報告在漏洞修好合併後才放進 `docs/`，避免修好前公開漏洞細節。

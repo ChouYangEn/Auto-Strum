@@ -48,7 +48,7 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
 |---|---|
 | `whisperx==3.8.6`（含 faster-whisper、transformers） | ASR 找句子大致位置 + wav2vec2 對齊模型 |
 | `demucs` | htdemucs 人聲分離 |
-| `beat-this`（GitHub zip，pip 可裝） | beat / downbeat 偵測 |
+| `beat-this==1.1.0`（PyPI） | beat / downbeat 偵測 |
 | `librosa`, `soundfile`, `scipy`, `numpy` | 音訊、CQT、內建和弦辨識 |
 | `opencc-python-reimplemented` | 繁→簡（對齊模型字典是簡體） |
 | `pypinyin` | ASR 結果與歌詞的同音字比對 |
@@ -64,6 +64,8 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
 
 ---
 
+要完全重現的安裝（例如打包）請用 `requirements.lock.txt`：記錄實際驗證過的每個套件版本（Windows 11 + Python 3.11）。
+
 ## 模型下載（第一次執行自動下載）
 
 | 模型 | 大小 | 位置 |
@@ -76,6 +78,8 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
 | silero VAD | 2 MB | `~/.cache/torch/hub` |
 
 Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能報 `WinError 1314`（無法建立 symlink）；程式會自動重試一次，檔案其實已經下載好。也可以開啟開發人員模式避免這個警告。
+
+中文／日文對齊模型只會下載一份權重（`pytorch_model.bin`）。舊版會在背景另外抓一份從不使用的 `model.safetensors`（中文多 1.2 GB）；已經下載過的人可以刪掉 `~/.cache/huggingface/hub/models--jonatasgrosman--wav2vec2-large-xlsr-53-chinese-zh-cn/` 底下 `snapshots/*/model.safetensors` 與 `refs/refs/pr/5` 省空間。
 
 ---
 

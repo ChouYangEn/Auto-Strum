@@ -8,6 +8,7 @@
 ## [Unreleased]
 
 ### Added
+- `requirements.lock.txt`（可重現安裝）與 `tests/deps_check.py`
 - 授權：PolyForm Noncommercial 1.0.0（`LICENSE.md`，非商業免費使用／修改／分享，商業授權另洽）、
   `CONTRIBUTING.md`（貢獻者保留著作權並授權作者可再授權）、白話說明 `docs/licensing.md`
 - `server.py`（只用標準庫、只綁 127.0.0.1）+ `download.html`：貼 YouTube 網址下載成 mp3（yt-dlp + imageio-ffmpeg，免系統 ffmpeg）、
@@ -33,8 +34,11 @@
   `api.md`、`testing.md`、`development.md`、新增 `transpose-capo.md` 記錄移調／Capo 現況與待決提案），README 底部「技術文件」表連過去
 - 內建和弦辨識的先驗：七和弦不再扣分、sus 扣分加重（-0.10）。以使用者提供的《主我神》Chordify 解答（709 拍）與合成測試歌掃 54 組參數：
   真歌 majmin 79% → 87%、exact 42% → 53%；合成歌 exact 83% → 87%
+- beat-this 改從 PyPI 安裝並固定 1.1.0；主要依賴加上版本範圍
 
 ### Fixed
+- 中文（與日文）對齊模型首次只下載一份權重（約 1.28 GB，原本 2.55 GB）；已下載的快取照常使用
+- `requirements.txt` 改為純 ASCII，修正 Python 3.11 內附 pip 在繁中 Windows 上的 UnicodeDecodeError
 - `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息
 
 ## [0.1.0] - 2026-11-27
