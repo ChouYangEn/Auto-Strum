@@ -1,0 +1,28 @@
+# 測試與驗收
+
+> 回到 [README](../README.md#技術文件)
+
+沒有附帶受版權保護的歌曲，所以 `tests/` 用合成歌曲做可量化的驗收（有精確的標準答案）：
+
+```bash
+python tests/make_test_song.py tests/data          # 中文：4/4、速度在 88–96 BPM 漂移、含半小節換和弦與 slash 和弦、TTS 逐字人聲
+python tests/make_test_song.py tests/data en       # 英文版
+python analyze.py tests/data/test_song.wav tests/data/test_song.lyrics.txt --out-dir tests/out
+python tests/evaluate.py tests/out/test_song.timeline.json tests/data/test_song.truth.json tests/data/test_song.lyrics.txt
+python tests/player_e2e.py tests/data/test_song.wav tests/out/test_song.timeline.json   # 需 pip install selenium + Chrome
+python tests/home_e2e.py library        # 首頁/工作區（需要 library/test_song；在暫存副本上跑真的 server.py）
+```
+
+最近一次結果（`evaluate.py`；抽樣 = 隨機 20 字）：
+
+| 測試 | 小節線誤差 (max) | 歌詞起點 < 120 ms | 抽 20 字 | 文字 = 輸入 | 和弦（含品質+低音 / 根音+大小調） |
+|---|---|---|---|---|---|
+| 中文 55 s | 23 ms ✅ | 52/53 (98%)，平均 24 ms | 20/20 ✅ | ✅ | 78% / 83% |
+| 英文 55 s | 23 ms ✅ | 47/47 (100%)，平均 37 ms | 20/20 ✅ | ✅ | 78% / 87% |
+| 中文 3:42 (GPU) | 28 ms ✅ | 208/212 (98%)，平均 30 ms | 19/20 | ✅ | 80% / 85% |
+| 中文 3:42 (CPU) | 28 ms ✅ | 206/212 (97%)，平均 40 ms | 20/20 ✅ | ✅ | — |
+
+超過 120 ms 的少數字集中在「有你就不害怕」句尾：合成 TTS 的「怕」在對齊模型裡完全沒有反應（該處只輸出空白），屬於測試音源的問題；真歌請另外抽樣。
+`player_e2e.py` 在中英文 timeline 上 23 項全過（刷點在拍點 ±5 ms 內亮起、逐字刷色、移調/Capo、改和弦、.mst 匯出與 Python 版逐字相同、A-B 循環、0.5× 播放、合成吉他、手機版面）。
+
+**用真歌驗收**：照 `tests/evaluate.py` 開頭說明手寫一份 `truth.json`（downbeats + 抽 20 個字的起始時間），即可用同一支程式量測。
