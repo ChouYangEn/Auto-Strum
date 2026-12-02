@@ -145,6 +145,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp
 const fmt = t => { if(t == null || isNaN(t)) return "?"; t = Math.round(t); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
   return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s).padStart(2,"0"); };
 const playerUrl = e => `player.html?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
+const httpUrl = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";  // never javascript:/data: in href/src
 let LIB = [], current = null;
 
 async function api(path, body){
@@ -187,7 +188,7 @@ $("#previewBtn").onclick = async () => {
   $("#previewBtn").disabled = true; $("#previewBtn").textContent = "讀取中…";
   try{
     const i = await api("/api/info", {url});
-    $("#pvThumb").src = i.thumbnail || ""; $("#pvTitle").textContent = i.title || i.video_id;
+    $("#pvThumb").src = httpUrl(i.thumbnail); $("#pvTitle").textContent = i.title || i.video_id;
     $("#pvSub").textContent = `${i.uploader || ""}　${fmt(i.duration)}${i.in_library ? "　· 已在曲庫" : ""}`;
     $("#preview").style.display = "flex";
   }catch(e){ $("#urlErr").textContent = e.message; }
@@ -215,7 +216,7 @@ async function selectSong(slug){
   current = e;
   $("#song").style.display = "block";
   $("#songTitle").textContent = e.title;
-  $("#songSub").innerHTML = `${esc(e.uploader || "")}　${fmt(e.duration)}　${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">YouTube</a>` : ""}　<span class="lab">library/${esc(slug)}/</span>`;
+  $("#songSub").innerHTML = `${esc(e.uploader || "")}　${fmt(e.duration)}　${httpUrl(e.url) ? `<a href="${esc(httpUrl(e.url))}" target="_blank" rel="noopener">YouTube</a>` : ""}　<span class="lab">library/${esc(slug)}/</span>`;
   if(changed){
     $("#songAudio").src = e.audio; $("#anErr").textContent = ""; $("#anJob").style.display = "none";
     $("#lyrics").value = "";

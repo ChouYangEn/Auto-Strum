@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """AutoStrum local server: static files + YouTube download + analysis jobs.
 
-    python server.py [--port 8765] [--library DIR] [--open]
+    python server.py [--port 8765] [--library DIR] [--open] [--timeout 30] [--max-duration 900]
+                     [--max-filesize 100] [--max-queue 8] [--max-downloads 2] [--job-ttl 3600]
 
 Then open http://127.0.0.1:8765/   (home: tutorial + library + per-song workspace)
 
@@ -26,25 +27,36 @@ API:
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
                                                "has_reference","accuracy" (majmin),"accuracy_exact",...}]
+
+Security (a single-user / LAN tool; see docs/api.md):
+    - static files are a whitelist: the four pages + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
+    - every response has CSP (inline <script> allowed by sha256 hash only), X-Frame-Options,
+      nosniff, Referrer-Policy; error messages are generic, details go to the server's stderr
+    - POST needs Content-Type: application/json, a plain Content-Length <= 1 MB, a same-origin Origin;
+      connections that stall for --timeout seconds are closed
+    - downloads: single YouTube videos only (youtube extractor), no live streams, --max-duration /
+      --max-filesize limits, at most --max-queue jobs; finished jobs are dropped after --job-ttl seconds
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import collections
 import datetime as _dt
 import email.utils
+import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
 import time
-import uuid
-from http import HTTPStatus
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 LIBRARY = ROOT / "library"
@@ -52,37 +64,120 @@ ANALYZE = ROOT / "analyze.py"
 
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-MIME = {
-    ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
-    ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
-    ".lrc": "text/plain; charset=utf-8", ".ass": "text/plain; charset=utf-8", ".mst": "text/plain; charset=utf-8",
-    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg",
-    ".m4a": "audio/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-    ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon",
-}
+YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_BODY = 1 << 20  # 1 MB is plenty for lyrics
+
+# Resource limits; main() overrides them from the command line.
+LIMITS = {
+    "timeout": 30,                # s: a connection idle / stalled this long is closed (slowloris)
+    "max_duration": 15 * 60,      # s: longest video that may be downloaded
+    "max_filesize": 100 << 20,    # bytes: largest download
+    "max_queue": 8,               # queued + running jobs (all kinds) at most
+    "job_ttl": 3600,              # s: finished jobs are forgotten after this
+    "max_connections": 64,        # open connections (= handler threads) at most
+}
+
+# ------------------------------------------------------------------ errors / logging
+
+
+class HttpError(Exception):
+    """Abort the request with this status; the message is shown to the browser."""
+
+    def __init__(self, code: int, msg: str):
+        super().__init__(msg)
+        self.code = code
+
+
+class JobError(RuntimeError):
+    """A job failure whose message is meant for the user (no paths, no internals)."""
+
+
+GENERIC_ERROR = "伺服器內部錯誤（詳細內容已寫入伺服器記錄）"
+
+
+def server_log(msg: str):
+    """Details that must not reach the browser (tracebacks, absolute paths) go to the server's stderr."""
+    try:
+        sys.stderr.write(f"[{_dt.datetime.now():%H:%M:%S}] {msg.rstrip()}\n")
+        sys.stderr.flush()
+    except Exception:  # noqa: BLE001 - logging must never break a request
+        pass
+
+
+_REDACT: dict = {"key": None}
+_WIN_PATH_RE = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/])[^\s\"'<>|*?]*")
+_NIX_PATH_RE = re.compile(r"(?<![\w.~<>-])/(?:home|Users|usr|opt|var|tmp|root|mnt|srv|etc|private)/[^\s\"'<>|]*")
+
+
+def redact(text) -> str:
+    """Hide local absolute paths in text that is shown to the browser: the library, app and Python
+    folders become <library>/<app>/<python>, the home folder ~, any other path just its file name."""
+    text = str(text)
+    if _REDACT["key"] != str(LIBRARY):
+        pairs = {}
+        for p, tag in ((Path.home(), "~"), (Path(sys.base_prefix), "<python>"), (Path(sys.prefix), "<python>"),
+                       (ROOT, "<app>"), (LIBRARY, "<library>")):
+            for s in (str(p), str(p).replace("\\", "/")):
+                if len(s) > 3:
+                    pairs[s.lower()] = tag
+        keys = sorted(pairs, key=len, reverse=True)  # longest first: <library> wins over <app>
+        _REDACT.update(key=str(LIBRARY), map=pairs, re=re.compile("|".join(map(re.escape, keys)), re.I))
+    text = _REDACT["re"].sub(lambda m: _REDACT["map"][m.group(0).lower()], text)
+    name = lambda m: "…" + re.split(r"[\\/]", m.group(0).rstrip("\\/"))[-1]  # noqa: E731
+    return _NIX_PATH_RE.sub(name, _WIN_PATH_RE.sub(name, text))
+
+
+def public_error(e: BaseException) -> str:
+    """The message of an exception as it may be shown in the browser."""
+    if isinstance(e, (HttpError, JobError, ValueError)):
+        msg = str(e)
+    elif type(e).__module__.startswith("yt_dlp"):  # DownloadError etc.: the reason is useful ("Video unavailable")
+        lines = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip().splitlines()
+        msg = re.sub(r"^ERROR:\s*", "", lines[0]) if lines else ""
+    else:
+        return GENERIC_ERROR
+    msg = redact(msg).strip() or e.__class__.__name__
+    return msg if len(msg) <= 300 else msg[:300] + "…"
+
 
 # ------------------------------------------------------------------ jobs
 
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
-DOWNLOAD_SEM = threading.Semaphore(2)  # parallel downloads
+DOWNLOAD_SEM = threading.Semaphore(2)  # parallel downloads (--max-downloads)
 ANALYZE_SEM = threading.Semaphore(1)   # one GPU analysis at a time
+INFO_SEM = threading.BoundedSemaphore(4)  # concurrent /api/info look-ups
 
 
-def new_job(kind: str, slug: str | None = None) -> dict:
-    job = {"id": uuid.uuid4().hex[:12], "kind": kind, "status": "queued", "progress": 0.0,
-           "log": collections.deque(maxlen=300), "slug": slug, "error": None, "result": None,
-           "created": time.time()}
+def prune_jobs(now: float | None = None):
+    """Forget finished jobs older than LIMITS['job_ttl'] (caller holds JOBS_LOCK)."""
+    now = time.time() if now is None else now
+    for jid in [jid for jid, j in JOBS.items() if j.get("finished") and now - j["finished"] > LIMITS["job_ttl"]]:
+        del JOBS[jid]
+
+
+def new_job(kind: str, slug: str | None = None, video_id: str | None = None) -> dict:
+    """Register a job, or raise HttpError(429) when LIMITS['max_queue'] jobs are already waiting/running."""
     with JOBS_LOCK:
+        prune_jobs()
+        active = sum(1 for j in JOBS.values() if j["status"] in ("queued", "running"))
+        if active >= LIMITS["max_queue"]:
+            raise HttpError(429, f"目前已有 {active} 個工作在排隊或執行（上限 {LIMITS['max_queue']}），請等前面的完成再試")
+        job = {"id": secrets.token_hex(16), "kind": kind, "status": "queued", "progress": 0.0,
+               "log": collections.deque(maxlen=300), "slug": slug, "error": None, "result": None,
+               "created": time.time(), "finished": None, "video_id": video_id}
         JOBS[job["id"]] = job
     return job
 
 
+def get_job(jid: str) -> dict | None:
+    with JOBS_LOCK:
+        prune_jobs()
+        return JOBS.get(jid)
+
+
 def job_log(job: dict, line: str):
-    line = line.rstrip()
+    line = redact(line.rstrip())  # child output / yt-dlp messages may hold local paths
     if line:
         with JOBS_LOCK:
             job["log"].append(line)
@@ -104,23 +199,82 @@ def run_job(job: dict, sem: threading.Semaphore, fn):
                 job["progress"] = 1.0
                 job["status"] = "done"
             except Exception as e:  # noqa: BLE001 - report every failure to the UI
-                job["error"] = str(e) or e.__class__.__name__
+                job["error"] = public_error(e)  # details (traceback, paths) only in the server log
                 job_log(job, "ERROR: " + job["error"])
+                server_log(f"job {job['id']} ({job['kind']}, {job['slug']}) failed:\n" + traceback.format_exc())
                 job["status"] = "error"
+            finally:
+                job["finished"] = time.time()
 
     threading.Thread(target=target, daemon=True).start()
 
 
 # ------------------------------------------------------------------ YouTube
 
-def validate_url(url) -> str:
+def youtube_video_id(url) -> str:
+    """The video id of a single-video YouTube URL; anything else (other sites, playlists, channels,
+    user-info / port tricks) raises ValueError."""
     if not isinstance(url, str) or not url.strip():
         raise ValueError("請貼上 YouTube 網址")
     url = url.strip()
+    if len(url) > 2000 or re.search(r"[\s\x00-\x1f]", url):
+        raise ValueError("網址格式不正確")
     p = urlparse(url if "://" in url else "https://" + url)
-    if p.scheme not in ("http", "https") or (p.hostname or "").lower() not in ALLOWED_HOSTS:
+    try:
+        port = p.port
+    except ValueError:
+        port = -1
+    host = (p.hostname or "").lower()
+    if p.scheme not in ("http", "https") or host not in ALLOWED_HOSTS or p.username or p.password \
+            or port not in (None, 80, 443):
         raise ValueError("只接受 youtube.com / youtu.be / music.youtube.com 的網址")
-    return p.geturl()
+    parts = [s for s in p.path.split("/") if s]
+    vid = ""
+    if host == "youtu.be":
+        vid = parts[0] if parts else ""
+    elif parts == ["watch"]:
+        vid = (parse_qs(p.query).get("v") or [""])[0]
+    elif len(parts) >= 2 and parts[0] in ("shorts", "live", "embed", "v", "e"):
+        vid = parts[1]
+    if not YT_ID_RE.match(vid):
+        raise ValueError("請貼單一影片的網址（例如 https://www.youtube.com/watch?v=…）；不接受播放清單或頻道")
+    return vid
+
+
+def validate_url(url) -> str:
+    """Canonical https://www.youtube.com/watch?v=<id> (drops list=, index= ... so yt-dlp only ever
+    sees one video)."""
+    return f"https://www.youtube.com/watch?v={youtube_video_id(url)}"
+
+
+def _fmt_dur(s: float) -> str:
+    s = int(s)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def video_problem(info: dict) -> str | None:
+    """Why this video may not be downloaded (None = fine): playlists, live streams, unknown or too
+    long duration, too big a file."""
+    if info.get("_type") in ("playlist", "multi_video") or "entries" in info:
+        return "這是播放清單；請貼單一影片的網址"
+    if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+        return "不支援直播（或尚未開始、剛結束還在處理的直播）；請等它變成一般影片再下載"
+    dur = info.get("duration")
+    if not isinstance(dur, (int, float)) or dur <= 0:
+        return "無法得知影片長度；為了避免下載過大的檔案而停止"
+    if dur > LIMITS["max_duration"]:
+        return (f"影片太長（{_fmt_dur(dur)}）；上限是 {_fmt_dur(LIMITS['max_duration'])}"
+                "（啟動伺服器時可用 --max-duration 調整）")
+    size = info.get("filesize") or info.get("filesize_approx")
+    if isinstance(size, (int, float)) and size > LIMITS["max_filesize"]:
+        return (f"檔案太大（約 {size / 2**20:.0f} MB）；上限是 {LIMITS['max_filesize'] / 2**20:.0f} MB"
+                "（啟動伺服器時可用 --max-filesize 調整）")
+    return None
+
+
+def _ydl_match_filter(info, *, incomplete=False):
+    """yt-dlp match_filter: a second line of defence right before the actual download."""
+    return None if incomplete else video_problem(info)
 
 
 def ffmpeg_exe() -> str:
@@ -149,19 +303,26 @@ class _YdlLogger:
 
 def ydl_opts(job=None) -> dict:
     o = {"noplaylist": True, "quiet": True, "no_warnings": False, "noprogress": True,
-         "socket_timeout": 30, "retries": 3}
+         "socket_timeout": 30, "retries": 3,
+         # only the single-video YouTube extractor: no generic / redirect / tab extractors
+         "allowed_extractors": ["youtube"],
+         "match_filter": _ydl_match_filter, "max_filesize": LIMITS["max_filesize"]}
     if job is not None:
         o["logger"] = _YdlLogger(job)
     return o
 
 
-def fetch_info(url: str) -> dict:
+def fetch_info(url: str, check: bool = False) -> dict:
+    """yt-dlp metadata of one video; check=True also applies the download limits (video_problem)."""
     import yt_dlp
 
     with yt_dlp.YoutubeDL(dict(ydl_opts(), skip_download=True)) as ydl:
         info = ydl.extract_info(url, download=False)
-    if info.get("_type") == "playlist" or "entries" in info:
+    if info.get("_type") in ("playlist", "multi_video") or "entries" in info:
         raise ValueError("這是播放清單；請貼單一影片的網址")
+    problem = video_problem(info) if check else None
+    if problem:
+        raise ValueError(problem)
     return info
 
 
@@ -193,8 +354,9 @@ def download_job(url: str):
             with yt_dlp.YoutubeDL(opts) as ydl:
                 job_log(job, f"讀取影片資訊：{url}")
                 info = ydl.extract_info(url, download=False)
-                if info.get("_type") == "playlist" or "entries" in info:
-                    raise ValueError("這是播放清單；請貼單一影片的網址")
+                problem = video_problem(info)  # playlist / live / too long / too big
+                if problem:
+                    raise ValueError(problem)
                 vid = info["id"]
                 if not SLUG_RE.match(vid):
                     raise ValueError(f"無法使用的影片 id：{vid!r}")
@@ -215,7 +377,7 @@ def download_job(url: str):
                     job_log(job, "HTTP 403，重新取得串流網址再試一次 …")
                     job["progress"] = 0.0
         if not mp3.exists():
-            raise RuntimeError("找不到轉出的 mp3（ffmpeg 轉檔失敗？）")
+            raise JobError("找不到轉出的 mp3（ffmpeg 轉檔失敗，或檔案超過大小上限？）")
         meta = {"slug": vid, "title": info.get("title") or vid, "url": info.get("webpage_url") or url,
                 "video_id": vid, "duration": info.get("duration"), "uploader": info.get("uploader"),
                 "downloaded_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -236,7 +398,9 @@ STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done
 
 def run_proc(job: dict, cmd: list, on_line) -> int:
     """Run a Python helper as a child process (so GPU memory is freed when it ends), streaming
-    its output lines (tqdm \r-bars split) to on_line(line). Returns the exit code."""
+    its output lines (tqdm \r-bars split) to on_line(line). Returns the exit code.
+    Python tracebacks (absolute paths, source lines) go to the server log only; the job log gets
+    the final "SomeError: message" line."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
     kw = {}
     if os.name == "nt":
@@ -245,11 +409,20 @@ def run_proc(job: dict, cmd: list, on_line) -> int:
                             stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                             bufsize=1, **kw)
     job["pid"] = proc.pid
+    in_tb = False
     for line in proc.stdout:
         for part in line.split("\r"):  # tqdm bars
-            part = part.strip()
-            if part:
-                on_line(part)
+            if not part.strip():
+                continue
+            if part.startswith("Traceback (most recent call last)"):
+                in_tb = True
+            if in_tb:
+                server_log(f"[job {job['id']}] {part.rstrip()}")
+                if part.startswith("Traceback") or part[:1] in (" ", "\t"):
+                    continue  # frames + source lines
+                in_tb = False  # the exception line itself is shown (paths redacted by job_log)
+                job_log(job, "（Python 錯誤；完整 traceback 已寫入伺服器記錄）")
+            on_line(part.strip())
     return proc.wait()
 
 
@@ -259,7 +432,7 @@ def analyze_job(slug: str, title: str | None):
         cmd = [sys.executable, "-u", str(ANALYZE), str(d / f"{slug}.mp3"), str(d / f"{slug}.lyrics.txt"),
                "--out-dir", str(d)]
         if title:
-            cmd += ["--title", title]
+            cmd.append(f"--title={title}")  # "--title", "-x" would make argparse read "-x" as an option
         job_log(job, "執行 analyze.py …")
 
         def on_line(part):
@@ -270,9 +443,9 @@ def analyze_job(slug: str, title: str | None):
 
         rc = run_proc(job, cmd, on_line)
         if rc != 0:
-            raise RuntimeError(f"analyze.py 結束碼 {rc}")
+            raise JobError(f"analyze.py 結束碼 {rc}")
         if not (d / f"{slug}.timeline.json").exists():
-            raise RuntimeError("analyze.py 沒有產生 timeline.json")
+            raise JobError("analyze.py 沒有產生 timeline.json")
 
     return fn
 
@@ -325,13 +498,13 @@ def lyrics_prep_job(slug: str, raw: str):
         try:
             rc = run_proc(job, cmd, on_line)
             if rc != 0:
-                raise RuntimeError(f"prepare_lyrics.py 結束碼 {rc}")
+                raise JobError(f"prepare_lyrics.py 結束碼 {rc}")
             text = out_p.read_text(encoding="utf-8") if out_p.exists() else ""
         finally:
             raw_p.unlink(missing_ok=True)
             out_p.unlink(missing_ok=True)
         if not text.strip():
-            raise RuntimeError("整理結果是空的")
+            raise JobError("整理結果是空的")
         job["result"] = text.replace("\r\n", "\n").strip() + "\n"
         n = sum(1 for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("["))
         job_log(job, f"完成：{n} 行歌詞（尚未存檔，請檢查後再按「分析」）")
@@ -442,7 +615,8 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
             fetch_description(d, m)
             out["description"] = m["description"]
         except Exception as e:  # noqa: BLE001 - shown to the user
-            err = str(e) or e.__class__.__name__
+            err = public_error(e)
+            server_log(f"description of {slug}: {e!r}")
     tl = d / f"{slug}.timeline.json"
     lyr = d / f"{slug}.lyrics.txt"
     out.update({
@@ -462,7 +636,8 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
             out["reference"] = reference_view(d, slug)
         except Exception as e:  # noqa: BLE001 - module missing / bad file: UI just hides the summary
             out["reference"] = None
-            out["reference_error"] = str(e)
+            out["reference_error"] = public_error(e)
+            server_log(f"reference of {slug}: {e!r}")
     return out
 
 
@@ -501,15 +676,107 @@ def library_list() -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ static files
+
+PAGES = ("index.html", "player.html", "show.html", "download.html")
+# library files the pages use: audio, analysis result, saved lyrics (download.html reads them back)
+LIB_PATH_RE = re.compile(r"/library/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9_-]{1,64})(\.mp3|\.timeline\.json|\.lyrics\.txt)")
+LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
+
+
+def static_file(url_path: str) -> Path | None:
+    """Whitelist of static files: the four pages and library/<slug>/<slug>{.mp3,.timeline.json,
+    .lyrics.txt}. Everything else - source, docs, .git / .venv (also as 8.3 short names like GIT~1),
+    music_answer, <slug>_work/, meta.json, symlinks, other spellings of the same file - is None."""
+    p = unquote(url_path)
+    if p == "/":
+        p = "/index.html"
+    if p[1:] in PAGES:
+        return ROOT / p[1:]
+    m = LIB_PATH_RE.fullmatch(p)
+    if not m or m.group(1) != m.group(2):
+        return None
+    base = LIBRARY.resolve()
+    want = base / m.group(1) / (m.group(1) + m.group(3))
+    try:
+        real = want.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    # exact same spelling after resolving: no symlink / junction out of the library, no case aliases
+    return real if str(real) == str(want) and real.is_file() else None
+
+
+_SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
+_CSP_CACHE: dict[str, tuple] = {}
+# non-HTML responses (JSON, mp3, text): nothing may run even if a browser renders them directly
+CSP_OTHER = ("default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'; "
+             "frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+
+
+def page_csp(page: Path) -> str:
+    """CSP of a page: its inline <script> blocks are allowed by their sha256 hash, so injected
+    markup (onerror=..., javascript: URLs, new <script>) never runs. Recomputed when the file changes."""
+    st = page.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _CSP_CACHE.get(str(page))
+    if hit and hit[0] == key:
+        return hit[1]
+    hashes = []
+    for attrs, body in _SCRIPT_RE.findall(page.read_text(encoding="utf-8")):
+        if not re.search(r"\bsrc\s*=", attrs, re.I):
+            body = body.replace("\r\n", "\n").replace("\r", "\n")  # what the HTML parser hands to the hash
+            hashes.append("'sha256-%s'" % base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode())
+    csp = "; ".join([
+        "default-src 'self'",
+        "script-src 'self' " + " ".join(hashes),
+        "style-src 'self' 'unsafe-inline'",              # style="" attributes are used throughout
+        "img-src 'self' data: blob: https://*.ytimg.com",  # YouTube thumbnails in the download preview
+        "media-src 'self' blob:",                          # library audio, or a local file (blob:)
+        "connect-src 'self'",
+        "font-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'self'",
+    ])
+    _CSP_CACHE[str(page)] = (key, csp)
+    return csp
+
+
 # ------------------------------------------------------------------ HTTP
+
+POST_ROUTES = ("/api/info", "/api/download", "/api/analyze", "/api/lyrics/prepare", "/api/reference")
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "AutoStrum/1"
     protocol_version = "HTTP/1.1"
+    timeout = LIMITS["timeout"]  # socket timeout: closes idle / half-sent connections (main() sets --timeout)
+    _csp = None                  # CSP for the response being sent (page_csp for pages, else CSP_OTHER)
+    _body_done = True            # False while a POST body has not been read: the connection must close
+
+    def version_string(self):
+        return self.server_version  # no "Python/3.x" in the Server header
 
     def log_message(self, fmt, *args):
         if not self.server.quiet:
             sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+
+    def log_error(self, fmt, *args):
+        if not str(fmt).startswith("Request timed out"):  # idle keep-alive connections: normal
+            super().log_error(fmt, *args)
+
+    def end_headers(self):
+        csp, self._csp = self._csp, None
+        self.send_header("Content-Security-Policy", csp or CSP_OTHER)
+        if csp:
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")  # pages opened by other sites lose window.opener
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        super().end_headers()
 
     # ---- helpers
     def _send(self, code, body: bytes, ctype: str, extra=None):
@@ -519,6 +786,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
+        if not self._body_done:  # unread request body: do not try to parse it as the next request
+            self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -527,43 +796,97 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _err(self, code, msg):
-        self._json({"error": msg}, code)
+        self._json({"error": redact(msg)}, code)
 
     def _host_ok(self) -> bool:
         """Reject DNS-rebinding style requests: Host must be loopback."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        return host in ("127.0.0.1", "localhost", "::1")
+        return host in LOOPBACK
 
     def _origin_ok(self) -> bool:
+        """No Origin (non-browser client, same-origin GET) or exactly this server's origin; another
+        port on 127.0.0.1 is a different site and is rejected."""
         origin = self.headers.get("Origin")
-        if not origin:
+        if origin is None:
             return True
-        h = (urlparse(origin).hostname or "").lower()
-        return h in ("127.0.0.1", "localhost", "::1")
+        port = self.server.server_address[1]
+        ok = {f"http://{h}:{port}" for h in ("127.0.0.1", "localhost", "[::1]")}
+        if port == 80:
+            ok |= {f"http://{h}" for h in ("127.0.0.1", "localhost", "[::1]")}
+        return origin.strip().lower() in ok
 
     def _body(self) -> dict:
-        if "application/json" not in (self.headers.get("Content-Type") or ""):
-            raise ValueError("Content-Type 必須是 application/json")
-        n = int(self.headers.get("Content-Length") or 0)
+        if self.headers.get("Transfer-Encoding"):
+            raise HttpError(501, "不支援 Transfer-Encoding；請送 Content-Length")
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":  # exact MIME type: "text/plain; x=application/json" is a CORS-simple request
+            raise HttpError(415, "Content-Type 必須是 application/json")
+        lens = self.headers.get_all("Content-Length") or []
+        if not lens:
+            raise HttpError(411, "缺少 Content-Length")
+        if len(lens) > 1 or not re.fullmatch(r"[0-9]{1,10}", lens[0].strip()):
+            raise HttpError(400, "Content-Length 不正確")
+        n = int(lens[0])
         if n > MAX_BODY:
-            raise ValueError("request too large")
-        data = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            raise HttpError(413, "request too large")
+        raw = self.rfile.read(n)  # the socket timeout ends a body that never arrives
+        self._body_done = True
+        if len(raw) != n:
+            self.close_connection = True
+            raise HttpError(400, "request body 不完整")
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except UnicodeDecodeError:
+            raise HttpError(400, "請用 UTF-8 編碼") from None
+        except ValueError:
+            raise HttpError(400, "JSON 格式不正確") from None
         if not isinstance(data, dict):
-            raise ValueError("JSON object expected")
+            raise HttpError(400, "JSON object expected")
         return data
+
+    def _guard(self, fn):
+        """Run a verb: HttpError -> its status; anything unexpected -> generic 500, traceback in the log."""
+        try:
+            fn()
+        except HttpError as e:
+            self._err(e.code, str(e))
+        except (ConnectionError, TimeoutError):
+            raise  # client went away / stalled: nothing to answer
+        except Exception:  # noqa: BLE001
+            server_log(f"{self.command} {self.path[:200]} failed:\n{traceback.format_exc()}")
+            self._err(500, GENERIC_ERROR)
 
     # ---- verbs
     def do_GET(self):
+        self._body_done = True
+        if self.headers.get("Transfer-Encoding") or (self.headers.get("Content-Length") or "0").strip() != "0":
+            self.close_connection = True  # a GET with a body: never parse that body as the next request
+        self._guard(self._get)
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        self._body_done = False
+        self._guard(self._post)
+
+    def _target(self) -> tuple[str, str]:
+        """(path, query) of the request target, split by hand: urlparse would read "//x/..." as a host."""
+        path, _, query = self.path.split("#", 1)[0].partition("?")
+        return path, query
+
+    def _get(self):
         if not self._host_ok():
-            return self._err(403, "forbidden host")
-        path = urlparse(self.path).path
+            raise HttpError(403, "forbidden host")
+        path, query = self._target()
         if path == "/api/library":
             return self._json(library_list())
         m = re.fullmatch(r"/api/song/([A-Za-z0-9_-]{1,64})", path)
         if m:
-            fetch = "fetch=1" in (urlparse(self.path).query or "")
-            if fetch and (not self._origin_ok() or self.headers.get("Sec-Fetch-Site") == "cross-site"):
-                return self._err(403, "forbidden origin")
+            fetch = parse_qs(query).get("fetch") == ["1"]
+            # ?fetch=1 goes online and writes meta.json: only from our own pages (or a typed URL)
+            if fetch and (not self._origin_ok()
+                          or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none")):
+                raise HttpError(403, "forbidden origin")
             v = song_view(m.group(1), fetch=fetch)
             return self._json(v) if v else self._err(404, "曲庫中沒有這首歌")
         m = re.fullmatch(r"/api/compare/([A-Za-z0-9_-]{1,64})", path)
@@ -571,48 +894,56 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 rep = compare_song(m.group(1))
             except ValueError as e:
-                return self._err(400, str(e))
-            except Exception as e:  # noqa: BLE001
-                return self._err(500, f"比對失敗：{e}")
+                raise HttpError(400, str(e)) from None
+            except Exception:  # noqa: BLE001
+                server_log(f"compare {m.group(1)} failed:\n{traceback.format_exc()}")
+                raise HttpError(500, "比對失敗（詳細內容已寫入伺服器記錄）") from None
             return self._json(rep) if rep is not None else self._err(404, "需要先分析並貼上參考解答")
         m = re.fullmatch(r"/api/jobs/([0-9a-f]{1,32})", path)
         if m:
-            job = JOBS.get(m.group(1))
+            job = get_job(m.group(1))
             return self._json(job_view(job)) if job else self._err(404, "no such job")
         if path.startswith("/api/"):
             return self._err(404, "unknown endpoint")
-        if path == "/favicon.ico" and not (ROOT / "favicon.ico").exists():
+        if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
         return self._static(path)
 
-    do_HEAD = do_GET
-
-    def do_POST(self):
+    def _post(self):
         if not self._host_ok() or not self._origin_ok():
-            return self._err(403, "forbidden origin")
-        path = urlparse(self.path).path
-        try:
-            body = self._body()
-        except (ValueError, UnicodeDecodeError) as e:
-            return self._err(400, str(e))
+            raise HttpError(403, "forbidden origin")
+        path = self._target()[0]
+        if path not in POST_ROUTES:
+            raise HttpError(404, "unknown endpoint")
+        body = self._body()
         try:
             if path == "/api/info":
                 url = validate_url(body.get("url"))
+                if not INFO_SEM.acquire(blocking=False):
+                    raise HttpError(429, "同時查詢的影片太多，請稍後再試")
                 try:
-                    i = fetch_info(url)
+                    i = fetch_info(url, check=True)  # also reports "too long" / live before downloading
                 except ValueError:
                     raise
                 except Exception as e:  # noqa: BLE001
-                    return self._err(502, f"讀不到影片資訊：{e}")
+                    server_log(f"/api/info {url}: {e!r}")
+                    raise HttpError(502, f"讀不到影片資訊：{public_error(e)}") from None
+                finally:
+                    INFO_SEM.release()
                 vid = i.get("id")
                 return self._json({"video_id": vid, "title": i.get("title"), "duration": i.get("duration"),
                                    "uploader": i.get("uploader"), "thumbnail": i.get("thumbnail"),
                                    "in_library": bool(vid and SLUG_RE.match(vid)
                                                       and (LIBRARY / vid / f"{vid}.mp3").exists())})
             if path == "/api/download":
-                url = validate_url(body.get("url"))
-                job = new_job("download")
-                run_job(job, DOWNLOAD_SEM, download_job(url))
+                vid = youtube_video_id(body.get("url"))
+                with JOBS_LOCK:  # same video already downloading: follow that job
+                    dup = next((j for j in JOBS.values() if j["kind"] == "download" and j.get("video_id") == vid
+                                and j["status"] in ("queued", "running")), None)
+                if dup:
+                    return self._json({"job": dup["id"]})
+                job = new_job("download", video_id=vid)
+                run_job(job, DOWNLOAD_SEM, download_job(f"https://www.youtube.com/watch?v={vid}"))
                 return self._json({"job": job["id"]})
             if path == "/api/analyze":
                 slug = body.get("slug")
@@ -656,35 +987,27 @@ class Handler(BaseHTTPRequestHandler):
                     ref = reference.clean_reference(raw)
                 except ValueError:
                     raise
-                except Exception as e:  # noqa: BLE001
-                    raise ValueError(f"看不懂這份解答：{e}") from e
+                except Exception:  # noqa: BLE001
+                    server_log(f"reference of {slug} failed:\n{traceback.format_exc()}")
+                    raise ValueError("看不懂這份解答，請確認貼上的內容（細節已寫入伺服器記錄）") from None
                 (d / f"{slug}.reference.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1),
                                                           encoding="utf-8")
                 (d / f"{slug}.compare.json").unlink(missing_ok=True)
                 return self._json({"summary": reference.summary(ref), "chart": reference.chart_text(ref)})
         except ValueError as e:
-            return self._err(400, str(e))
+            return self._err(400, public_error(e))
         return self._err(404, "unknown endpoint")
 
-    # ---- static files with Range support
+    # ---- static files (whitelist) with Range support
     def _static(self, path: str):
-        rel = unquote(path).lstrip("/") or "index.html"
-        parts = [p for p in rel.replace("\\", "/").split("/") if p]
-        if any(p in ("..", ".") or p.startswith(".") or ":" in p for p in parts):
-            return self._err(404, "not found")
-        base = ROOT
-        if parts and parts[0] == "library":  # the song library may live elsewhere (--library)
-            base, parts = LIBRARY.resolve(), parts[1:]
-        target = (base.joinpath(*parts)).resolve() if parts else base / "index.html"
-        try:
-            target.relative_to(base)
-        except ValueError:
-            return self._err(404, "not found")
-        if target.is_dir():
-            target = target / "index.html"
-        if not target.is_file():
-            return self._err(404, "not found")
-        ctype = MIME.get(target.suffix.lower(), "application/octet-stream")
+        target = static_file(path)
+        if target is None:
+            raise HttpError(404, "not found")
+        if target.suffix == ".html":
+            ctype = "text/html; charset=utf-8"
+            self._csp = page_csp(target)
+        else:
+            ctype = LIB_TYPES[target.suffix]
         st = target.stat()
         size = st.st_size
         start, end = 0, size - 1
@@ -735,11 +1058,30 @@ class Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second server bind the same port silently; we want EADDRINUSE.
     allow_reuse_address = os.name != "nt"
 
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.quiet = False
+        self.slots = threading.BoundedSemaphore(LIMITS["max_connections"])  # one handler thread per connection
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):  # too many open connections: drop, do not spawn a thread
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
     def handle_error(self, request, client_address):
         # browsers routinely abort <audio> range requests when seeking: not an error
-        import sys as _sys
-
-        if isinstance(_sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
             return
         super().handle_error(request, client_address)
 
@@ -758,15 +1100,40 @@ def already_running(port: int) -> bool:
         return False
 
 
+def _positive(kind):
+    def conv(s):
+        v = kind(s)
+        if v <= 0:
+            raise argparse.ArgumentTypeError("must be > 0")
+        return v
+    return conv
+
+
 def main(argv=None):
-    global LIBRARY
+    global LIBRARY, DOWNLOAD_SEM
     ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
     ap.add_argument("--library", default=str(LIBRARY), help="song library folder (default: ./library)")
     ap.add_argument("--open", action="store_true",
                     help="open the browser; if AutoStrum already runs on the port, just open it and exit")
+    ap.add_argument("--timeout", type=_positive(float), default=LIMITS["timeout"],
+                    help="seconds before an idle or stalled connection is closed (default %(default)s)")
+    ap.add_argument("--max-duration", type=_positive(int), default=LIMITS["max_duration"],
+                    help="longest video that may be downloaded, in seconds (default %(default)s = 15 min)")
+    ap.add_argument("--max-filesize", type=_positive(int), default=LIMITS["max_filesize"] >> 20,
+                    help="largest download, in MB (default %(default)s)")
+    ap.add_argument("--max-queue", type=_positive(int), default=LIMITS["max_queue"],
+                    help="queued + running jobs at most (default %(default)s)")
+    ap.add_argument("--max-downloads", type=_positive(int), default=2,
+                    help="downloads running at the same time (default %(default)s)")
+    ap.add_argument("--job-ttl", type=_positive(int), default=LIMITS["job_ttl"],
+                    help="seconds a finished job's progress/log stays available (default %(default)s)")
     args = ap.parse_args(argv)
+    LIMITS.update(timeout=args.timeout, max_duration=args.max_duration, max_filesize=args.max_filesize << 20,
+                  max_queue=args.max_queue, job_ttl=args.job_ttl)
+    Handler.timeout = args.timeout
+    DOWNLOAD_SEM = threading.Semaphore(args.max_downloads)
     LIBRARY = Path(args.library).resolve()
     LIBRARY.mkdir(parents=True, exist_ok=True)
     url = f"http://127.0.0.1:{args.port}/"

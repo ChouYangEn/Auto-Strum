@@ -501,6 +501,7 @@ const fmt = t => { if(t == null || isNaN(t)) return "?"; t = Math.round(t); cons
   return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s).padStart(2,"0"); };
 const pct = x => x == null || isNaN(x) ? "–" : Math.round(100 * x) + "%";
 const q = (page, e) => `${page}?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
+const httpUrl = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";  // never javascript:/data: in href/src
 const accClass = a => a >= 0.8 ? "good" : a >= 0.6 ? "mid" : "low";
 
 let LIB = [];
@@ -640,7 +641,7 @@ function renderHead(){
   }
   $("#wsTitle").textContent = s.title || s.slug;
   $("#wsSub").innerHTML = `${esc(s.uploader || "")}${s.uploader ? "　" : ""}${fmt(s.duration)}　` +
-    (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">YouTube</a>　` : "") +
+    (httpUrl(s.url) ? `<a href="${esc(httpUrl(s.url))}" target="_blank" rel="noopener">YouTube</a>　` : "") +
     `<span class="lab">library/${esc(s.slug)}/</span>`;
   const au = $("#wsAudio");
   if(au.dataset.src !== s.audio){ au.src = s.audio; au.dataset.src = s.audio; }
@@ -727,7 +728,7 @@ $("#previewBtn").onclick = async () => {
   $("#previewBtn").disabled = true; $("#previewBtn").textContent = "讀取中…";
   try{
     const i = await api("/api/info", {url});
-    $("#pvThumb").src = i.thumbnail || ""; $("#pvTitle").textContent = i.title || i.video_id;
+    $("#pvThumb").src = httpUrl(i.thumbnail); $("#pvTitle").textContent = i.title || i.video_id;
     $("#pvSub").textContent = `${i.uploader || ""}　${fmt(i.duration)}${i.in_library ? "　· 已在曲庫" : ""}`;
     $("#preview").style.display = "flex";
   }catch(e){ $("#urlErr").textContent = e.message; }
