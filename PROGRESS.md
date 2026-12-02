@@ -16,7 +16,9 @@
 | 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
 | 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法測試平台 | `feat/strum-testbed` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 刷法偵測 | `feat/strum-detect` | `../chord_catcher-strum-detect` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法偵測 | `feat/strum-detect` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
+| 刷法第二輪：依歌詞段落切格線、補足 CP2 段落指標、分離可重現 | `feat/strum-sections` | `../chord_catcher-strum-sections` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 刷法 UI 測試修正：分析產生的 timeline（如 Pre-Chorus）讓 E2E 失敗 | `hotfix/strum-ui-real-timeline` | | | 待辦 | 2026-12-02 | 等 transpose-capo（同檔 player/show 與其測試） |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
@@ -51,7 +53,8 @@
 
 - 待辦小修（排給 `feat/export-entry`）：匯出頁樂譜分頁預設格式改為 PDF（需同時調整 `basic.py` 的 mst order 與 `security_e2e.py` 等待 `#pvText` 的那行）。
 
-- 刷法基準（main 最簡偵測＋樣式庫歸納，合成歌三首）：L1 刷點 F1 76.0%、方向 86.2%、段落逐格 66.1%；L2 F1 51.8%、方向 88.0%、段落 51.2%。CP2 門檻 L1 95/90/98、L2 85/80/90，由 feat/strum-detect 追。
+- 刷法基準（合併 strum-detect 後）：L1 F1 98.2%、方向 95.3%、段落逐格 96.0%（門檻 98）、樣式 90.8%（門檻 100）；L2 F1 86.9%、方向 88.0%、段落逐格 86.9%（門檻 90）。真歌三首目前全部低信心、退回預設刷法。
+- 舊基準（main 最簡偵測＋樣式庫歸納，合成歌三首）：L1 刷點 F1 76.0%、方向 86.2%、段落逐格 66.1%；L2 F1 51.8%、方向 88.0%、段落 51.2%。CP2 門檻 L1 95/90/98、L2 85/80/90，由 feat/strum-detect 追。
 - 合成測試歌的和弦準確率在不同分支間落在 78–87%，疑似 demucs 分離的隨機性（測試平台也觀察到分離捕獲比例浮動）；之後考慮固定分離亂數種子，讓 evaluate.py 可重現。
 
 - 2026-12-02 協調者在共用 venv 安裝 python-pptx 1.0.2（MIT），供 PPTX 匯出；`requirements.txt` 由 export-lyrics 軌補上。
