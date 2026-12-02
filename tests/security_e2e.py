@@ -105,6 +105,23 @@ def xss_attr_timeline():  # numbers that are strings: they land in data-t="..." 
     return t
 
 
+def xss_strum_timeline(source="guitar_stem"):  # strum fields (docs/strum.md): every string a payload, loaded via the file picker
+    t = timeline(title="strum")
+    t["strum_analysis"] = {"version": 1, "source": source if source else IMG, "reason": IMG, "error": IMG, "grid": IMG, "swing": IMG}
+    t["sections"] = [
+        {"name": "Verse", "label": "Verse", "start": 0.0, "end": 2.0, "strum_user": IMG,
+         "strum": {"pattern": IMG, "grid": 8, "source": "auto", "confidence": 0.9, "level": "high"}},
+        {"name": "Verse", "label": "Verse 2", "start": 2.0, "end": 4.0, "strum_user": {"pattern": IMG, "grid": 8},
+         "strum": {"pattern": "D-DU-UDU", "grid": 8, "source": IMG, "confidence": 0.9, "level": IMG, "style": IMG, "detected": IMG, "reason": IMG}},
+        {"name": "Verse", "label": "Verse 3", "start": 4.0, "end": 6.0, "strum_user": {"pattern": "D-D-DUDU", "grid": IMG},
+         "strum": {"pattern": "D-DU-UDU", "grid": 8, "source": "auto", "confidence": 0.5, "level": "medium", "reason": IMG, "detected": "D-DU-UDU"}}]
+    for i, b in enumerate(t["bars"]):
+        b["strum"] = {"grid": 8, "conf": 0.8, "style": IMG, "pattern": IMG,
+                      "events": [{"t": b["beats"][0], "slot": 0, "dir": IMG, "kind": IMG, "conf": 0.9},
+                                 {"t": b["beats"][1], "slot": 2, "dir": "D", "kind": "mute", "conf": IMG, "vel": IMG}]}
+    return t
+
+
 tmp = Path(tempfile.mkdtemp(prefix="autostrum_sec_"))
 lib = tmp / "library"
 lib.mkdir()
@@ -588,6 +605,42 @@ try:
             check("download: titles escaped, javascript: URL not linked", not pwned()
                   and js("return document.querySelectorAll('img:not(#pvThumb)').length") == 0
                   and js("return document.querySelectorAll('#songSub a').length") == 0)
+
+            # ---- hostile strum fields (docs/strum.md), loaded through the file picker: escaped / cleaned, never run
+            STRUM_CLEAN = """const s = TL.sections, a = TL.strum_analysis, b = TL.bars[0].strum, e = b.events;
+                return [s[0].strum === undefined, s[0].strum_user === undefined, s[1].strum.source, s[1].strum.level, s[1].strum.style,
+                  s[1].strum.detected, s[1].strum.reason === undefined, s[1].strum_user === undefined, s[2].strum.reason === undefined,
+                  JSON.stringify(s[2].strum_user), a.source, a.reason === undefined, a.grid === undefined, a.swing, b.style, b.pattern,
+                  e[0].dir, e[0].kind, e[1].conf, e[1].vel === undefined]"""
+            STRUM_WANT = [True, True, "preset", "high", "strum", None, True, True, True, '{"pattern":"D-D-DUDU","grid":8}',
+                          "guitar_stem", True, True, 0.5, "strum", "", None, "strum", 0.5, True]
+            for k, src in enumerate(("guitar_stem", None)):
+                sp = tmp / f"strum_xss{k}.timeline.json"
+                sp.write_text(json.dumps(xss_strum_timeline(src), ensure_ascii=False), encoding="utf-8")
+                for page in ("player", "show"):
+                    drv.get(f"{BASE}/{page}.html")
+                    js("document.querySelectorAll('input[type=file]').forEach(e => e.hidden = false)")
+                    drv.find_element("id", "fileJson").send_keys(str(sp))
+                    loaded = wait("!!TL && TL.title === 'strum'", 5)
+                    if page == "player" and loaded:   # every mode, every bar, the override dialog for every section
+                        js("""for(const m of ['section', 'bars', 'fixed']){ setStrumMode(m); for(const t of [0.5, 2.5, 4.5]){ D.laneBar = -1; updateStrum(t); } }
+                              setStrumMode('section'); D.laneBar = -1; updateStrum(4.5);
+                              window.__strumUi = [document.querySelectorAll('#lane .slot').length, document.querySelector('#strum').classList.contains('sx'),
+                                document.querySelector('#patLabel').textContent];
+                              openStrumDlg(); [0, 1, 2].forEach(i => sdLoad(i));
+                              document.querySelector('#strumDlg').close(); renderChart();""")
+                    elif loaded:
+                        js("document.querySelector('#projBtn').click(); for(let i = 0; i < SLIDES.length; i++) gotoSlide(i);")
+                    time.sleep(0.5)
+                    got = js(STRUM_CLEAN) if loaded else None
+                    want = STRUM_WANT if src else STRUM_WANT[:10] + ["none"] + STRUM_WANT[11:]
+                    check(f"{page}: hostile strum fields (strum_analysis.source={'ok' if src else 'payload'}) cleaned, nothing injected or shown",
+                          loaded and not pwned() and js("return document.querySelectorAll('img').length") == 0
+                          and "<img" not in js("return [...document.querySelectorAll('main, #strumDlg, #proj, header')].map(e => e.textContent).join(' ')")
+                          and got == want, f"{got}")
+                    if page == "player" and loaded and src:
+                        ui = js("return window.__strumUi")
+                        check("player: strum ui rendered from the cleaned fields", ui == [8, True, "刷法 D-D-DUDU"], str(ui))
 
             # ---- CSP is a second line of defence: injected handlers do not run even if markup gets in
             drv.get(BASE + "/player.html")

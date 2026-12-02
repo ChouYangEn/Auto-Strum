@@ -71,6 +71,12 @@ body.showDiag #diagrams{display:flex}
 .chordrow{font-weight:700;color:var(--hl);font-size:.8em;line-height:1.6;word-spacing:.2em}
 .chordrow .cl{padding-right:1.1em}
 .empty-note{color:var(--dim);font-size:15px}
+/* ==== strum ui ==== section strum pattern next to the section name (never in #proj) */
+.sst{margin-left:.9em;font-family:ui-monospace,monospace;font-size:.95em;font-weight:500;letter-spacing:0;text-transform:none;color:var(--dim);overflow-wrap:anywhere}
+.sst .sb{white-space:nowrap}
+.sst .sm{font-family:var(--font);font-size:.85em}
+#sheet.nostrum .sst,#sheet.nochords .sst{display:none}
+#strumBtn[hidden]{display:none}
 /* ----------------------------------------------------------- welcome */
 #welcome{position:fixed;inset:0;background:rgba(10,11,13,.94);display:flex;align-items:center;justify-content:center;z-index:40;padding:20px;overflow:auto}
 #welcome .card{max-width:560px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;text-align:center}
@@ -162,6 +168,8 @@ body.audience #pFsHint{display:block}
   .row.live,.row:hover{background:none;box-shadow:none}
   .cl,.chordrow{color:#000!important}
   .lyl.unc{color:#000}
+  .sst{color:#333!important}
+  .sst .sm{color:#666!important}
 }
 </style>
 </head>
@@ -185,6 +193,7 @@ body.audience #pFsHint{display:block}
   <div class="grp-c">
     <button id="chordsBtn" class="on">和弦</button>
     <button id="diagBtn">和弦圖</button>
+    <button id="strumBtn" class="on" title="段名旁顯示這一段的刷法" hidden>刷法</button>
     <button id="colsBtn" title="寬螢幕分兩欄">兩欄</button>
     <button id="printBtn">列印</button>
   </div>
@@ -374,7 +383,7 @@ const store = {
 };
 const audio = new Audio(); audio.preload = "auto";
 const S = {transpose:0, capo:0, font: store.get("font", innerWidth < 600 ? 19 : 23), cols: store.get("cols", 1),
-  chords: store.get("chords", true), diagrams: store.get("diagrams", false)};
+  chords: store.get("chords", true), diagrams: store.get("diagrams", false), strum: store.get("strum", true) !== false};
 const P = {idx:0, mode:"manual", theme: store.get("theme", "black"), chords: store.get("pchords", false),
   kara: store.get("kara", true), lps: store.get("lps", 2), preview: store.get("preview", true), blank:false};
 let TL = null, SHEET = null, SLIDES = [], GROUP_START = [], haveAudio = false, projecting = false;
@@ -392,6 +401,8 @@ function checkTL(tl){
     if(tl[k] == null) continue;
     const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
   }
+  if(tl.strum != null && !/^[DUBX-]{2,16}$/i.test(String(tl.strum))) delete tl.strum;
+  checkStrum(tl);
   return tl;
 }
 /* ?timeline= / ?audio= may only point at this server, never at another site */
@@ -404,6 +415,121 @@ const fmt = t => { t = Math.max(0, t||0); const m = Math.floor(t/60), s = Math.f
 function toast(msg){ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1800); }
 function bsearch(arr, t, get){ let lo = 0, hi = arr.length - 1, ans = -1;
   while(lo <= hi){ const m = (lo + hi) >> 1; if(get(arr[m]) <= t){ ans = m; lo = m + 1; } else hi = m - 1; } return ans; }
+
+/* ==== strum ui ==== */
+/* ---- timeline strum fields: validation + display rule (same code in player.html, see docs/strum.md) ---- */
+const STRUM_PAT = /^[DUXB-]{2,32}$/, STRUM_BARPAT = /^[DUXB-]{1,64}$/, STRUM_GRIDS = [8, 12, 16];
+const SX_LEVEL = new Set(["high", "medium", "low"]), SX_STYLE = new Set(["strum", "arpeggio", "mixed", "none"]),
+  SX_REASON = new Set(["no_guitar", "no_bars", "no_strokes", "low_confidence", "arpeggio", "error"]), SX_KIND = new Set(["strum", "mute", "pluck"]);
+const isPlain = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const finite = v => typeof v === "number" && Number.isFinite(v);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const gridOk = g => STRUM_GRIDS.includes(g);
+const patOk = (v, re) => { if(v == null) return null; const p = String(v).toUpperCase(); return re.test(p) ? p : null; };
+const confLevel = c => c >= 0.70 ? "high" : c >= 0.40 ? "medium" : "low";
+const secOk = s => isPlain(s) && finite(s.start) && finite(s.end);
+const beatOffset = b => Number.isInteger(b.beat_offset) && b.beat_offset > 0 ? b.beat_offset : 0;
+const strumTs = tl => Math.max(1, Math.round(Number(tl.time_signature) || 4));
+function gridOfPattern(p, ts){ for(const g of STRUM_GRIDS) if(p.length === g / 4 * ts) return g; return null; }  // = grid.grid_of_pattern
+function slotCount(b, grid, ts){ return grid / 4 * Math.max((Array.isArray(b.beats) ? b.beats.length : 0) + beatOffset(b), ts); }
+/* every strum field is cleaned in place before anything reads it (untrusted input, docs/plans/2026-12-strum-ui-design.md §4.1) */
+function checkStrum(tl){
+  const ts = strumTs(tl);
+  if(tl.strum_analysis !== undefined){
+    const a = tl.strum_analysis;
+    if(!isPlain(a)) delete tl.strum_analysis;
+    else {
+      if(a.source !== "guitar_stem" && a.source !== "none") a.source = "none";
+      if(a.reason !== undefined && a.reason !== "no_guitar" && a.reason !== "error") delete a.reason;
+      if(a.grid !== undefined && !gridOk(a.grid)) delete a.grid;
+      if(a.swing !== undefined) a.swing = finite(a.swing) ? clamp(a.swing, 0.5, 0.75) : 0.5;
+      if(a.guitar_presence !== undefined && !(finite(a.guitar_presence) && a.guitar_presence >= 0 && a.guitar_presence <= 1)) delete a.guitar_presence;
+    }
+  }
+  if(tl.sections !== undefined && !Array.isArray(tl.sections)) delete tl.sections;
+  for(const s of tl.sections || []){
+    if(!isPlain(s)) continue;
+    if(s.strum !== undefined){
+      const st = s.strum, p = isPlain(st) ? patOk(st.pattern, STRUM_PAT) : null;
+      if(!p) delete s.strum;
+      else {
+        st.pattern = p;
+        if(!gridOk(st.grid)) st.grid = gridOfPattern(p, ts) || 8;
+        if(st.source !== "auto" && st.source !== "preset") st.source = "preset";
+        if(finite(st.confidence)) st.confidence = clamp(st.confidence, 0, 1); else { st.confidence = 0; st.source = "preset"; }
+        if(!SX_LEVEL.has(st.level)) st.level = confLevel(st.confidence);
+        if(st.style !== undefined && !SX_STYLE.has(st.style)) st.style = "strum";
+        if(st.detected !== undefined) st.detected = patOk(st.detected, STRUM_PAT);
+        if(st.detected_grid !== undefined && !gridOk(st.detected_grid)) delete st.detected_grid;
+        if(st.swing !== undefined) st.swing = finite(st.swing) ? clamp(st.swing, 0.5, 0.75) : 0.5;
+        if(st.reason !== undefined && !SX_REASON.has(st.reason)) delete st.reason;
+        if(st.bars_used !== undefined && !(Number.isInteger(st.bars_used) && st.bars_used >= 0)) delete st.bars_used;
+      }
+    }
+    if(s.strum_user !== undefined){
+      const u = s.strum_user, p = isPlain(u) ? patOk(u.pattern, STRUM_PAT) : typeof u === "string" ? patOk(u, STRUM_PAT) : null;
+      if(!p) delete s.strum_user;
+      else s.strum_user = {pattern: p, grid: isPlain(u) && gridOk(u.grid) ? u.grid : gridOfPattern(p, ts) || 8};
+    }
+  }
+  tl.bars.forEach((b, bi) => {
+    if(!isPlain(b) || b.strum === undefined) return;
+    const st = b.strum;
+    if(!isPlain(st) || !gridOk(st.grid)){ delete b.strum; return; }
+    st.conf = finite(st.conf) ? clamp(st.conf, 0, 1) : 0;
+    if(!SX_STYLE.has(st.style)) st.style = "strum";
+    st.pattern = patOk(st.pattern, STRUM_BARPAT) || "";
+    const beats = Array.isArray(b.beats) ? b.beats : [], n = beats.length, nx = tl.bars[bi + 1];
+    const t0 = finite(b.start) ? b.start : beats[0];
+    const t1 = finite(b.end) ? b.end : isPlain(nx) && finite(nx.start) ? nx.start : n ? beats[n-1] + (n > 1 ? beats[n-1] - beats[n-2] : 0.5) : NaN;
+    const count = slotCount(b, st.grid, ts);
+    st.events = (Array.isArray(st.events) ? st.events.slice(0, 96) : []).filter(e => {
+      if(!isPlain(e) || !finite(e.t) || !(e.t >= t0 - 0.1 && e.t <= t1 + 0.1)) return false;
+      if(!Number.isInteger(e.slot) || e.slot < 0 || e.slot >= count) return false;
+      if(e.dir !== "D" && e.dir !== "U") e.dir = null;
+      if(!SX_KIND.has(e.kind)) e.kind = "strum";   // unknown kinds are plain strums (contract)
+      e.conf = finite(e.conf) ? clamp(e.conf, 0, 1) : 0.5;
+      if(e.vel !== undefined){ if(finite(e.vel)) e.vel = clamp(e.vel, 0, 1); else delete e.vel; }
+      return true;
+    }).sort((x, y) => x.t - y.t);
+  });
+  return tl;
+}
+/* what a section plays: strum_user > strum (auto) > the song's current default (= strum_pattern.resolve_section_strum) */
+function resolveSectionStrum(sec, def, ts){
+  const st = isPlain(sec.strum) ? sec.strum : null, u = typeof sec.strum_user === "string" ? {pattern: sec.strum_user} : sec.strum_user;
+  const r = {reason: st && st.reason || null, detected: st && st.detected || null,
+    detectedGrid: st ? st.detected_grid || st.grid : null, swing: st && st.swing || 0.5};
+  if(isPlain(u) && u.pattern) return Object.assign(r, {pattern: u.pattern, grid: u.grid || gridOfPattern(u.pattern, ts) || 8, source: "user", level: "high", confidence: 1});
+  if(st && st.source === "auto") return Object.assign(r, {pattern: st.pattern, grid: st.grid, source: "auto",
+    level: st.level || confLevel(st.confidence || 0), confidence: st.confidence || 0});
+  return Object.assign(r, {pattern: def, grid: gridOfPattern(def, ts) || 8, swing: 0.5, source: "preset", level: "low", confidence: st ? st.confidence || 0 : 0});
+}
+/* ---- lead sheet only: the pattern next to a group's heading ("" = nothing to show). Never used by the projection. */
+function sheetStrum(g){
+  if(!TL || !g.label) return "";
+  const secs = Array.isArray(TL.sections) ? TL.sections : [];
+  const t = g.kind === "inst" ? (g.chords[0] && g.chords[0][1]) : (g.rows[0] && g.rows[0].start);
+  if(!finite(t)) return "";
+  let i = secs.findIndex(s => secOk(s) && s.start <= t && t < s.end);
+  if(i < 0) return "";
+  // groups come from the lyrics, not from TL.sections: a group that starts just before its section belongs to it
+  const name = g.kind === "inst" ? g.mst : g.name, bar = 60 / Math.max(30, Number(TL.tempo ?? 90)) * strumTs(TL);
+  if(name != null && secs[i].name !== name){
+    if(secOk(secs[i + 1]) && secs[i + 1].name === name && secs[i + 1].start - t <= bar) i++;
+    else if(secOk(secs[i - 1]) && secs[i - 1].name === name && t - secs[i].start <= bar) i--;
+  }
+  const r = resolveSectionStrum(secs[i], TL.strum ?? "D-DU-UDU", strumTs(TL));
+  if(r.source === "preset") return "";   // the header already shows the song's default
+  const ppb = r.grid / 4, beats = [];
+  for(let k = 0; k < r.pattern.length; k += ppb) beats.push(`<span class="sb">${esc(r.pattern.slice(k, k + ppb))}</span>`);
+  const marks = [];
+  if(r.grid !== 8) marks.push(r.grid === 16 ? "·16分" : "·三連音");
+  if(r.source === "auto" && r.level !== "high") marks.push("·推測");
+  if(r.source === "user") marks.push("·你改的");
+  return `<span class="sst">${beats.join(r.grid === 8 ? "<wbr>" : " ")}${marks.map(m => ` <span class="sm">${esc(m)}</span>`).join("")}</span>`;
+}
+/* ==== end strum ui ==== */
 
 /* ============================================================ chord placement (port of export.py build_mst) */
 function chordEvents(bars){
@@ -506,7 +632,7 @@ function renderHead(){
   else if(TL.capo) parts.push(`Capo <b>${esc(TL.capo)}</b>`);
   parts.push(`拍號 <b>${esc(TL.time_signature || 4)}/4</b>`);
   if(TL.tempo) parts.push(`速度 <b>♩=${Math.round(TL.tempo)}</b>`);
-  if(TL.strum) parts.push(`刷法 <b style="font-family:ui-monospace,monospace">${esc(TL.strum)}</b>`);
+  if(TL.strum) parts.push(`${TL.strum_analysis ? "預設刷法" : "刷法"} <b style="font-family:ui-monospace,monospace">${esc(TL.strum)}</b>`);
   if(TL.duration) parts.push(`長度 <b>${fmt(TL.duration)}</b>`);
   $("#sMeta").innerHTML = parts.map(p => `<span>${p}</span>`).join("");
   document.title = `${TL.title || "AutoStrum"} — 歌譜`;
@@ -522,12 +648,14 @@ function renderSheet(){
   const box = $("#sheet");
   box.style.setProperty("--fs", S.font + "px");
   box.classList.toggle("nochords", !S.chords); box.classList.toggle("cols2", S.cols === 2);
+  box.classList.toggle("nostrum", !S.strum);
   document.body.classList.toggle("showDiag", S.diagrams);
-  if(!SHEET){ box.innerHTML = ""; return; }
-  let h = "";
+  if(!SHEET){ box.innerHTML = ""; $("#strumBtn").hidden = true; return; }
+  let h = "", anySst = false;
   SHEET.groups.forEach((g, gi) => {
     h += `<section class="grp ${g.kind}" data-gi="${gi}" data-kind="${g.kind}" data-name="${esc(g.kind === "inst" ? g.mst : (g.name || ""))}" data-header="${g.header ? 1 : 0}">`;
-    if(g.label) h += `<h3>${esc(g.label)}</h3>`;
+    const sst = sheetStrum(g); if(sst) anySst = true;
+    if(g.label) h += `<h3>${esc(g.label)}${sst}</h3>`;
     if(g.kind === "inst"){
       for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${esc(g.chords[k][1])}">${g.chords.slice(k, k+8).map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`).join("")}</div>`;
     } else g.rows.forEach(r => {
@@ -538,6 +666,7 @@ function renderSheet(){
   });
   if(!SHEET.groups.length) h = `<p class="empty-note">這個 timeline 沒有歌詞也沒有和弦。</p>`;
   box.innerHTML = h;
+  $("#strumBtn").hidden = !anySst;   // old timelines: same toolbar as before
   renderDiagrams(); markLive(); declash(box);
 }
 function declash(root){
@@ -846,6 +975,7 @@ function updateTransposeUI(){
   $("#tVal").textContent = (S.transpose > 0 ? "+" : "") + S.transpose;
   $("#capo").innerHTML = Array.from({length:10}, (_, i) => `<option value="${i}">${i === 0 ? "無" : i}</option>`).join(""); $("#capo").value = S.capo;
   $("#chordsBtn").classList.toggle("on", S.chords); $("#diagBtn").classList.toggle("on", S.diagrams); $("#colsBtn").classList.toggle("on", S.cols === 2);
+  $("#strumBtn").classList.toggle("on", S.strum);
 }
 function chordsChanged(){ updateTransposeUI(); updateSheetChords(); renderSlide(); pushState(); }
 $("#tUp").onclick = () => { S.transpose = Math.min(11, S.transpose + 1); chordsChanged(); };
@@ -856,6 +986,7 @@ $("#fDown").onclick = () => { S.font = Math.max(12, S.font - 2); store.set("font
 $("#chordsBtn").onclick = () => { S.chords = !S.chords; store.set("chords", S.chords); updateTransposeUI(); renderSheet(); };
 $("#diagBtn").onclick = () => { S.diagrams = !S.diagrams; store.set("diagrams", S.diagrams); updateTransposeUI(); renderSheet(); };
 $("#colsBtn").onclick = () => { S.cols = S.cols === 2 ? 1 : 2; store.set("cols", S.cols); updateTransposeUI(); renderSheet(); };
+$("#strumBtn").onclick = () => { S.strum = !S.strum; store.set("strum", S.strum); updateTransposeUI(); renderSheet(); };
 $("#printBtn").onclick = () => window.print();
 $("#projBtn").onclick = enterProjection;
 $("#play").onclick = togglePlay;
