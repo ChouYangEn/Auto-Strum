@@ -11,10 +11,10 @@
 
 | 軌道 | 分支 | worktree 路徑 | 負責 agent | 狀態 | 最後更新 | 阻塞原因 |
 |---|---|---|---|---|---|---|
-| 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | `../chord_catcher-hotfix-bars` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 4/4 三刷 bug：拍點整理＋小節相位 | `hotfix/bar-regularize` | （已移除） | Opus xhigh | 已合併（bd26b2e） | 2026-12-02 | |
 | 安全性必修（XSS、靜態白名單、請求限制、yt-dlp 加固） | `hotfix/security` | （已移除） | Opus xhigh | 已合併（7cdc627） | 2026-12-02 | |
 | 依賴：釘 beat-this 版本、wav2vec2 只下載一份權重 | `hotfix/deps` | （已移除） | Opus xhigh | 已合併（0f56b42） | 2026-12-02 | |
-| 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | | | 待辦 | 2026-12-02 | 等 bar-regularize |
+| 刷法核心：timeline 欄位、6s 分離、A5 步驟 | `core/strum-analysis` | `../chord_catcher-strum-core` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 刷法測試平台、偵測、段落樣式 | `feat/strum-testbed`、`feat/strum-detect`、`feat/strum-pattern` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
 | 刷法 UI | `feat/strum-ui` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等 strum 核心 |
@@ -35,6 +35,8 @@
 - 移調／Capo：音檔變調用方式 A（瀏覽器 Signalsmith Stretch，MIT）；有 Capo 時 `.mst` 寫指型。
 
 ## 待使用者回來時確認
+
+- 小節修正的兩個人工抽聽點：hr9ZyP1SElE 89.18 秒附近的 2 拍小節是真的 2/4 還是停頓；skfvueij950 20–51 秒切分段的小節線位置（清單在 bar-regularize 回報）。
 
 - 刷法真歌標註（CP4）。
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。

@@ -9,6 +9,7 @@
 
 ### Added
 - `requirements.lock.txt`（可重現安裝）與 `tests/deps_check.py`
+- `tests/bars_unit.py`（真歌拍點 fixture）；`evaluate.py` 新增不規則小節與長度異常指標；`player_e2e.py` 增至 27 項
 - 授權：PolyForm Noncommercial 1.0.0（`LICENSE.md`，非商業免費使用／修改／分享，商業授權另洽）、
   `CONTRIBUTING.md`（貢獻者保留著作權並授權作者可再授權）、白話說明 `docs/licensing.md`
 - `server.py`（只用標準庫、只綁 127.0.0.1）+ `download.html`：貼 YouTube 網址下載成 mp3（yt-dlp + imageio-ffmpeg，免系統 ffmpeg）、
@@ -46,6 +47,10 @@
 - 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
 
 ### Fixed
+- 4/4 拍一小節只出現三個刷法：`autostrum/beats.py` 改以動態規劃整理拍點（補漏拍、刪重複拍與半拍、兩倍速段落拉回主拍）並同時決定小節位置。
+  三首真歌拍數不符拍號的小節 12%／13%／20% → 0%／1.2%／0%，小節長度異常 25%／4%／8% → 0%／1.2%／0%；《主我神》majmin 86.6% → 88.3%。
+  無法歸入拍號的小節保留實際拍數並標 `irregular`，補出的拍記在 `beats_est`；播放器刷法列留白並標「不規則：本小節 N 拍」。
+  既有曲庫要重新分析才會套用（重新分析會蓋掉手改並匯出的和弦）
 - 中文（與日文）對齊模型首次只下載一份權重（約 1.28 GB，原本 2.55 GB）；已下載的快取照常使用
 - `requirements.txt` 改為純 ASCII，修正 Python 3.11 內附 pip 在繁中 Windows 上的 UnicodeDecodeError
 - `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息
