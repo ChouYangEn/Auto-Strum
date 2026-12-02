@@ -1,0 +1,2251 @@
+{
+ "version": 1,
+ "title": "strum_fixture",
+ "duration": 55.352,
+ "time_signature": 4,
+ "tempo": 92.0,
+ "key": "D",
+ "capo": 0,
+ "strum": "D-DU-UDU",
+ "language": "zh",
+ "analysis": {
+  "beat_backend": "truth",
+  "chord_backend": "truth",
+  "device": "none",
+  "generator": "tests/make_strum_fixture.py",
+  "seconds": {}
+ },
+ "strum_analysis": {
+  "version": 1,
+  "source": "guitar_stem",
+  "backend": "fixture",
+  "pattern_backend": "fixture",
+  "separation": "htdemucs_6s",
+  "guitar_presence": 0.8,
+  "guitar_share": 0.12,
+  "guitar_activity": 0.8,
+  "stem_shares": {
+   "drums": 0.3,
+   "bass": 0.2,
+   "other": 0.05,
+   "vocals": 0.3,
+   "guitar": 0.12,
+   "piano": 0.03
+  },
+  "grid": 8,
+  "swing": 0.5,
+  "seconds": {}
+ },
+ "sections": [
+  {
+   "name": "Intro",
+   "start": 0.0,
+   "end": 6.162,
+   "label": "Intro",
+   "strum": {
+    "pattern": "D-DU-UDU",
+    "grid": 8,
+    "source": "preset",
+    "confidence": 0.0,
+    "level": "low",
+    "style": "none",
+    "detected": null,
+    "swing": 0.5,
+    "bars_used": 0,
+    "reason": "no_bars"
+   }
+  },
+  {
+   "name": "Verse",
+   "start": 6.162,
+   "end": 16.243,
+   "label": "Verse",
+   "strum": {
+    "pattern": "D-DU-UDU",
+    "grid": 8,
+    "source": "auto",
+    "confidence": 0.86,
+    "level": "high",
+    "style": "strum",
+    "detected": "D-DU-UDU",
+    "swing": 0.5,
+    "bars_used": 4
+   }
+  },
+  {
+   "name": "Pre-Chorus",
+   "start": 16.243,
+   "end": 26.957,
+   "label": "Pre-Chorus",
+   "strum": {
+    "pattern": "D-DUX-DUD-DUX-DU",
+    "grid": 16,
+    "source": "auto",
+    "confidence": 0.55,
+    "level": "medium",
+    "style": "strum",
+    "detected": "D-DUX-DUD-DUX-DU",
+    "swing": 0.5,
+    "bars_used": 4
+   }
+  },
+  {
+   "name": "Chorus",
+   "start": 26.957,
+   "end": 37.496,
+   "label": "Chorus",
+   "strum": {
+    "pattern": "D-UD-UD-UD-U",
+    "grid": 12,
+    "source": "auto",
+    "confidence": 0.78,
+    "level": "high",
+    "style": "strum",
+    "detected": "D-UD-UD-UD-U",
+    "swing": 0.5,
+    "bars_used": 4
+   },
+   "strum_user": {
+    "pattern": "D-DU-UDU",
+    "grid": 8
+   }
+  },
+  {
+   "name": "Bridge",
+   "start": 37.496,
+   "end": 47.577,
+   "label": "Bridge",
+   "strum": {
+    "pattern": "D-DU-UDU",
+    "grid": 8,
+    "source": "preset",
+    "confidence": 0.6,
+    "level": "medium",
+    "style": "arpeggio",
+    "detected": null,
+    "swing": 0.5,
+    "bars_used": 4,
+    "reason": "arpeggio"
+   }
+  },
+  {
+   "name": "Outro",
+   "start": 47.577,
+   "end": 55.352,
+   "label": "Outro",
+   "strum": {
+    "pattern": "D-DU-UDU",
+    "grid": 8,
+    "source": "preset",
+    "confidence": 0.22,
+    "level": "low",
+    "style": "strum",
+    "detected": "D---D---",
+    "swing": 0.5,
+    "bars_used": 2,
+    "reason": "low_confidence"
+   }
+  }
+ ],
+ "bars": [
+  {
+   "index": 0,
+   "start": 1.0,
+   "end": 3.609,
+   "beats": [
+    1.0,
+    1.652,
+    2.304,
+    2.957
+   ],
+   "bpm": 92.0,
+   "chord": "D",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "D"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.0,
+    "style": "none",
+    "pattern": "--------",
+    "events": []
+   }
+  },
+  {
+   "index": 1,
+   "start": 3.609,
+   "end": 6.162,
+   "beats": [
+    3.609,
+    4.247,
+    4.885,
+    5.524
+   ],
+   "bpm": 94.0,
+   "chord": "A/C#",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "A/C#"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.0,
+    "style": "none",
+    "pattern": "--------",
+    "events": []
+   }
+  },
+  {
+   "index": 2,
+   "start": 6.162,
+   "end": 8.676,
+   "beats": [
+    6.162,
+    6.79,
+    7.419,
+    8.047
+   ],
+   "bpm": 95.5,
+   "chord": "D",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "D"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.85,
+    "style": "strum",
+    "pattern": "D-DU-UDU",
+    "events": [
+     {
+      "t": 6.174,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 6.802,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 7.116,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 7.745,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 8.059,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 8.373,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 3,
+   "start": 8.676,
+   "end": 11.176,
+   "beats": [
+    8.676,
+    9.301,
+    9.926,
+    10.551
+   ],
+   "bpm": 96.0,
+   "chord": "A/C#",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "A/C#"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.85,
+    "style": "strum",
+    "pattern": "D-D--UDU",
+    "events": [
+     {
+      "t": 8.688,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 9.313,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 10.251,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 10.563,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 10.876,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 4,
+   "start": 11.176,
+   "end": 13.69,
+   "beats": [
+    11.176,
+    11.804,
+    12.433,
+    13.061
+   ],
+   "bpm": 95.5,
+   "chord": "Bm",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "Bm"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.85,
+    "style": "strum",
+    "pattern": "D-DU-UDU",
+    "events": [
+     {
+      "t": 11.188,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 11.816,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 12.131,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 12.759,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 13.073,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 13.387,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 5,
+   "start": 13.69,
+   "end": 16.243,
+   "beats": [
+    13.69,
+    14.328,
+    14.967,
+    15.605
+   ],
+   "bpm": 94.0,
+   "chord": "G",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "G"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.85,
+    "style": "strum",
+    "pattern": "D-DU-UDU",
+    "events": [
+     {
+      "t": 13.702,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 14.34,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 14.66,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 15.298,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     },
+     {
+      "t": 15.617,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.8
+     },
+     {
+      "t": 15.936,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.9,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 6,
+   "start": 16.243,
+   "end": 18.852,
+   "beats": [
+    16.243,
+    16.895,
+    17.547,
+    18.2
+   ],
+   "bpm": 92.0,
+   "chord": "Em7",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "Em7"
+    }
+   ],
+   "strum": {
+    "grid": 16,
+    "conf": 0.6,
+    "style": "strum",
+    "pattern": "D-DUX-DUD-DUX-DU",
+    "events": [
+     {
+      "t": 16.255,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 16.581,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 16.744,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 16.907,
+      "slot": 4,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 17.233,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 17.396,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 17.559,
+      "slot": 8,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 17.886,
+      "slot": 10,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 18.049,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 18.212,
+      "slot": 12,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 18.538,
+      "slot": 14,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 18.701,
+      "slot": 15,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 7,
+   "start": 18.852,
+   "end": 21.519,
+   "beats": [
+    18.852,
+    19.519,
+    20.185,
+    20.852
+   ],
+   "bpm": 90.0,
+   "chord": "A",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "A"
+    }
+   ],
+   "strum": {
+    "grid": 16,
+    "conf": 0.6,
+    "style": "strum",
+    "pattern": "D-DUX-DUD-DUX-DU",
+    "events": [
+     {
+      "t": 18.864,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 19.197,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 19.364,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 19.531,
+      "slot": 4,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 19.864,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 20.03,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 20.197,
+      "slot": 8,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 20.53,
+      "slot": 10,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 20.697,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 20.864,
+      "slot": 12,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 21.197,
+      "slot": 14,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 21.364,
+      "slot": 15,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 8,
+   "start": 21.519,
+   "end": 24.229,
+   "beats": [
+    21.519,
+    22.196,
+    22.874,
+    23.552
+   ],
+   "bpm": 88.5,
+   "chord": "D",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "D"
+    },
+    {
+     "at_beat": 2,
+     "chord": "Bm"
+    }
+   ],
+   "strum": {
+    "grid": 16,
+    "conf": 0.6,
+    "style": "strum",
+    "pattern": "D-DUX-DUD-DUX-DU",
+    "events": [
+     {
+      "t": 21.531,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 21.87,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 22.039,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 22.208,
+      "slot": 4,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 22.547,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 22.716,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 22.886,
+      "slot": 8,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 23.225,
+      "slot": 10,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 23.395,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 23.564,
+      "slot": 12,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 23.902,
+      "slot": 14,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 24.072,
+      "slot": 15,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 9,
+   "start": 24.229,
+   "end": 26.957,
+   "beats": [
+    24.229,
+    24.911,
+    25.593,
+    26.275
+   ],
+   "bpm": 88.0,
+   "chord": "G",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "G"
+    },
+    {
+     "at_beat": 2,
+     "chord": "A"
+    }
+   ],
+   "strum": {
+    "grid": 16,
+    "conf": 0.6,
+    "style": "strum",
+    "pattern": "D-DUX-DUD-DUX-DU",
+    "events": [
+     {
+      "t": 24.241,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 24.582,
+      "slot": 2,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 24.753,
+      "slot": 3,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 24.923,
+      "slot": 4,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 25.264,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 25.434,
+      "slot": 7,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 25.605,
+      "slot": 8,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 25.946,
+      "slot": 10,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 26.116,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     },
+     {
+      "t": 26.287,
+      "slot": 12,
+      "dir": "D",
+      "kind": "mute",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 26.628,
+      "slot": 14,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.8
+     },
+     {
+      "t": 26.799,
+      "slot": 15,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.7,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 10,
+   "start": 26.957,
+   "end": 29.667,
+   "beats": [
+    26.957,
+    27.634,
+    28.312,
+    28.99
+   ],
+   "bpm": 88.5,
+   "chord": "G",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "G"
+    }
+   ],
+   "strum": {
+    "grid": 12,
+    "conf": 0.8,
+    "style": "strum",
+    "pattern": "D-UD-UD-UD-U",
+    "events": [
+     {
+      "t": 26.969,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 27.42,
+      "slot": 2,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 27.646,
+      "slot": 3,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 28.098,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 28.324,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 28.776,
+      "slot": 8,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 29.002,
+      "slot": 9,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 29.453,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 11,
+   "start": 29.667,
+   "end": 32.334,
+   "beats": [
+    29.667,
+    30.334,
+    31.001,
+    31.667
+   ],
+   "bpm": 90.0,
+   "chord": "A",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "A"
+    }
+   ],
+   "strum": {
+    "grid": 12,
+    "conf": 0.8,
+    "style": "strum",
+    "pattern": "D-UD-UD-UD-U",
+    "events": [
+     {
+      "t": 29.679,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 30.124,
+      "slot": 2,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 30.346,
+      "slot": 3,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 30.791,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 31.013,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 31.457,
+      "slot": 8,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 31.679,
+      "slot": 9,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 32.124,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 12,
+   "start": 32.334,
+   "end": 34.943,
+   "beats": [
+    32.334,
+    32.986,
+    33.638,
+    34.29
+   ],
+   "bpm": 92.0,
+   "chord": "F#m",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "F#m"
+    }
+   ],
+   "strum": {
+    "grid": 12,
+    "conf": 0.8,
+    "style": "strum",
+    "pattern": "D-UD-UD-UD-U",
+    "events": [
+     {
+      "t": 32.346,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 32.781,
+      "slot": 2,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 32.998,
+      "slot": 3,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 33.433,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 33.65,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 34.085,
+      "slot": 8,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 34.302,
+      "slot": 9,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 34.737,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 13,
+   "start": 34.943,
+   "end": 37.496,
+   "beats": [
+    34.943,
+    35.581,
+    36.219,
+    36.858
+   ],
+   "bpm": 94.0,
+   "chord": "Bm",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "Bm"
+    }
+   ],
+   "strum": {
+    "grid": 12,
+    "conf": 0.8,
+    "style": "strum",
+    "pattern": "D-UD-UD-UD-U",
+    "events": [
+     {
+      "t": 34.955,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 35.38,
+      "slot": 2,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 35.593,
+      "slot": 3,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 36.018,
+      "slot": 5,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 36.231,
+      "slot": 6,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 36.657,
+      "slot": 8,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     },
+     {
+      "t": 36.87,
+      "slot": 9,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.8
+     },
+     {
+      "t": 37.295,
+      "slot": 11,
+      "dir": "U",
+      "kind": "strum",
+      "conf": 0.85,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 14,
+   "start": 37.496,
+   "end": 40.01,
+   "beats": [
+    37.496,
+    38.124,
+    38.753,
+    39.381
+   ],
+   "bpm": 95.5,
+   "chord": "G",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "G"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.6,
+    "style": "arpeggio",
+    "pattern": "--------",
+    "events": [
+     {
+      "t": 37.508,
+      "slot": 0,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 37.822,
+      "slot": 1,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 38.136,
+      "slot": 2,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 38.451,
+      "slot": 3,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 38.765,
+      "slot": 4,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 39.079,
+      "slot": 5,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 39.393,
+      "slot": 6,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 39.707,
+      "slot": 7,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 15,
+   "start": 40.01,
+   "end": 42.51,
+   "beats": [
+    40.01,
+    40.635,
+    41.26,
+    41.885
+   ],
+   "bpm": 96.0,
+   "chord": "A",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "A"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.6,
+    "style": "arpeggio",
+    "pattern": "--------",
+    "events": [
+     {
+      "t": 40.022,
+      "slot": 0,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 40.334,
+      "slot": 1,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 40.647,
+      "slot": 2,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 40.959,
+      "slot": 3,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 41.272,
+      "slot": 4,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 41.584,
+      "slot": 5,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 41.897,
+      "slot": 6,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 42.209,
+      "slot": 7,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 16,
+   "start": 42.51,
+   "end": 45.024,
+   "beats": [
+    42.51,
+    43.138,
+    43.767,
+    44.395
+   ],
+   "bpm": 95.5,
+   "chord": "Dmaj7",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "Dmaj7"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.6,
+    "style": "arpeggio",
+    "pattern": "--------",
+    "events": [
+     {
+      "t": 42.522,
+      "slot": 0,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 42.836,
+      "slot": 1,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 43.15,
+      "slot": 2,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 43.465,
+      "slot": 3,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 43.779,
+      "slot": 4,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 44.093,
+      "slot": 5,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 44.407,
+      "slot": 6,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 44.722,
+      "slot": 7,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 17,
+   "start": 45.024,
+   "end": 47.577,
+   "beats": [
+    45.024,
+    45.662,
+    46.301,
+    46.939
+   ],
+   "bpm": 94.0,
+   "chord": "Asus4",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "Asus4"
+    },
+    {
+     "at_beat": 2,
+     "chord": "A"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.6,
+    "style": "arpeggio",
+    "pattern": "--------",
+    "events": [
+     {
+      "t": 45.036,
+      "slot": 0,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 45.355,
+      "slot": 1,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 45.674,
+      "slot": 2,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 45.993,
+      "slot": 3,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 46.313,
+      "slot": 4,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 46.632,
+      "slot": 5,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 46.951,
+      "slot": 6,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     },
+     {
+      "t": 47.27,
+      "slot": 7,
+      "dir": null,
+      "kind": "pluck",
+      "conf": 0.6,
+      "vel": 0.6
+     }
+    ]
+   }
+  },
+  {
+   "index": 18,
+   "start": 47.577,
+   "end": 50.186,
+   "beats": [
+    47.577,
+    48.229,
+    48.881,
+    49.534
+   ],
+   "bpm": 92.0,
+   "chord": "G",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "G"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.3,
+    "style": "strum",
+    "pattern": "D---D---",
+    "events": [
+     {
+      "t": 47.589,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.4,
+      "vel": 0.8
+     },
+     {
+      "t": 48.893,
+      "slot": 4,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.4,
+      "vel": 0.8
+     }
+    ]
+   }
+  },
+  {
+   "index": 19,
+   "start": 50.186,
+   "end": 52.852,
+   "beats": [
+    50.186,
+    50.852,
+    51.519,
+    52.186
+   ],
+   "bpm": 90.0,
+   "chord": "D",
+   "chord_changes": [
+    {
+     "at_beat": 0,
+     "chord": "D"
+    }
+   ],
+   "strum": {
+    "grid": 8,
+    "conf": 0.3,
+    "style": "strum",
+    "pattern": "D---D---",
+    "events": [
+     {
+      "t": 50.198,
+      "slot": 0,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.4,
+      "vel": 0.8
+     },
+     {
+      "t": 51.531,
+      "slot": 4,
+      "dir": "D",
+      "kind": "strum",
+      "conf": 0.4,
+      "vel": 0.8
+     }
+    ]
+   }
+  }
+ ],
+ "lyrics": [
+  {
+   "line": "清晨的風吹過山岡",
+   "section": "Verse",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "清",
+     "start": 6.162,
+     "end": 6.77,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "晨",
+     "start": 6.79,
+     "end": 7.399,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "的",
+     "start": 7.419,
+     "end": 8.027,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "風",
+     "start": 8.047,
+     "end": 8.656,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "吹",
+     "start": 8.676,
+     "end": 9.281,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "過",
+     "start": 9.301,
+     "end": 9.906,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "山",
+     "start": 9.926,
+     "end": 10.531,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "岡",
+     "start": 10.551,
+     "end": 11.131,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "陽光灑在小路上",
+   "section": "Verse",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "陽",
+     "start": 11.176,
+     "end": 11.784,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "光",
+     "start": 11.804,
+     "end": 12.413,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "灑",
+     "start": 12.433,
+     "end": 13.041,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "在",
+     "start": 13.061,
+     "end": 13.67,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "小",
+     "start": 13.69,
+     "end": 14.308,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "路",
+     "start": 14.328,
+     "end": 14.947,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "上",
+     "start": 14.967,
+     "end": 15.547,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "我把心事寫成歌",
+   "section": "Pre-Chorus",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "我",
+     "start": 16.243,
+     "end": 16.875,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "把",
+     "start": 16.895,
+     "end": 17.527,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "心",
+     "start": 17.547,
+     "end": 18.18,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "事",
+     "start": 18.2,
+     "end": 18.832,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "寫",
+     "start": 18.852,
+     "end": 19.498,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "成",
+     "start": 19.518,
+     "end": 20.165,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "歌",
+     "start": 20.185,
+     "end": 20.765,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "輕輕唱給你聽",
+   "section": "Pre-Chorus",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "輕",
+     "start": 21.518,
+     "end": 22.176,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "輕",
+     "start": 22.196,
+     "end": 22.854,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "唱",
+     "start": 22.874,
+     "end": 23.532,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "給",
+     "start": 23.552,
+     "end": 24.209,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "你",
+     "start": 24.229,
+     "end": 24.891,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "聽",
+     "start": 24.911,
+     "end": 25.491,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "一起唱這首歌",
+   "section": "Chorus",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "一",
+     "start": 26.956,
+     "end": 27.614,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "起",
+     "start": 27.634,
+     "end": 28.292,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "唱",
+     "start": 28.312,
+     "end": 28.97,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "這",
+     "start": 28.99,
+     "end": 29.647,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "首",
+     "start": 29.667,
+     "end": 30.314,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "歌",
+     "start": 30.334,
+     "end": 30.914,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "讓旋律飛向遠方",
+   "section": "Chorus",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "讓",
+     "start": 32.334,
+     "end": 32.966,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "旋",
+     "start": 32.986,
+     "end": 33.618,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "律",
+     "start": 33.638,
+     "end": 34.27,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "飛",
+     "start": 34.291,
+     "end": 34.923,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "向",
+     "start": 34.943,
+     "end": 35.561,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "遠",
+     "start": 35.581,
+     "end": 36.199,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "方",
+     "start": 36.219,
+     "end": 36.799,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "不管路有多長",
+   "section": "Bridge",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "不",
+     "start": 37.496,
+     "end": 38.104,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "管",
+     "start": 38.124,
+     "end": 38.733,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "路",
+     "start": 38.753,
+     "end": 39.361,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "有",
+     "start": 39.381,
+     "end": 39.99,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "多",
+     "start": 40.01,
+     "end": 40.615,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "長",
+     "start": 40.635,
+     "end": 41.215,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  },
+  {
+   "line": "有你就不害怕",
+   "section": "Bridge",
+   "uncertain": false,
+   "confidence": 1.0,
+   "words": [
+    {
+     "text": "有",
+     "start": 42.51,
+     "end": 43.118,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "你",
+     "start": 43.138,
+     "end": 43.747,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "就",
+     "start": 43.767,
+     "end": 44.375,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "不",
+     "start": 44.395,
+     "end": 45.004,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "害",
+     "start": 45.024,
+     "end": 45.642,
+     "uncertain": false,
+     "score": 1.0
+    },
+    {
+     "text": "怕",
+     "start": 45.662,
+     "end": 46.242,
+     "uncertain": false,
+     "score": 1.0
+    }
+   ]
+  }
+ ]
+}
