@@ -194,32 +194,109 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
   "version": 1,
   "time_signature": 4,
   "strums": [{"time": 1.0, "dir": "D", "kind": "strum", "bar": 0, "slot": 0, "grid": 8}],
-  "sections": [{"name": "Verse", "start": 3.609, "end": 16.243, "pattern": "D-DU-UDU", "grid": 8}],
+  "sections": [{"name": "Verse", "start": 3.609, "end": 16.243, "pattern": "D-DU-UDU", "grid": 8, "style": "strum"},
+               {"name": "Bridge", "start": 16.243, "end": 26.1, "style": "arpeggio", "grid": 8}],
   "regions": [[3.6, 16.2]]
 }
 ```
 
-- `strums[].kind`：`strum`／`mute`／`pluck`（舊寫法 `"mute": true` 也接受）；`bar`／`slot`／`grid` 只是註記，評估只看 `time` 與 `dir`。
+- `strums[].time` 是第一條弦起音的時間；`kind`：`strum`／`mute`／`pluck`（舊寫法 `"mute": true` 也接受），`pluck` 的 `dir` 為 `null`；`bar`／`slot`／`grid` 只是註記，評估只看 `time`、`dir`、`kind`。
+- `sections[].style` 選填（`strum`／`arpeggio`／`mixed`／`none`）；沒有 `pattern` 的段落（分解、沒有吉他）只計入樣式分數。
 - `regions` 選填：只標了部分小節時（真歌抽樣標註）列出標過的時間範圍，範圍外的預測不計。
-- 指標：刷點 P／R／F1（一對一配對，容許 50 ms）、方向正確率（含下刷／上刷分開）、悶音 P／R（只報告）、段落樣式逐格正確率（分析端的猜測 `detected`，與播放器實際顯示的 `strum_user > auto > 預設`；依重疊時間加權）、格線正確率、依信心等級分開的正確率（校準）、欄位檢查（不合格時結束碼 1）。
+- 指標：刷點 P／R／F1（一對一配對，容許 50 ms）與各 `kind` 的召回率、方向正確率（含下刷／上刷分開）、悶音 P／R（只報告）、段落樣式逐格正確率（分析端的猜測 `detected`，與播放器實際顯示的 `strum_user > auto > 預設`；依重疊時間加權，邊界 10 ms 以內的重疊不算）、格線正確率、段落樣式（style）正確率、依信心等級分開的正確率（校準）、欄位檢查（不合格時結束碼 1）。
+- 多首彙總：`strum_eval.pool()` 把刷點與方向跨歌曲合計、段落分數依時間加權；`table()` 印成表格；命令列 `python tests/strum_eval.py --pool A.json B.json ...` 彙總 `--json` 存下的結果。
 
-測試資料（`tests/data/`，由 `python tests/make_strum_fixture.py` 從 `test_song.truth.json` 產生，不含音檔）：
+### 測試資料（`tests/data/`，不含音檔）
 
 | 檔案 | 內容 |
 |---|---|
-| `test_song.strum_truth.json` | 合成歌實際彈的刷點：每小節 `D-DU-UDU`、8 分格（中英文版拍點相同，共用）。等 `feat/strum-testbed` 把刷點寫進合成歌的 `truth.json` 後取代 |
+| `test_song.truth.json`、`test_song_en.truth.json` | 歌詞／和弦驗收用的合成歌；另有 `strums`（每小節 `D-DU-UDU`）與 `sections`。音訊與以前**逐位元組相同**（`evaluate.py` 的數字不變） |
+| `strum_pop`／`strum_shuffle`／`strum_folk`（`.truth.json`、`.lyrics.txt`） | 刷法合成歌的標準答案（見下），由 `make_test_song.py --song strum --truth-only` 產生；`strum_bench.py` 會檢查產生器仍做出同一份 |
+| `test_song.strum_truth.json` | `make_strum_fixture.py` 產生的最小標準答案，與 `test_song.truth.json` 的刷點相同（保留給既有指令） |
 | `strum_fixture.timeline.json` | 用到本文件**所有欄位**的手寫 timeline，小節與歌詞對齊 `test_song.wav`（給 UI 開發與 E2E）：Intro 無吉他（preset／no_bars）、Verse 8 分高信心（auto）、Pre-Chorus 16 分含悶音、中信心（auto、推測）、Chorus 三連音高信心＋`strum_user` 覆寫、Bridge 分解（pluck 事件，preset／arpeggio）、Outro 低信心（preset／low_confidence，保留 detected）。它**不描述音檔**，所以對標準答案的分數是固定的已知值 |
 
-目前的數字（`python tests/strum_eval.py <PRED> tests/data/test_song.strum_truth.json`）：
+固定的已知值（`python tests/strum_eval.py <PRED> tests/data/test_song.truth.json`，用 `test_song.strum_truth.json` 時除了樣式之外相同）：標準答案本身全部 100%；`strum_fixture.timeline.json` 刷點 F1 65.6%、方向 57.6%、段落逐格 54.7%（detected）／85.8%（顯示）、樣式 70.6%。
 
-| PRED | 刷點 F1 | 方向 | 段落逐格（detected／顯示） |
-|---|---|---|---|
-| 標準答案本身 | 100% | 100% | 100%／100% |
-| `strum_fixture.timeline.json` | 65.6% | 57.6% | 54.7%／85.8% |
-| 合成歌的分析結果（完整混音） | 0%（偵測不到吉他，見下） | — | —／100%（全部退回預設 `D-DU-UDU`） |
-| 最簡 `dsp` 直接跑合成歌的乾吉他軌（L1，暫存腳本） | 88.4% | 100% | 90.1%／90.1% |
+### 刷法合成歌（`python tests/make_test_song.py OUT --song strum [zh|en] [--no-vocals]`）
 
-**已知限制**：現有合成歌的 Karplus-Strong 吉他，htdemucs_6s 幾乎不認為是吉他（guitar 能量佔比 0.1%、存在度 0.002），所以合成歌走完整流程時 A5 一律判定「沒有吉他」。要量 L2（完整流程）必須先由 `feat/strum-testbed` 換成更像真吉他的音色。
+每首約 1 分鐘、4/4、速度逐小節漂移、TTS 人聲（除 Intro 外每段都有歌詞，analyze.py 的段落會對得上），每段不同刷法；輸出 `<歌>.wav`（混音）、`<歌>.guitar.wav`（吉他在混音裡的原樣，給 L1）、歌詞、標準答案。
+
+| 歌 | 速度 | 段落（格線：刷法） |
+|---|---|---|
+| `strum_pop` | 88–96 | Intro 無吉他 → Verse 8：`D-DU-UDU` → Pre-Chorus 16：`D-DUX-DUD-DUX-DU`（悶音）→ Chorus 8：`DDDDDDDD`（全下刷，鐘擺先驗的反例）→ Outro 8：`D-------` |
+| `strum_shuffle` | 73–79 | Intro 分解（三連音）→ Verse 12：`D-UD-UD-UD-U` → Chorus 12：`D--D-UD-UD-U` → Bridge 分解 → Outro 12：`D-----------` |
+| `strum_folk` | 103–113 | Intro 8：`D---D-DU` → Verse 8：`D-XU-UXU`（boom-chuck）→ Chorus 16：`D-D-DUDU-UDUD-DU` → Bridge 分解（8 分）→ Outro 8：`D-DU-UDU` |
+
+- **吉他音色**：開放和弦指型、每條弦一個聲部（同弦再撥就停掉前一個音，悶音停掉全部）、兩個偏振的弦模型、撥弦位置、起音時音高偏高 35 cent 後回落（大力撥弦的張力調變）與緩慢的音高晃動、撥片雜音、琴身響應與小房間殘響。實驗發現**音高回落是關鍵**：同一模型沒有它時 htdemucs_6s 會把吉他分到 piano。
+- **演奏**：下刷掃 4–6 弦、每弦間隔 4–9 ms（整刷 20–45 ms），上刷掃高音 3–5 弦、間隔 3–7 ms，力度有輕重，時間偏離格線 ±12 ms（σ 5 ms）；標準答案的時間就是實際第一條弦的取樣位置，產生時自我檢查（誤差 < 2 ms，實際 0.06 ms，來自四捨五入）。
+- **分離結果**（htdemucs_6s，有人聲的混音）：guitar stem 拿到真實吉他訊號的 66–79%（`<stem, 真吉他> / <真吉他, 真吉他>`，六軌合計約 1；其餘主要到 other），guitar 能量佔比 15–19%、存在度 0.85–0.88、SDR 5.9–7.9 dB。舊的 Karplus-Strong 吉他（`test_song`）是 0%、佔比 0.1%、存在度 0.002。demucs 的 shift 是隨機的，`strum_bench.py` 固定亂數種子並快取分離結果，同一首歌每次都用同一份 stem。
+
+### 兩層評估（`tests/strum_bench.py`）
+
+```bash
+python tests/strum_bench.py                                   # 三首刷法歌，L1 + L2，印表格與 CP2 門檻
+python tests/strum_bench.py --code ../chord_catcher-strum-detect   # 用另一個 worktree 的 autostrum/ 與 analyze.py 跑分
+python tests/strum_bench.py --songs strum_pop --levels L1,L2,full -v   # 逐段落明細；full = analyze.py 整條流程
+```
+
+- **L1**：`<歌>.guitar.wav` → `detect_strums` → `summarize_sections`（真實小節與段落）。演算法的上限。
+- **L2**：完整混音 → `analyze.strum_analysis()`（就是 A5 本身：htdemucs_6s、存在度門檻、偵測、段落），仍用真實小節與段落，排除拍點追蹤的誤差；另報 guitar stem 拿到多少吉他。
+- **full**：`analyze.py --no-asr --no-chords` 整條流程（拍點、歌詞段落、A5），再用 `strum_eval` 對標準答案（每首約 15 秒）。
+- 歌曲不存在或產生器變了才重新產生（`--regen` 強制）；結果寫到 `<work>/bench.json`（預設 `tests/out_strum/`，已在 .gitignore）。CUDA 記憶體不足時 A5 會自動改用 CPU 重跑。
+
+基準（main 上的最簡 `dsp`／`naive`，2026-12-02）：
+
+| 歌 | 層 | 存在度 | 刷點 F1 | P | R | 方向（D／U） | 悶音 R | 分解 R | 段落逐格 detected／顯示 | 格線 | 樣式 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| strum_pop | L1 | 1.00 | 77.3% | 100% | 63.0% | 63.7%（58.4／100） | 0% | — | 65.9%／60.3% | 81.7% | 100% |
+| strum_pop | L2 | 0.85 | 51.4% | 100% | 34.6% | 66.1%（55.8／100） | 0% | — | 32.0%／45.6% | 81.7% | 100% |
+| strum_shuffle | L1 | 1.00 | 91.9% | 100% | 85.1% | 100% | — | 65.3% | 74.2%／74.2% | 0% | 74.7% |
+| strum_shuffle | L2 | 0.88 | 65.3% | 100% | 48.5% | 100% | — | 30.6% | 64.9%／64.9% | 0% | 74.7% |
+| strum_folk | L1 | 1.00 | 53.2% | 100% | 36.2% | 98.2%（96.8／100） | 0% | 46.9% | 56.4%／63.8% | 60.3% | 82.9% |
+| strum_folk | L2 | 0.85 | 36.0% | 100% | 21.9% | 97.4%（92.3／100） | 0% | 15.6% | 50.2%／57.6% | 60.3% | 82.9% |
+| **合計** | **L1** | | **76.0%** | 100% | 61.2% | **86.2%**（79.1／100） | 0% | 59.6% | **66.2%**／66.2% | 46.5% | 85.2% |
+| **合計** | **L2** | | **51.8%** | 100% | 35.0% | **88.0%**（73.3／100） | 0% | 26.0% | **48.9%**／55.9% | 46.5% | 85.2% |
+| test_song（舊吉他） | L1／L2 | 1.00／0.00 | 89.4%／0% | | | 100%／— | | | 85.0%／—（L2 全部退回預設） | | |
+
+CP2 門檻（合計）：L1 刷點 F1 ≥ 95%、方向 ≥ 90%、段落逐格（detected）≥ 98%、樣式全對；L2 刷點 F1 ≥ 85%、方向 ≥ 80%、段落逐格 ≥ 90%、無吉他段判為 `none`（基準：只有 L2 方向與無吉他段達標）。最簡版的主要問題：全曲只有一個格線（16 分與三連音段落漏掉）、門檻偏保守（R 低、P 100%）、方向只靠鐘擺（全下刷段錯一半）、沒有悶音與分解判斷、刷點時間比第一條弦晚約 20 ms。
+
+### 外部資料集（`tests/strum_datasets.py`，資料只放本機、不進 repo）
+
+```bash
+python tests/strum_datasets.py guitarset DIR --download     # 下載 annotation.zip（39 MB）+ audio_mono-mic.zip（657 MB）到 DIR/zip，MD5 檢查；直接讀 zip 不解壓
+python tests/strum_datasets.py guitarset DIR [--styles Rock,SS] [--code ...] [--convert OUT] [-v]
+```
+
+**GuitarSet**（Xi et al., ISMIR 2018，CC BY 4.0，<https://zenodo.org/records/3371780>）的 comp（伴奏）180 段，麥克風錄音、用標註的拍點建小節，等於真木吉他的 L1。資料集沒有上下刷標註，方向由六弦拾音的**起音順序**推導：不同弦的音符起音相隔 ≤ 35 ms、整刷 ≤ 80 ms 歸成一刷（時間 = 第一條弦）；≥ 3 弦為 `strum`，起音時間對弦序的斜率為正（低音弦先）= 下刷，負 = 上刷，弦間總差 < 6 ms 或順序不一致（|Spearman ρ| < 0.8）時方向留空；1–2 弦為 `pluck`。另報「刷奏 F1」（只算 strum，打到 pluck 的預測不計對錯）與鐘擺規則和推導方向的一致率（檢查推導本身：Rock 83%、全部 78%）。BN（巴薩諾瓦）是手指彈，推導出的「方向」只是手指落下的先後，表格另列刷奏風格（Funk、Rock、SS）的合計。
+
+基準（最簡 `dsp`，comp 180 段，約 17 秒）：
+
+| 風格 | 刷點 F1 | P／R | 刷奏 F1 | 方向（D／U） | 有方向的刷數 |
+|---|---|---|---|---|---|
+| 全部 | 57.4% | 86.6%／42.9% | 67.4% | 73.9%（69.1／85.6） | 3174 |
+| 刷奏風格（Funk+Rock+SS） | 52.5% | 88.0%／37.5% | 62.0% | 71.1%（66.2／91.9） | 2150 |
+
+CP2 目標：刷奏 F1 ≥ 85%、方向 ≥ 75%。klangio-gst-mm-2025 授權未確認，不支援（`klangio` 子指令只印說明）。
+
+### 真歌標註（`tools/strum_label.py`）
+
+```bash
+python tools/strum_label.py page library/<id>/<id>.timeline.json      # 產生離線標註頁 <id>.strum_label.html
+python tools/strum_label.py snap <id>.strum_truth.json <id>_work/guitar.wav   # 選用：把刷點移到附近的起音
+python tools/strum_label.py check <id>.strum_truth.json
+python tests/strum_eval.py library/<id>/<id>.timeline.json <id>.strum_truth.json -v
+```
+
+- 標註頁是**一個離線 HTML 檔**，直接用瀏覽器開（不經 server）；選音檔（建議 `<id>_work/guitar.wav`）後，每段抽 6 小節（`--bars`），可 0.5×／0.75×／1× 循環播放一小節，點格子或按 D／U／X／- 標註，選段落的格線與樣式、填代表刷法（可「取最常見的小節」），下載 `<id>.strum_truth.json`（`regions` = 標過的小節）。進度存在瀏覽器，也可載入已存的標註接著做。
+- 安全：timeline 只取數字與段落名稱，以 JSON 資料區塊嵌入（`<`、`>`、`&` 轉義），一律用 `textContent` 顯示；CSP 只放行頁面自己的 inline script 與 style（sha256），不連任何網路。
+- 刷點時間是格子時間（真實演奏常早晚幾十 ms）；`snap` 用簡單的 onset 函數把每刷移到 ±60 ms 內的起音，只在明顯偏離格子時才有幫助（合成歌偏差只有 σ 5 ms，snap 後平均誤差反而從 4 ms 變 6 ms），而且會讓 flux 類偵測器略佔便宜，建議抽聽確認。
+
+### 已知限制
+
+- 合成吉他仍比真吉他乾淨規律（同一把琴、沒有多軌疊錄、沒有破音電吉他），L1／L2 的數字是上限參考，真歌要靠 CP4 的人工標註。
+- 刷點時間的定義是第一條弦起音；偵測器若回報整刷的中心，平均會晚 10–20 ms（50 ms 容許範圍內，但會反映在 mean |dt|）。
+- `test_song` 為了讓歌詞／和弦驗收維持可比，音訊沒有換，htdemucs_6s 仍不認為它有吉他；刷法的 L2 用 `strum_*` 三首。
+- GuitarSet 的方向是推導值（拾音標註的起音誤差約數 ms），刷得很快、弦間差很小的刷會被留空不計。
 
 ## 執行時間與吉他存在度（RTX 4070，模型已下載）
 
