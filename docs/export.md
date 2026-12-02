@@ -93,6 +93,13 @@ EXPORTERS = [
 
 從播放器／歌譜頁帶設定過來：`export.html?slug=…&transpose=-3&capo=2&chords=shape`（兩頁的 `exportQuery()` 產生；預設值時省略）。匯出頁把這三個值套到每個有該選項的格式，先經 `validVal()` 檢查，不合格就忽略；只用於這次開啟，不寫入 localStorage。匯出的 MP3／MP4 音軌不會變調（見 [transpose-capo.md](transpose-capo.md)）。
 
+### 入口與「存回曲庫」
+
+- `player.html`、`show.html` 的標題列有「匯出」：只在從曲庫開啟的歌（`?timeline=/library/<slug>/<slug>.timeline.json`，由伺服器提供）出現，連到 `export.html?slug=<slug>` 並帶上 `exportQuery()`；拖檔或 file:// 開啟時隱藏。匯出頁的樂譜分頁預設是 **PDF**（`.mst` 排在最後）。
+- 播放器的「存回曲庫」（和弦譜標題列，同樣只在曲庫的歌出現）：改過和弦、原調或段落刷法（`sections[i].strum_user`）後可按，送 `POST /api/song/<slug>/timeline`（與匯出頁上傳同一個端點與驗證）。第一次存時原分析結果備份成 `<slug>.timeline.orig.json`，之後再存只換 `timeline.json`；匯出頁顯示「修正過的版本」並可「還原分析結果」；重新分析會刪掉備份。存回後匯出頁、歌譜頁（重新整理或從播放器前往）讀到的都是修正版，所以刷法覆寫也會出現在歌譜頁。
+- 有沒存回的修改時離開：標題列的連結先問「存回並前往／不存，直接前往／取消」；其他離開方式（關分頁、重新整理）由瀏覽器的離開提示攔下。存回失敗（例如伺服器拒絕）會說明原因，修改保留在頁面上。
+- file:// 或拖檔開啟時維持原本的流程：「匯出 timeline.json」下載後，再到匯出頁「改用修正過的 timeline.json…」上傳。
+
 共用選項：`key_options()` → `transpose`、`capo`、`chords`（`shape` 指型／`actual` 實際音，預設指型），所有和弦格式一律用這三個參數名稱；`footer_option()` → 頁尾版權文字（預設空白）。`chord_timeline(song, opts)` 依這三個選項回傳已轉好的 timeline：沒有移調也沒有 Capo 時就是原本的 timeline（所以預設輸出與分析結果完全相同）；有 Capo 且寫指型時，`key` 改成指型的調、`capo` 寫入格數。和弦名稱與頁面顯示一致（`transpose_chord` 是 JS 的移植，e2e 對 12 個調逐一比對）。
 
 ### 預覽（`make_preview` 回傳）
@@ -131,7 +138,7 @@ EXPORTERS = [
 | `GET /api/jobs/<id>` | `status`：queued／running／done／error／cancelled；完成時 `result = {"url","filename","size"}` |
 | `GET /api/jobs/<id>/file` | 完成的檔案（job 保留時間內；快取被清掉時 404，重新產生即可） |
 | `POST /api/jobs/<id>/cancel` | 取消匯出工作（只限匯出） |
-| `POST /api/song/<slug>/timeline` `{"timeline":{…}}` | 換上修正過的 timeline.json（播放器匯出的）：缺欄位回 400 且曲庫不變；長度和這首歌差太多也拒絕；第一次換時原分析結果備份為 `<slug>.timeline.orig.json`；之後重新分析會刪掉備份 |
+| `POST /api/song/<slug>/timeline` `{"timeline":{…}}` | 換上修正過的 timeline.json（播放器的「存回曲庫」或匯出頁上傳播放器匯出的檔）：缺欄位回 400 且曲庫不變；長度和這首歌差太多也拒絕；刷法與段落欄位不符合 [strum.md](strum.md) 的契約（例如 `strum_user` 不是 `D U X B -` 組成的刷法、`source` 不是已知值、數值欄位是字串）也拒絕（`server.strum_problems()`）；第一次換時原分析結果備份為 `<slug>.timeline.orig.json`；之後重新分析會刪掉備份 |
 | `POST /api/song/<slug>/timeline` `{"restore":true}` | 改回分析結果 |
 | `POST /api/song/<slug>/title` `{"title"}` | 匯出用歌名，存在 `meta.json` 的 `display_title`（不覆蓋原始 `title`）；空字串＝改回影片標題 |
 

@@ -188,6 +188,10 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   #keyRow .kc select{flex:1;min-width:0}
   #keyFoot{grid-column:1/-1}
 }
+@media (max-width:420px){   /* a library song adds 匯出 to the header: keep it on one line on small phones */
+  header{gap:6px}
+  header .navlink,#openBtn{padding:6px 7px}
+}
 </style>
 </head>
 <body>
@@ -197,6 +201,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   <a class="navlink" href="index.html" title="首頁：使用教學、曲庫、工作區">首頁</a>
   <a class="navlink" href="download.html" title="從 YouTube 下載並分析">下載</a>
   <a class="navlink" id="showLink" href="show.html" title="歌譜總覽與放映模式（帶著目前的歌曲）">歌譜／放映</a>
+  <a class="navlink" id="expLink" href="export.html" hidden title="匯出樂譜、歌詞、音樂（帶入目前的音檔 Key、指型與 Capo）">匯出</a>
   <button id="openBtn" title="載入其他歌曲">開檔</button>
 </header>
 
@@ -276,6 +281,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <span class="lab">和弦譜（點小節＝跳轉；編輯模式下點小節＝改和弦）<span id="chartKey"></span></span>
       <div class="row">
         <button id="editBtn">✎ 編輯和弦</button>
+        <button id="saveLib" hidden disabled>存回曲庫</button>
         <button id="expJson">匯出 timeline.json</button>
         <button id="expMst">匯出 .mst</button>
       </div>
@@ -324,6 +330,11 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   <div id="sdAuto"></div>
   <label id="sdSame" hidden><input type="checkbox" id="sdSameChk" checked><span id="sdSameTxt"></span></label>
   <div class="sdb"><button id="sdReset">還原自動</button><span class="sp"></span><button id="sdCancel">取消</button><button id="sdOk" class="on">套用</button></div>
+</dialog>
+<dialog id="leaveDlg" aria-labelledby="lvTitle">
+  <h3 id="lvTitle">還有沒存回曲庫的修改</h3>
+  <p>改過的和弦或段落刷法還沒存回曲庫：不存的話，歌譜頁與匯出頁用的是修改前的版本。</p>
+  <div class="row"><button id="lvCancel">取消</button><button id="lvGo">不存，直接前往</button><button id="lvSave" class="on">存回並前往</button></div>
 </dialog>
 <div class="toast" id="toast"></div>
 
@@ -471,7 +482,8 @@ if(!["section", "bars", "fixed"].includes(S.strumMode)) S.strumMode = "section";
 const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency, strumMode:S.strumMode}));
 let TL = null, jsonName = "song.timeline.json";
 const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set(),
-  sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false, tlUrl:null};
+  sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false, tlUrl:null,
+  rev:0, cleanRev:0, saving:false, leaving:false};   // rev: edits since loading; cleanRev: the rev last saved to the library / exported
 const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
 const dispChord = c => transposeChord(c, S.transpose, curKey());
 const shapeKey = () => transposeKey(curKey(), -S.capo);
@@ -937,7 +949,7 @@ function cycleStrumMode(){
 const curSecIdx = () => { const bi = D.laneBar >= 0 ? D.laneBar : Math.max(0, D.curBar); return D.barSec[bi] ?? -1; };
 function setUserStrum(idxs, val){   // write / remove sections[i].strum_user (always the object form)
   idxs.forEach(i => { const s = TL.sections[i]; if(!secOk(s)) return; if(val) s.strum_user = {pattern: val.pattern, grid: val.grid}; else delete s.strum_user; });
-  TL.edited = true; D.strumDirty = true; rebuildStrums(); renderChart();
+  markEdited(); D.strumDirty = true; rebuildStrums(); renderChart();
 }
 const modeHint = () => strumMode() === "section" ? "" : "。切到『段落』模式才會顯示";
 function useDetected(){
@@ -1090,7 +1102,7 @@ function applyEdit(){
     const ab = at(i); if(out.length && out[out.length-1].at_beat === ab) out[out.length-1].chord = c; else out.push({at_beat: ab, chord: c});
   });
   b.chord_changes = out; b.chord = out[0].chord; D.edited.add(editBar);
-  TL.edited = true; rebuildEvents(); lastChordKey = ""; D.curBar = -1; renderChart();
+  markEdited(); rebuildEvents(); lastChordKey = ""; D.curBar = -1; renderChart();
   $("#editDlg").close(); toast(`第 ${editBar + 1} 小節 → ${toks.join(" ")}`);
 }
 
@@ -1099,6 +1111,52 @@ function download(name, text, type){
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/* ---- a library song (served by server.py, ?timeline=/library/<slug>/<slug>.timeline.json): 匯出 link + 存回曲庫
+   (POST /api/song/<slug>/timeline, docs/api.md: the first save keeps the analysis as <slug>.timeline.orig.json) ---- */
+function markEdited(){ TL.edited = true; D.rev++; updateLibUI(); }   // TL.edited stays in the file; D.rev / D.cleanRev = unsaved or not
+const isDirty = () => !!TL && D.rev !== D.cleanRev;
+function libSlug(){   // null on file://, for a dropped file, or a timeline that is not <slug>/<slug>.timeline.json
+  if(!D.tlUrl || !/^https?:$/.test(location.protocol)) return null;
+  const id = songIdFor(D.tlUrl); return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+}
+function exportHref(slug){ const q = exportQuery(); return `export.html?slug=${encodeURIComponent(slug)}` + (q ? "&" + q : ""); }
+function updateLibUI(){
+  const slug = libSlug(), dirty = isDirty(), b = $("#saveLib");
+  $("#expLink").hidden = !slug; $("#expLink").href = slug ? exportHref(slug) : "export.html";
+  b.hidden = !slug; b.disabled = !dirty || D.saving; b.classList.toggle("on", dirty && !D.saving);
+  b.textContent = D.saving ? "存回中…" : "存回曲庫";
+  b.title = dirty ? "把改過的和弦與段落刷法存回曲庫：歌譜頁與匯出頁會用這個版本（第一次存時會備份原分析結果）" : "沒有要存回的修改";
+}
+async function saveToLibrary(){
+  const slug = libSlug(); if(!slug || !TL || D.saving) return false;
+  const rev = D.rev; D.saving = true; updateLibUI();
+  try{
+    const r = await fetch(`/api/song/${encodeURIComponent(slug)}/timeline`, {method: "POST", cache: "no-store",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({timeline: Object.assign({}, TL)})});
+    let j = null; try{ j = await r.json(); }catch(e){}
+    if(!r.ok) throw new Error(j && typeof j.error === "string" ? j.error : `HTTP ${r.status}`);
+    D.cleanRev = rev; if(!isDirty()) D.strumDirty = false;
+    toast("已存回曲庫：歌譜頁與匯出頁會用這個版本（可在匯出頁還原分析結果）");
+    return true;
+  }catch(e){ toast("沒有存回曲庫：" + e.message); return false; }
+  finally{ D.saving = false; updateLibUI(); }
+}
+let leaveTo = null;
+function navGuard(e){   // header links: a library song with unsaved edits asks first (save / go anyway / stay)
+  const a = e.currentTarget;
+  if(a.id === "expLink" && libSlug()) a.href = exportHref(libSlug());
+  if(a.id === "showLink") a.href = "show.html" + location.search;   // carry the current song
+  if(!libSlug()){ if(a.id === "showLink" && D.strumDirty) toast("刷法的修改要先匯出 timeline.json，歌譜頁才看得到"); return; }
+  if(!isDirty() || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;   // a new tab keeps this page (and its edits)
+  e.preventDefault(); leaveTo = a.href; $("#leaveDlg").showModal(); $("#lvSave").focus();
+}
+$$("header a.navlink").forEach(a => a.addEventListener("click", navGuard));
+$("#lvCancel").onclick = () => { leaveTo = null; $("#leaveDlg").close(); };
+$("#lvGo").onclick = () => { $("#leaveDlg").close(); if(leaveTo){ D.leaving = true; location.href = leaveTo; } };
+$("#lvSave").onclick = async () => { $("#lvSave").disabled = true;
+  const ok = await saveToLibrary(); $("#lvSave").disabled = false; $("#leaveDlg").close();
+  if(ok && leaveTo) location.href = leaveTo; };
+$("#saveLib").onclick = () => saveToLibrary();
 function chordEventsForMst(bars, n, key){
   const ev = []; let last = null;
   bars.forEach(b => (b.chord_changes || [{at_beat:0, chord:b.chord}]).forEach(c => {
@@ -1399,16 +1457,16 @@ function setTimeline(tl){
   TL = tl; TL.bars.forEach(b => { if(b.end == null){ const n = b.beats.length; b.end = b.beats[n-1] + (n > 1 ? b.beats[n-1] - b.beats[n-2] : 0.5); } });
   for(let i = 0; i < TL.bars.length - 1; i++) if(TL.bars[i].end == null) TL.bars[i].end = TL.bars[i+1].start;
   D.lines = TL.lyrics.filter(l => l.words && l.words.length);
-  D.edited = new Set(); D.loop = null; D.curLine = -2; D.curBar = -1; lastChordKey = "";
+  D.edited = new Set(); D.loop = null; D.curLine = -2; D.curBar = -1; lastChordKey = ""; D.cleanRev = D.rev;
   if(!TL.sections) TL.sections = computeSections();
   setupStrumUI();
   rebuildEvents(); rebuildStrums(); renderChart(); fillLoopSelects();
   $("#seek").max = TL.duration || 1;
   $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　原調 <span class="k" id="keyLab" title="點擊修改原調（分析結果的調）">${esc(transposeKey(TL.key || "C", 0) || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
     + `　${TL.analysis ? "和弦:" + esc(TL.analysis.chord_backend || "-") : ""}`;
-  $("#keyLab").onclick = () => { const k = prompt("原調（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setKeys({}, false); } };
+  $("#keyLab").onclick = () => { const k = prompt("原調（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); markEdited(); setKeys({}, false); } };
   if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
-  syncPatternUI(); keysRestore(songIdFor(D.tlUrl));
+  syncPatternUI(); keysRestore(songIdFor(D.tlUrl)); updateLibUI();
   if(D.sx){   // strum ui: sections fall back to the (possibly just adopted) default pattern
     rebuildStrums(); renderChart();
     const a = TL.strum_analysis; if(a && NOTE_SONG.has(a.reason)) toast(NOTE_SONG.get(a.reason));
@@ -1472,6 +1530,7 @@ function keysChanged(){   // redraw everything that depends on the key settings 
   lastChordKey = ""; if(TL){ setMeta(); renderChart(); D.curBar = -1; }
   $("#chordList").innerHTML = "";
   $("#chartKey").textContent = S.capo ? ` · 指型 ${shapeKey()}（Capo ${S.capo}）` : "";
+  updateLibUI();   // the 匯出 link carries the key settings
 }
 function keysUI(){   // player: the three selects + the status line under them (#keyNote)
   keysFill();
@@ -1527,11 +1586,10 @@ $("#editBtn").onclick = () => { const on = document.body.classList.toggle("editi
 $("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - (S.latency + lagMs() * audio.playbackRate)/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
 $("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
 $("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); applyEdit(); } });
-$("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); D.strumDirty = false; };
+$("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json");
+  D.strumDirty = false; if(!libSlug()){ D.cleanRev = D.rev; updateLibUI(); } };   // a library song stays unsaved until 存回曲庫
 $("#expMst").onclick = () => { if(!TL) return; download(`${stemName()}.mst`, buildMst(), "text/plain"); };
 $("#openBtn").onclick = () => { $("#welcome").style.display = "flex"; haveAudio = false; loadStatus(); };
-$("#showLink").onclick = e => { e.currentTarget.href = "show.html" + location.search;   // carry the current song
-  if(D.strumDirty) toast("刷法的修改要先匯出 timeline.json，歌譜頁才看得到"); };
 $("#pickAudio").onclick = () => $("#fileAudio").click();
 $("#pickJson").onclick = () => $("#fileJson").click();
 $("#fileAudio").onchange = e => e.target.files[0] && loadAudioFile(e.target.files[0]);
@@ -1546,7 +1604,7 @@ window.addEventListener("dragover", e => { e.preventDefault(); document.body.cla
 window.addEventListener("dragleave", e => { if(e.target === document.documentElement || e.clientX <= 0) document.body.classList.remove("drag"); });
 window.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drag"); handleFiles(e.dataTransfer.files); });
 window.addEventListener("keydown", e => {
-  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("#editDlg").open || $("#strumDlg").open) return;
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("#editDlg").open || $("#strumDlg").open || $("#leaveDlg").open) return;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if(e.code === "Space"){ e.preventDefault(); $("#play").click(); }
   else if(TL && D.sx && plain && (e.key === "m" || e.key === "M")) cycleStrumMode();
@@ -1558,7 +1616,7 @@ window.addEventListener("keydown", e => {
     audio.currentTime = TL.bars[bi].start; resetSynthCursor();
   }
 });
-window.addEventListener("beforeunload", e => { if(TL && TL.edited){ e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if(isDirty() && !D.leaving){ e.preventDefault(); e.returnValue = ""; } });   // unsaved edits
 syncPatternUI(); keysChanged(); loadStatus();
 requestAnimationFrame(frame);
 

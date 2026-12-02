@@ -29,7 +29,8 @@
 | `GET /api/export/<slug>/<fmt>[/preview[/file]]` | 直接產生的格式：下載或預覽 |
 | `POST /api/export/<slug>/<fmt\|zip>` → `{"job"}` 或檔案 | 帶選項產生；耗時的格式與 ZIP 走背景工作 |
 | `GET /api/jobs/<id>/file`、`POST /api/jobs/<id>/cancel` | 取回或取消背景工作的檔案 |
-| `POST /api/song/<slug>/timeline` | 上傳修正過的 timeline.json（會先驗證；未分析的歌回 409） |
+| `POST /api/song/<slug>/timeline {"timeline"}` | 換上修正過的 timeline.json：播放器的「存回曲庫」與匯出頁的上傳都用這個。先驗證（結構、長度，以及刷法／段落欄位要符合 [strum.md](strum.md) 的契約，例如 `strum_user` 只能是 `D U X B -` 組成的刷法；不合格回 400、曲庫不變）；第一次換時原分析結果備份為 `<slug>.timeline.orig.json`；未分析或分析中的歌回 409 |
+| `POST /api/song/<slug>/timeline {"restore":true}` | 改回分析結果（匯出頁的「還原分析結果」） |
 | `POST /api/song/<slug>/title` | 修改匯出用歌名 |
 
 匯出架構與如何新增格式見 [export.md](export.md)。匯出 API 另有 409（格式目前不能用，例如缺元件）。
