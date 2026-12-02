@@ -21,6 +21,19 @@
 
 分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
 
+## 匯出 API
+
+| 端點 | 說明 |
+|---|---|
+| `GET /api/export/<slug>` | 可用格式的描述（分類、選項、預覽方式），驅動 `export.html` |
+| `GET /api/export/<slug>/<fmt>[/preview[/file]]` | 直接產生的格式：下載或預覽 |
+| `POST /api/export/<slug>/<fmt\|zip>` → `{"job"}` 或檔案 | 帶選項產生；耗時的格式與 ZIP 走背景工作 |
+| `GET /api/jobs/<id>/file`、`POST /api/jobs/<id>/cancel` | 取回或取消背景工作的檔案 |
+| `POST /api/song/<slug>/timeline` | 上傳修正過的 timeline.json（會先驗證；未分析的歌回 409） |
+| `POST /api/song/<slug>/title` | 修改匯出用歌名 |
+
+匯出架構與如何新增格式見 [export.md](export.md)。匯出 API 另有 409（格式目前不能用，例如缺元件）。
+
 ## 錯誤碼
 
 錯誤只回一般性訊息，細節（traceback、絕對路徑）只寫在伺服器的終端機 log。
@@ -39,7 +52,7 @@
 
 ## 靜態檔
 
-只提供四個頁面（`index.html`、`player.html`、`show.html`、`download.html`）與 `library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`，其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔）。
+只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）與 `library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`，其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔）。
 
 ## 限制與參數
 

@@ -167,6 +167,8 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/architecture.md](docs/architecture.md) | 分析流程怎麼運作、**是否用到雲端 AI（沒有）**、依賴與 backend、模型下載、執行時間 |
 | [docs/api.md](docs/api.md) | `server.py` 的 HTTP API |
 | [docs/security.md](docs/security.md) | 安全設計、能不能架成網站、部署建議 |
+| [docs/export.md](docs/export.md) | 匯出架構：格式登錄、如何新增匯出格式 |
+| [docs/scope.md](docs/scope.md) | 產品邊界：做什麼、不做什麼（放映功能不進本專案） |
 | [docs/strum.md](docs/strum.md) | 刷法分析：流程與 timeline 刷法欄位格式 |
 | [docs/transpose-capo.md](docs/transpose-capo.md) | 播放器／歌譜的移調與 Capo 邏輯 |
 | [docs/testing.md](docs/testing.md) | 合成測試歌、準確率驗收、E2E 測試 |

@@ -20,9 +20,11 @@
 | 段落代表刷法 | `feat/strum-pattern` | `../chord_catcher-strum-pattern` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | `../chord_catcher-strum-ui` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-strum-ui-design.md） | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
-| 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | `../chord_catcher-export-core` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 匯出：樂譜／歌詞／影音 | `feat/export-sheet`、`feat/export-lyrics`、`feat/export-media` | | | 待辦 | 2026-12-02 | 等匯出核心 |
-| 安裝包 | `feat/packaging` | | | 待辦 | 2026-12-02 | 等 deps、匯出核心 |
+| 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
+| 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | `../chord_catcher-export-sheet` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | `../chord_catcher-export-lyrics` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | `../chord_catcher-export-media` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | | | 待辦 | 2026-12-02 | 等 strum-ui（同檔 player/show） |
 | 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
 
@@ -44,6 +46,9 @@
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
+
+- 2026-12-02 協調者在共用 venv 安裝 python-pptx 1.0.2（MIT），供 PPTX 匯出；`requirements.txt` 由 export-lyrics 軌補上。
+- export-core agent 曾執行範圍過廣的 `taskkill /IM python.exe`（約 12:25），可能誤關當時其他 Python 行程（含使用者的 start.bat 伺服器）。
 
 - hotfix/deps 留下的小問題：lock 檔只在 Win11 + Python 3.11 驗證；是否加 `hf_xet` 加速 HF 下載未定（打包軌道再評估）。
 

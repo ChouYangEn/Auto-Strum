@@ -8,6 +8,10 @@
 ## [Unreleased]
 
 ### Added
+- 匯出頁 `export.html`（樂譜／音樂／歌詞三分頁、即時預覽、ZIP 打包、常用組合、換上修正過的 timeline.json、匯出用歌名）與匯出 API；
+  首頁曲庫卡片與工作區步驟 5 的匯出入口；使用教學最上方的四步驟與特點
+- 匯出框架 `autostrum/exporters/`（新增格式＝新增一個模組）、`autostrum/sheet.py`（和弦放置與移調／Capo）、`autostrum/paths.py`（開發版 `./library`，安裝版 `文件\AutoStrum\library`）
+- `docs/scope.md`（產品邊界）、`docs/export.md`；`tests/export_test.py`、`tests/export_e2e.py`
 - 刷法分析 A5（`analyze.py --strum-analysis on|off`，預設 on）：另跑 htdemucs_6s 取吉他軌並快取，判斷吉他存在度（沒有可用吉他就退回預設刷法），
   逐小節刷點與段落代表刷法寫入 timeline（新增欄位，舊播放器忽略）。目前偵測是最簡 DSP 版，後續軌道改進。
   新增 `autostrum/grid.py`、`strum.py`、`strum_pattern.py`、`docs/strum.md`、`tests/strum_eval.py`、`tests/make_strum_fixture.py`
@@ -34,6 +38,7 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- `.mst`／`.lrc`／`.ass` 改由匯出頁即時產生（`analyze.py` 照舊寫檔、內容不變）；有 Capo 且選指型時，`.mst` 的 `key:` 寫指型的調
 - 有 A5 時第一次分析在 GPU 上多約 8–15 秒（CPU 約 45 秒）；工作資料夾多 4 個單聲道分軌 wav（約 95–160 MB）
 - 文件拆分：README 只留介紹、安裝、使用與已知限制；技術細節移到 `docs/`（`architecture.md` 運作方式／是否用雲端 AI／依賴／模型／執行時間、
   `api.md`、`testing.md`、`development.md`、新增 `transpose-capo.md` 記錄移調／Capo 現況與待決提案），README 底部「技術文件」表連過去

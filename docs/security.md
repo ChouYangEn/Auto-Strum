@@ -12,7 +12,7 @@
 | 別的網站在背景呼叫本機 API（CSRF、DNS rebinding） | Host 必須是 loopback、Origin 必須等於本伺服器（含埠）、POST 只收 `application/json` |
 | 惡意 timeline／曲庫資料注入網頁（XSS） | 所有欄位插入 DOM 前跳脫、數值欄位先驗證；`?timeline=`／`?audio=` 只接受同源；CSP 只放行已知的 inline script |
 | 觀眾視窗被別的網站操控 | 只接受同源、且來自配對視窗的訊息；頁面不可被跨站 iframe 嵌入 |
-| 讀取不該公開的檔案 | 靜態檔白名單：只有四個頁面與曲庫的 mp3／timeline／歌詞 |
+| 讀取不該公開的檔案 | 靜態檔白名單：只有五個頁面與曲庫的 mp3／timeline／歌詞 |
 | 路徑穿越、命令注入 | slug 白名單；子行程以參數列表呼叫、不經 shell |
 | 資源耗盡 | 請求大小、連線逾時、連線數、工作佇列、影片長度與大小都有上限 |
 | 錯誤訊息洩漏本機路徑 | 前端只看到一般性訊息，細節只寫伺服器 log |
