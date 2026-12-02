@@ -21,11 +21,11 @@
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
-| 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | `../chord_catcher-export-sheet` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | `../chord_catcher-export-lyrics` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
+| 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
-| 移調／Capo 重設計 | `feat/transpose-capo` | `../chord_catcher-transpose-capo` | Fable（low）設計 → Opus xhigh 實作 | 設計中 | 2026-12-02 | |
+| 移調／Capo 重設計 | `feat/transpose-capo` | `../chord_catcher-transpose-capo` | Fable（low）設計 → Opus xhigh 實作 | 實作中（設計：docs/plans/2026-12-transpose-capo-design.md） | 2026-12-02 | |
 | 播放器／歌譜頁的匯出入口、存回曲庫 | `feat/export-entry` | | | 待辦 | 2026-12-02 | 等 strum-ui、transpose-capo |
 
 ## 已決定
@@ -40,12 +40,16 @@
 
 ## 待使用者回來時確認
 
+- 匯出人工驗收（CP3）：OpenLP 實機匯入 OpenLyrics／ChordPro、PowerPoint 開啟 PPTX、PDF 列印（自動測試已過，實機匯入需人工）。
+
 - 小節修正的兩個人工抽聽點：hr9ZyP1SElE 89.18 秒附近的 2 拍小節是真的 2/4 還是停頓；skfvueij950 20–51 秒切分段的小節線位置（清單在 bar-regularize 回報）。
 
 - 刷法真歌標註（CP4）。
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
+
+- 待辦小修（排給 `feat/export-entry`）：匯出頁樂譜分頁預設格式改為 PDF（需同時調整 `basic.py` 的 mst order 與 `security_e2e.py` 等待 `#pvText` 的那行）。
 
 - 刷法基準（main 最簡偵測＋樣式庫歸納，合成歌三首）：L1 刷點 F1 76.0%、方向 86.2%、段落逐格 66.1%；L2 F1 51.8%、方向 88.0%、段落 51.2%。CP2 門檻 L1 95/90/98、L2 85/80/90，由 feat/strum-detect 追。
 - 合成測試歌的和弦準確率在不同分支間落在 78–87%，疑似 demucs 分離的隨機性（測試平台也觀察到分離捕獲比例浮動）；之後考慮固定分離亂數種子，讓 evaluate.py 可重現。

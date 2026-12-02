@@ -28,6 +28,7 @@ IMPORT_NAME = {
     "opencc-python-reimplemented": "opencc",
     "yt-dlp": "yt_dlp",
     "imageio-ffmpeg": "imageio_ffmpeg",
+    "python-pptx": "pptx",
 }
 WEIGHT_SUFFIXES = (".bin", ".safetensors")
 fails: list[str] = []
