@@ -21,7 +21,7 @@
 | 匯出入口、存回曲庫、匯出頁 PDF 優先；併入：刷法 UI 對分析產生的 timeline（如 Pre-Chorus）的 E2E 修正 | `feat/export-entry` | `../chord_catcher-export-entry` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 段落代表刷法 | `feat/strum-pattern` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 刷法 UI | `feat/strum-ui` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
-| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | | | 待辦 | 2026-12-02 | 等刷法三軌（避免 GPU 與 separate.py 競爭） |
+| 和弦改用分離音軌（選做，不擋發版） | `feat/chords-stems` | `../chord_catcher-chords-stems` | Opus xhigh | 進行中 | 2026-12-02 | |
 | 匯出核心（export.html、API、docs/scope.md、首頁四步驟文案） | `feat/export-core` | （已移除） | Opus xhigh | 已合併（e3ef4b6） | 2026-12-02 | |
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
