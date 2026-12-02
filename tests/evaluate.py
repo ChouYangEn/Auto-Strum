@@ -21,6 +21,29 @@ from autostrum.align import parse_lyrics  # noqa: E402
 from autostrum.chordutil import parse_chord  # noqa: E402
 
 
+def bar_regularity(bars, ts, tol=0.35, win=4):
+    """Irregular bars in a timeline (no ground truth needed). Pickup bars and a short final
+    bar (the song simply ends) are not counted. Returns a dict with bar indices:
+      wrong_beats  bars whose beat count != ts
+      length_off   bars whose length is off by > tol from the song's median bar length or
+                   from the median of the +-win bars around it (catches a stretch tracked at
+                   double tempo even when it happens to have ts beats per bar)
+    """
+    body = [b for b in bars if not b.get("pickup")]
+    if body and len(body[-1]["beats"]) < ts:
+        body = body[:-1]
+    n = len(body)
+    if not n:
+        return {"n": 0, "wrong_beats": [], "length_off": [], "wrong_ratio": 0.0, "length_ratio": 0.0}
+    dur = np.array([b["end"] - b["start"] for b in body])
+    med = float(np.median(dur))
+    wrong = [b["index"] for b in body if len(b["beats"]) != ts]
+    off = [b["index"] for i, b in enumerate(body)
+           if abs(dur[i] / med - 1) > tol or abs(dur[i] / np.median(dur[max(0, i - win):i + win + 1]) - 1) > tol]
+    return {"n": n, "wrong_beats": wrong, "length_off": off,
+            "wrong_ratio": len(wrong) / n, "length_ratio": len(off) / n}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("timeline")
@@ -44,6 +67,15 @@ def main():
               f" | max {errs.max()*1000:.1f} ms | <60ms: {within*100:.0f}%")
         ok &= bool(errs.max() < 0.060)
     print(f"[meter] detected {tl['time_signature']}/4 (truth {tr.get('time_signature')}/4)")
+    reg = bar_regularity(tl["bars"], tl["time_signature"])
+    print(f"[bars] irregular: beats != {tl['time_signature']} in {len(reg['wrong_beats'])}/{reg['n']}"
+          f" ({reg['wrong_ratio']*100:.0f}%) {reg['wrong_beats'][:10]} | length off >35%:"
+          f" {len(reg['length_off'])}/{reg['n']} ({reg['length_ratio']*100:.0f}%) {reg['length_off'][:10]}")
+    tb, tdb = tr.get("beats"), tr.get("downbeats")
+    if tb and tdb:  # synthetic truth: every bar between true downbeats is regular -> expect none
+        ts_true = tr.get("time_signature", 4)
+        true_irr = sum(1 for a, b in zip(tdb, tdb[1:]) if sum(a - 1e-6 <= x < b - 1e-6 for x in tb) != ts_true)
+        ok &= len(reg["wrong_beats"]) <= true_irr and len(reg["length_off"]) <= true_irr
 
     # 2. lyrics text identity
     src = parse_lyrics(Path(a.lyrics).read_text(encoding="utf-8-sig"))
