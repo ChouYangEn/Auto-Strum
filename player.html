@@ -127,7 +127,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   <div class="meta" id="meta">尚未載入</div>
   <a class="navlink" href="index.html" title="首頁：使用教學、曲庫、工作區">首頁</a>
   <a class="navlink" href="download.html" title="從 YouTube 下載並分析">下載</a>
-  <a class="navlink" href="show.html" title="歌譜總覽與放映模式（帶著目前的歌曲）" onclick="this.href='show.html'+location.search">歌譜／放映</a>
+  <a class="navlink" id="showLink" href="show.html" title="歌譜總覽與放映模式（帶著目前的歌曲）">歌譜／放映</a>
   <button id="openBtn" title="載入其他歌曲">開檔</button>
 </header>
 
@@ -342,7 +342,7 @@ function diagramSVG(shape, big){
   const fr = shape.frets; const pos = fr.filter(f => f > 0);
   const maxF = pos.length ? Math.max(...pos) : 0, minF = pos.length ? Math.min(...pos) : 0;
   const base = maxF <= nF ? 1 : minF;
-  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${shape.name}">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(shape.name)}">`;
   const stroke = "#8b919b";
   for(let i=0;i<=nF;i++) s += `<line x1="${x0}" y1="${y0+i*dy}" x2="${x0+5*dx}" y2="${y0+i*dy}" stroke="${stroke}" stroke-width="${i===0&&base===1?4:1}"/>`;
   for(let j=0;j<6;j++) s += `<line x1="${x0+j*dx}" y1="${y0}" x2="${x0+j*dx}" y2="${y0+nF*dy}" stroke="${stroke}" stroke-width="1"/>`;
@@ -544,7 +544,7 @@ function renderChart(){
     d.dataset.i = bi;
     const ch = b.chord_changes || [{chord:b.chord}];
     d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${dispChord(c.chord)}</span>`).join("")}</div>`
-      + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${secStarts.get(bi)}</div>` : "");
+      + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}</div>` : "");
     d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
     box.appendChild(d);
   });
@@ -718,8 +718,7 @@ function loadStatus(){
 function loadAudioFile(f){ audio.src = URL.createObjectURL(f); haveAudio = true; loadStatus(); }
 async function loadJsonFile(f){
   try{
-    const tl = JSON.parse(await f.text());
-    if(!tl.bars || !tl.lyrics) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+    const tl = checkTL(JSON.parse(await f.text()));
     jsonName = f.name; setTimeline(tl); loadStatus();
   }catch(e){ toast("載入失敗：" + e.message); }
 }
@@ -731,14 +730,29 @@ function setTimeline(tl){
   if(!TL.sections) TL.sections = computeSections();
   rebuildEvents(); rebuildStrums(); renderChart(); fillLoopSelects();
   $("#seek").max = TL.duration || 1;
-  $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　調 <span class="k" id="keyLab" title="點擊修改調性">${curKey() || "?"}</span>　${TL.time_signature || 4}/4　♩≈${Math.round(TL.tempo || 0)}`
-    + `　${TL.analysis ? "和弦:" + (TL.analysis.chord_backend || "-") : ""}`;
+  $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　調 <span class="k" id="keyLab" title="點擊修改調性">${esc(curKey() || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
+    + `　${TL.analysis ? "和弦:" + esc(TL.analysis.chord_backend || "-") : ""}`;
   $("#keyLab").onclick = () => { const k = prompt("調性（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setMeta(); } };
   if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
   syncPatternUI(); updateTransposeUI();
 }
 function setMeta(){ const k = $("#keyLab"); if(k) k.textContent = curKey(); lastChordKey = ""; }
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* a timeline (file or URL) is untrusted input: numeric fields that end up in HTML must be numbers */
+function checkTL(tl){
+  if(!tl || typeof tl !== "object" || !Array.isArray(tl.bars) || !Array.isArray(tl.lyrics)) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+  for(const [k, lo, hi] of [["time_signature", 1, 32], ["tempo", 1, 1000], ["capo", 0, 24], ["duration", 0, 1e6]]){
+    if(tl[k] == null) continue;
+    const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
+  }
+  if(tl.strum != null && !/^[DUBX-]{2,16}$/i.test(String(tl.strum))) delete tl.strum;
+  return tl;
+}
+/* ?audio= / ?timeline= may only point at this server, never at another site */
+function sameOrigin(u){
+  try{ const x = new URL(String(u), location.href); return /^https?:$/.test(x.protocol) && x.origin === location.origin ? x.href : null; }
+  catch(e){ return null; }
+}
 function computeSections(){
   const out = []; D.lines.forEach(l => { const n = l.section || "Song"; if(!out.length || out[out.length-1].name !== n){
     const bi = bsearch(TL.bars, l.words[0].start, b => b.start); out.push({name:n, start: bi >= 0 ? TL.bars[bi].start : 0}); } });
@@ -811,6 +825,7 @@ $("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preven
 $("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); };
 $("#expMst").onclick = () => { if(!TL) return; download(`${stemName()}.mst`, buildMst(), "text/plain"); };
 $("#openBtn").onclick = () => { $("#welcome").style.display = "flex"; haveAudio = false; loadStatus(); };
+$("#showLink").onclick = e => { e.currentTarget.href = "show.html" + location.search; };  // carry the current song
 $("#pickAudio").onclick = () => $("#fileAudio").click();
 $("#pickJson").onclick = () => $("#fileJson").click();
 $("#fileAudio").onchange = e => e.target.files[0] && loadAudioFile(e.target.files[0]);
@@ -840,15 +855,16 @@ requestAnimationFrame(frame);
 
 /* ============================================================ ?audio=URL&timeline=URL (when served by server.py) */
 (async () => {
-  const q = new URLSearchParams(location.search), au = q.get("audio"), tu = q.get("timeline");
-  if(!au || !tu || !/^https?:$/.test(location.protocol)) return;
+  const q = new URLSearchParams(location.search);
+  if(!q.get("audio") || !q.get("timeline") || !/^https?:$/.test(location.protocol)) return;
+  const au = sameOrigin(q.get("audio")), tu = sameOrigin(q.get("timeline"));
+  if(!au || !tu){ toast("只能載入同一個伺服器上的音檔與 timeline"); return; }
   $("#welcome").style.display = "none";
   try{
     const r = await fetch(tu, {cache: "no-store"});
     if(!r.ok) throw new Error(`timeline HTTP ${r.status}`);
-    const tl = await r.json();
-    if(!tl.bars || !tl.lyrics) throw new Error("不是 timeline.json（缺 bars / lyrics）");
-    jsonName = decodeURIComponent(new URL(tu, location.href).pathname.split("/").pop()) || jsonName;
+    const tl = checkTL(await r.json());
+    jsonName = decodeURIComponent(new URL(tu).pathname.split("/").pop()) || jsonName;
     audio.src = au; haveAudio = true;   // streamed (HTTP Range) so seeking works without downloading first
     setTimeline(tl); loadStatus();
   }catch(e){ $("#welcome").style.display = "flex"; toast("載入失敗：" + e.message); }

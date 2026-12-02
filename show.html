@@ -384,7 +384,22 @@ const dispChord = c => transposeChord(c, S.transpose, curKey());
 const shapeKey = () => transposeKey(curKey(), -S.capo);
 const shapeChord = c => transposeChord(c, S.transpose - S.capo, shapeKey());
 const lab = c => S.capo ? shapeChord(c) : dispChord(c);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* a timeline (file, URL or message) is untrusted input: numeric fields that end up in HTML must be numbers */
+function checkTL(tl){
+  if(!tl || typeof tl !== "object" || !Array.isArray(tl.bars) || !Array.isArray(tl.lyrics)) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+  for(const [k, lo, hi] of [["time_signature", 1, 32], ["tempo", 1, 1000], ["capo", 0, 24], ["duration", 0, 1e6]]){
+    if(tl[k] == null) continue;
+    const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
+  }
+  return tl;
+}
+/* ?timeline= / ?audio= may only point at this server, never at another site */
+function sameOrigin(u){
+  try{ const x = new URL(String(u), location.href); return /^https?:$/.test(x.protocol) && x.origin === location.origin ? x.href : null; }
+  catch(e){ return null; }
+}
+const int = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
 const fmt = t => { t = Math.max(0, t||0); const m = Math.floor(t/60), s = Math.floor(t%60); return `${m}:${String(s).padStart(2,"0")}`; };
 function toast(msg){ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1800); }
 function bsearch(arr, t, get){ let lo = 0, hi = arr.length - 1, ans = -1;
@@ -467,7 +482,7 @@ function sheetMst(name = c => c){
 }
 
 /* ============================================================ rendering helpers */
-const clsHTML = cs => `<span class="cls">${cs.map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${t}">${esc(lab(c))}</span>`).join("")}</span>`;
+const clsHTML = cs => `<span class="cls">${cs.map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`).join("")}</span>`;
 function rowHTML(r, withChords){
   let h = "";
   r.tokens.forEach((tk, j) => {
@@ -487,9 +502,9 @@ function renderHead(){
   $("#sTitle").textContent = TL.title || "（未命名）";
   const k = curKey(), parts = [];
   parts.push(`調 <b>${esc(k)}</b>${S.transpose ? `（原調 ${esc(TL.key || "?")}，移 ${S.transpose > 0 ? "+" : ""}${S.transpose}）` : ""}`);
-  if(S.capo) parts.push(`Capo <b>${S.capo}</b>（指型 ${esc(shapeKey())}）`);
-  else if(TL.capo) parts.push(`Capo <b>${TL.capo}</b>`);
-  parts.push(`拍號 <b>${TL.time_signature || 4}/4</b>`);
+  if(S.capo) parts.push(`Capo <b>${esc(S.capo)}</b>（指型 ${esc(shapeKey())}）`);
+  else if(TL.capo) parts.push(`Capo <b>${esc(TL.capo)}</b>`);
+  parts.push(`拍號 <b>${esc(TL.time_signature || 4)}/4</b>`);
   if(TL.tempo) parts.push(`速度 <b>♩=${Math.round(TL.tempo)}</b>`);
   if(TL.strum) parts.push(`刷法 <b style="font-family:ui-monospace,monospace">${esc(TL.strum)}</b>`);
   if(TL.duration) parts.push(`長度 <b>${fmt(TL.duration)}</b>`);
@@ -514,10 +529,10 @@ function renderSheet(){
     h += `<section class="grp ${g.kind}" data-gi="${gi}" data-kind="${g.kind}" data-name="${esc(g.kind === "inst" ? g.mst : (g.name || ""))}" data-header="${g.header ? 1 : 0}">`;
     if(g.label) h += `<h3>${esc(g.label)}</h3>`;
     if(g.kind === "inst"){
-      for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${g.chords[k][1]}">${g.chords.slice(k, k+8).map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${t}">${esc(lab(c))}</span>`).join("")}</div>`;
+      for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${esc(g.chords[k][1])}">${g.chords.slice(k, k+8).map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`).join("")}</div>`;
     } else g.rows.forEach(r => {
       const hasC = r.tail.length || r.tokens.some(t => t.chords.length);
-      h += `<div class="row lyl${hasC ? "" : " noc"}${r.unc ? " unc" : ""}" data-li="${r.li}" data-t="${r.start}"${r.unc ? ' title="時間為推估"' : ""}>${rowHTML(r, true)}</div>`;
+      h += `<div class="row lyl${hasC ? "" : " noc"}${r.unc ? " unc" : ""}" data-li="${r.li}" data-t="${esc(r.start)}"${r.unc ? ' title="時間為推估"' : ""}>${rowHTML(r, true)}</div>`;
     });
     h += "</section>";
   });
@@ -587,7 +602,7 @@ function renderSlide(){
   let h = "";
   if(s.kind === "title"){
     h = `<div class="ptitle">${esc(TL ? TL.title || "" : "")}</div>`;
-    if(P.chords && TL) h += `<div class="pmeta">調 ${esc(curKey())}${S.capo ? `　Capo ${S.capo}（指型 ${esc(shapeKey())}）` : ""}　${TL.time_signature || 4}/4　♩=${Math.round(TL.tempo || 0)}</div>`;
+    if(P.chords && TL) h += `<div class="pmeta">調 ${esc(curKey())}${S.capo ? `　Capo ${esc(S.capo)}（指型 ${esc(shapeKey())}）` : ""}　${esc(TL.time_signature || 4)}/4　♩=${Math.round(TL.tempo || 0)}</div>`;
   } else if(s.kind === "inst"){
     h = P.chords ? `<div class="pchords">${s.chords.map(([c]) => `<span>${esc(lab(c))}</span>`).join("")}</div>` : "";
   } else {
@@ -696,13 +711,20 @@ function togglePlay(){ if(!haveAudio) return; if(audio.paused) audio.play().catc
 
 /* ============================================================ operator ↔ audience window */
 const BC = ("BroadcastChannel" in window) ? new BroadcastChannel("autostrum-show") : null;
+const MSG_ORIGIN = /^https?:$/.test(location.protocol) ? location.origin : "*";  // file:// has no usable origin
 let audWin = null, lastSent = 0;
 function send(msg){
   try{ BC && BC.postMessage(msg); }catch(e){}
   try{
     const tgt = AUDIENCE ? window.opener : audWin;
-    if(tgt && !tgt.closed) tgt.postMessage(Object.assign({__autostrum:1}, msg), "*");
+    if(tgt && !tgt.closed) tgt.postMessage(Object.assign({__autostrum:1}, msg), MSG_ORIGIN);
   }catch(e){}
+}
+/* window messages: only from our own page (same origin) and only from the paired window */
+function fromPeer(e){
+  const same = e.origin === location.origin || (location.protocol === "file:" && (e.origin === "null" || e.origin === "file://"));
+  const peer = AUDIENCE ? window.opener : audWin;
+  return same && !!peer && e.source === peer;
 }
 function pushState(){
   if(AUDIENCE) return;
@@ -721,19 +743,23 @@ function openAudience(){
 let audT = null;  // audience: last time message
 function onMsg(m){
   if(!m || typeof m !== "object") return;
-  if(AUDIENCE){
-    if(m.type === "tl"){ setTimeline(m.tl); }
+  if(AUDIENCE){  // every field is checked: messages are input, not trusted state
+    if(m.type === "tl"){ try{ setTimeline(m.tl); }catch(e){} }
     else if(m.type === "state"){
-      const lpsChanged = m.lps !== P.lps;
-      Object.assign(P, {mode:m.mode, theme:m.theme, chords:m.chords, kara:m.kara, lps:m.lps, preview:m.preview, blank:m.blank});
-      const trChanged = m.transpose !== S.transpose || m.capo !== S.capo; S.transpose = m.transpose; S.capo = m.capo;
+      const lps = int(m.lps, 1, 2, P.lps), tr = int(m.transpose, -11, 11, 0), capo = int(m.capo, 0, 9, 0);
+      const lpsChanged = lps !== P.lps;
+      Object.assign(P, {mode: m.mode === "auto" ? "auto" : "manual", theme: ["black", "dark", "light"].includes(m.theme) ? m.theme : P.theme,
+        chords: !!m.chords, kara: !!m.kara, lps, preview: !!m.preview, blank: !!m.blank});
+      const trChanged = tr !== S.transpose || capo !== S.capo; S.transpose = tr; S.capo = capo;
       if(SHEET && (lpsChanged || !SLIDES.length || trChanged)) buildSlides();
-      P.idx = Math.max(0, Math.min(SLIDES.length - 1, m.idx)); renderSlide();
-    } else if(m.type === "time"){ audT = m; }
+      P.idx = Math.max(0, Math.min(SLIDES.length - 1, int(m.idx, 0, 1e6, 0))); renderSlide();
+    } else if(m.type === "time"){
+      if(Number.isFinite(m.t) && Number.isFinite(m.at)) audT = {t: m.t, at: m.at, playing: !!m.playing, rate: Number.isFinite(m.rate) ? m.rate : 1};
+    }
   } else if(m.type === "hello"){ pushTL(); pushState(); pushTime(); }
 }
 if(BC) BC.onmessage = e => onMsg(e.data);
-window.addEventListener("message", e => { if(e.data && e.data.__autostrum) onMsg(e.data); });
+window.addEventListener("message", e => { if(fromPeer(e) && e.data && e.data.__autostrum) onMsg(e.data); });
 
 /* ============================================================ main loop */
 let lastCT = -1, lastPerf = 0, lastKaraT = null, lastLiveIdx = -1;
@@ -779,7 +805,7 @@ async function loadJsonFile(f){
   try{ setTimeline(JSON.parse(await f.text())); }catch(e){ toast("載入失敗：" + e.message); }
 }
 function setTimeline(tl){
-  if(!tl || !Array.isArray(tl.bars) || !Array.isArray(tl.lyrics)) throw new Error("不是 timeline.json（缺 bars / lyrics）");
+  checkTL(tl);
   TL = tl; S.transpose = 0; S.capo = AUDIENCE ? S.capo : 0;
   SHEET = buildSheet(TL); P.idx = 0; SLIDES = []; buildSlides();
   if(haveAudio && !AUDIENCE) P.mode = "auto";
@@ -790,8 +816,10 @@ function setTimeline(tl){
 }
 async function loadUrls(tlUrl, audioUrl){
   try{
-    if(audioUrl) setAudioSrc(audioUrl);
-    if(tlUrl){ const r = await fetch(tlUrl); if(!r.ok) throw new Error(`HTTP ${r.status}`); setTimeline(await r.json()); }
+    const tu = tlUrl && sameOrigin(tlUrl), au = audioUrl && sameOrigin(audioUrl);
+    if((tlUrl && !tu) || (audioUrl && !au)) throw new Error("只能載入同一個伺服器上的檔案");
+    if(au) setAudioSrc(au);
+    if(tu){ const r = await fetch(tu); if(!r.ok) throw new Error(`HTTP ${r.status}`); setTimeline(await r.json()); }
   }catch(e){ toast("載入失敗：" + e.message); }
 }
 async function loadLibrary(){
