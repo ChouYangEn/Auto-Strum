@@ -1,7 +1,6 @@
 """Step A5a: per-stroke strum detection on the guitar stem (DSP backend).
 
-Interface (fixed by the core branch; docs/strum.md is the contract, feat/strum-detect fills in
-the algorithm):
+Interface (fixed by the core branch; docs/strum.md is the contract):
 
     detect_strums(audio, bars, ts, *, sr=None, presence=None, log=print) -> StrumResult
 
@@ -14,18 +13,53 @@ every bar it carries
     strum_pattern.summarize_sections() averages into each section's representative pattern.
     They are cached in strums.json but not written to the timeline.
 
-The current implementation is a deliberately simple baseline so that the pipeline, caches and
-evaluation run end to end:
-  onsets   SuperFlux-style spectral flux (librosa onset_strength, lag 2, max filter 3)
-  grid     one grid for the whole song, by where the onset peaks fall inside the beat
-  hit      the flux peak within a short window around each slot, against the song's level
-  dir      the pendulum prior only (grid.pendulum): no audio evidence yet
-  kind     always "strum" (no mute / arpeggio detection yet)
-feat/strum-detect replaces the insides (multi-band flux, per-section grid and swing, direction
-from the attack's spectrum, mutes, strum vs arpeggio) without changing the interface.
+Method (docs/plans/2026-12-strum-analysis.md, 1.2): the detector never outputs free-running
+onsets; it scores the slots of each bar's grid.
+  front end   log-mel (96 bands, 60 Hz-8 kHz) SuperFlux: frequency max filter 3, lag 2 frames
+              (11.6 ms hop), half-wave rectified, summed = the onset envelope; local peaks of it
+              are the candidate attacks
+  levels      per bar, over +-LOCAL_BARS bars: the level of a full stroke (upper quartile of the
+              strongest peaks) and the noise floor (median flux), so a quiet verse and a loud
+              chorus are judged alike; a candidate's strength is placed between the two (0..1)
+  grid        every bar's candidate attacks vote with their phase in the beat for 5 grids
+              (8 / 8 swung / 16 / 16 swung / 12 triplets: a mixture of narrow peaks at the grid
+              positions with equal weights over a uniform background, so a finer grid only wins
+              when its extra positions are used); a Viterbi pass over the bars with a switch
+              penalty of SWITCH nats turns that into segments of one grid (the song's parts),
+              each with its swing measured from its off-beat attacks
+  hit         each slot takes the strongest attack starting within +-40 ms (at most 0.4 slot
+              widths) of it; P(hit) is a logistic of its normalised strength. The stroke time
+              is where the 1-8 kHz envelope (1.45 ms) starts rising: the first string
+  direction   events: the hand's pendulum (grid.pendulum) is the prior, times the sound's
+              evidence of whether the stroke restruck the bass strings - how many sounding
+              notes got louder (a down stroke restrikes the loud bass notes, an up stroke leaves
+              them decaying), the share of the new energy below 190 Hz, the rise below 135 Hz -
+              as a naive-Bayes log ratio between the down-slot and up-slot strokes (clipped,
+              damped by AUDIO_GAIN), so a stroke only leaves the pendulum when its sound clearly
+              says so. The per-slot `down` holds that evidence alone (0.5 without any):
+              strum_pattern's pattern library decides what the sound cannot tell.
+              All-down (rock eighths): the 8-grid bars where the song clearly alternates
+              (alternation evidence >= ALT_INFORM over +-4 bars) calibrate down / up stroke
+              models; 8-grid bars that do not alternate clearly, with dense off-beats that sound
+              ALLDOWN_AT of the way towards the reference downs, are all-down (runs of >= 4
+              bars). A song without a clearly alternating part keeps the pendulum: on a stem
+              whose cues separate nothing, "the strokes sound alike" is no evidence
+  mute (X)    experimental: the stroke kills the ringing (energy 70-150 ms after the attack well
+              below the energy before it and the attack's peak)
+  pluck       arpeggio vs strum: how many notes start at the attack (linear rise of a 186 ms
+              semitone spectrum after vs before it, harmonics sieved out): a strum restrikes
+              several strings, a pluck one. The mean over +-1 bar decides the region (arpeggio
+              for >= 2 bars, strum, or mixed = strum); an arpeggio region's attacks are plucks.
+              Bar style = strum / arpeggio / mixed from its share of plucks
+  confidence  bar conf = slot decisiveness x attack clarity (full stroke vs noise floor) x
+              loudness of the bar x guitar presence: a stem without clear attacks (a pad,
+              a guitar that only fills in) comes out low
+A bar whose guitar level (median frame RMS) is SILENT_DB below the song's loud bars gets no
+strokes and conf 0. meta: segments (grid, swing, direction mode, effect sizes), offset, onsets.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
@@ -38,15 +72,71 @@ BACKEND = "dsp"
 KINDS = ("strum", "mute", "pluck")
 STYLES = ("strum", "arpeggio", "mixed", "none")
 
+# front end
 SR = 22050
 HOP = 256                 # 11.6 ms onset frames
-WIN_S = 0.035             # a slot looks for a flux peak within +-35 ms (at most 0.3 slot widths)
-HIT_AT = 0.40             # slot strength (/ song reference) where P(hit) = 0.5
-HIT_SLOPE = 0.10
-SILENT_DB = -30.0         # a bar whose guitar RMS is this far below the song's loud bars: no strokes
-PHASE_TOL = 0.07          # grid vote: onset within this fraction of a beat of a grid position
+N_FFT = 2048
+N_MELS = 96
+FMIN, FMAX = 60.0, 8000.0
+LOG_MUL = 1000.0          # log1p(LOG_MUL * mel / song reference)
+LAG = 2
+LOW_HZ = 190.0            # below: fundamentals of the three bass strings only (E2 A2 D3)
+# levels and slots
+LOCAL_BARS = 4            # stroke level / noise floor over +- this many bars
+TOP_PER_BAR = 2           # stroke level = upper quartile of the strongest 2 attacks per bar
+FLOOR_FRAC = 0.03         # noise floor at least this fraction of the stroke level
+QUIET_FRAC = 0.15         # stroke level at least this fraction of the song's
+WIN_S = 0.040             # a slot takes the strongest attack within +- this ...
+WIN_FRAC = 0.4            # ... and at most this many slot widths
+PEAK_LATE = 0.060         # the flux peak may come this long after the attack (strum spread)
+HIT_AT = 0.35             # normalised strength (0 noise floor, 1 full stroke) where P(hit) = 0.5
+HIT_SLOPE = 0.08
+SILENT_DB = -30.0         # a bar this far below the song's loud bars: no strokes
 ATTACK_BACK = 6           # stroke time: walk back from the flux peak at most this many frames
 ATTACK_RISE = 0.3         # ... to where the rise reaches this fraction of the peak
+# grid
+HYPS = ((8, 0.5), (8, 0.58), (16, 0.5), (16, 0.58), (12, 0.5))
+SIGMA_T = 0.018           # timing spread of an attack around its grid position (s)
+BACKGROUND = 0.15         # weight of the uniform (off-grid) component
+VOTE_MIN = 0.15           # normalised strength for an attack to vote on the grid ...
+VOTE_POW = 0.0            # ... with weight strength ** VOTE_POW (0: one vote each; weak up strokes
+                          #     of a 16th pattern must count as much as the strong beats)
+SWITCH = 8.0              # nats a grid change between bars costs
+SWING_MAX = 0.62          # above this a shuffle is the 12 grid
+OFFSET_MAX = 0.040        # attack-vs-beat offset (s) the slots may be shifted by
+# direction
+PRIOR_ALT = 0.85          # P(down) on a pendulum-down slot (1 - on a pendulum-up slot)
+PRIOR_ALLDOWN = 0.90      # P(down) on every slot of an all-down segment
+DIR_CUES = ("rise", "low", "bass", "cent", "loud", "lag")
+# down strokes: restrike the loud (bass) notes, more of the new energy in the bass, raise the
+# bass band, lower centre, louder, bass strings sound first
+DIR_SIGN = {"rise": 1, "low": 1, "bass": 1, "cent": -1, "loud": 1, "lag": -1}
+ALT_CUES = {"rise": 1.0, "low": 0.5, "bass": 0.5, "loud": 0.5}  # alternation evidence = weighted effect sizes
+STROKE_CUES = ("rise", "low", "bass")  # per-stroke evidence: only the cues about which strings were hit
+DIR_BARS = 4              # alternation evidence over +- this many bars
+ALT_INFORM = 2.0          # some part of the song must alternate this clearly for the cues to count
+DIR_NEAR = 1              # all-down judged on the off-beats of +- this many bars ...
+ALLDOWN_AT = 0.25         # ... sounding this far from the reference ups towards the reference downs
+ALT_MIN_N = 8             # strokes needed in each group
+ALT_DENSE = 0.6           # all-down needs at least this share of the off-beat slots played
+DIR_MIN_RUN = 4           # all-down runs shorter than this many bars are dropped
+AUDIO_GAIN = 0.5          # weight of the audio log ratio against the prior
+AUDIO_CLIP = 4.0
+BASS_HZ = 135.0           # below: the lowest two strings' fundamentals (E2-C3)
+LO_BAND = (60.0, 190.0)   # onset-order bands (Hz): bass strings vs pick noise
+ATTACK_BAND = (1000.0, 8000.0)
+ENV_HOP = 32              # 1.45 ms band envelopes
+PRESENCE_FULL = 0.5       # guitar presence at which it no longer lowers the confidences
+# mute / pluck
+MUTE_AT = 0.6             # P(mute) to call a stroke a mute
+MUTE_PRIOR = 0.05
+MUTE_DECAY = 0.25         # 70-150 ms after / attack peak at which a stroke starts to count as muted
+MUTE_KILL = 0.6           # ... and after / before the attack
+STYLE_BARS = 1            # style decided on the attacks of +- this many bars
+STYLE_MIN = 6             # ... when there are at least this many
+ARP_NOTES = 2.1           # mean new notes per attack below this: arpeggio
+STRUM_NOTES = 2.25        # ... at or above this: strum (in between: mixed)
+ARP_SHARE, STRUM_SHARE = 0.65, 0.35  # bar style from its share of plucks
 
 
 # ------------------------------------------------------------------ data types
@@ -138,7 +228,7 @@ class StrumResult:
                    meta=d.get("meta", {}), bars=[BarStrums.from_cache(b) for b in d["bars"]])
 
 
-# ------------------------------------------------------------------ baseline detector
+# ------------------------------------------------------------------ front end
 def _load(audio, sr):
     if isinstance(audio, (str, Path)):
         from .audio import load_audio
@@ -152,15 +242,54 @@ def _load(audio, sr):
         import librosa
 
         y = librosa.resample(y, orig_sr=sr, target_sr=SR, res_type="soxr_hq")
-    return y
+    return np.asarray(y, np.float32)
+
+
+def _sigmoid(x):
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -50, 50)))
+
+
+def mel_spec(y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(mel magnitudes N_MELS x frames / song reference, frame times, band centre Hz) of mono
+    audio at SR; computed in chunks so a 7-minute song stays small (float32)."""
+    import librosa
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    fb = librosa.filters.mel(sr=SR, n_fft=N_FFT, n_mels=N_MELS, fmin=FMIN, fmax=FMAX).astype(np.float32)
+    hz = librosa.mel_frequencies(n_mels=N_MELS + 2, fmin=FMIN, fmax=FMAX)[1:-1]
+    n = 1 + len(y) // HOP
+    yp = np.pad(np.asarray(y, np.float32), (N_FFT // 2, N_FFT // 2 + HOP))
+    win = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)).astype(np.float32)
+    out = np.empty((N_MELS, n), np.float32)
+    step = 2048
+    for f0 in range(0, n, step):
+        f1 = min(n, f0 + step)
+        fr = sliding_window_view(yp[f0 * HOP:(f1 - 1) * HOP + N_FFT], N_FFT)[::HOP]
+        out[:, f0:f1] = fb @ np.abs(np.fft.rfft(fr * win, axis=1)).astype(np.float32).T
+    out /= float(np.percentile(out, 99.5)) or 1.0
+    return out, np.arange(n) * HOP / SR, hz
+
+
+def log_mel(y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """mel_spec() log-compressed: log1p(LOG_MUL * M)."""
+    M, ft, hz = mel_spec(y)
+    return np.log1p(LOG_MUL * M), ft, hz
+
+
+def superflux(L: np.ndarray) -> np.ndarray:
+    """Per-band positive flux (bands x frames): L[t] - max over +-1 band of L[t - LAG]."""
+    from scipy.ndimage import maximum_filter1d
+
+    mx = maximum_filter1d(L, 3, axis=0)
+    D = np.zeros_like(L)
+    np.maximum(L[:, LAG:] - mx[:, :-LAG], 0, out=D[:, LAG:])
+    return D
 
 
 def onset_envelope(y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(flux, frame times) of mono audio at SR."""
-    import librosa
-
-    env = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP, lag=2, max_size=3)
-    return env.astype(np.float64), librosa.frames_to_time(np.arange(len(env)), sr=SR, hop_length=HOP)
+    """(onset envelope, frame times) of mono audio at SR (the summed SuperFlux)."""
+    L, ft, _ = log_mel(y)
+    return superflux(L).sum(0).astype(np.float64), ft
 
 
 def _attack(env: np.ndarray, j: int) -> int:
@@ -176,100 +305,590 @@ def _attack(env: np.ndarray, j: int) -> int:
     return i
 
 
-def choose_grid(peaks: np.ndarray, weights: np.ndarray, bars: Sequence[dict]) -> tuple[int, dict]:
-    """Song-level grid from where onset peaks fall inside their beat: 16 when the "e"/"a"
-    positions carry a quarter of the straight-eighth weight, 12 when the triplet positions beat
-    both. Returns (grid, votes)."""
-    pos = {0.0: 8, 0.5: 8, 1.0: 8, 0.25: 16, 0.75: 16, 1 / 3: 12, 2 / 3: 12}
-    keys = np.array(list(pos))
-    votes = {8: 0.0, 12: 0.0, 16: 0.0}
-    beats = np.array([t for b in bars for t in b["beats"]] + ([bars[-1]["end"]] if bars else []))
-    if len(beats) < 2:
-        return G.DEFAULT_GRID, votes
-    for t, w in zip(peaks, weights):
-        i = int(np.searchsorted(beats, t, side="right")) - 1
-        if i < 0 or i + 1 >= len(beats):
+def _band_env(y: np.ndarray, band) -> np.ndarray:
+    """RMS envelope (ENV_HOP hop, 3 hops long) of y band-passed to `band` (Hz)."""
+    from scipy.signal import butter, sosfilt
+
+    sos = butter(2, [band[0] / (SR / 2), band[1] / (SR / 2)], "band", output="sos")
+    x = sosfilt(sos, y).astype(np.float64)
+    c = np.concatenate([[0.0], np.cumsum(x * x)])
+    idx = np.arange(0, len(y), ENV_HOP)
+    a, b = np.clip(idx - ENV_HOP, 0, len(y)), np.clip(idx + 2 * ENV_HOP, 0, len(y))
+    return np.sqrt((c[b] - c[a]) / np.maximum(b - a, 1))
+
+
+def _rise_time(env: np.ndarray, t: float, *, before=0.05, gap=0.010, after=0.08, frac=0.25,
+               min_ratio=1.5) -> tuple[float, float]:
+    """(time a fine envelope starts rising near t, rise ratio): the first point of
+    [t - gap, t + after] above pre + frac * (peak - pre), pre = median of [t - before, t - gap].
+    NaN time when the envelope rises less than min_ratio."""
+    def k(s):
+        return int(round(s * SR / ENV_HOP))
+
+    i = k(t)
+    a, s0, z = max(0, i - k(before)), max(0, i - k(gap)), min(len(env), i + k(after))
+    pre, post = env[a:max(a + 1, s0)], env[s0:z]
+    if not len(pre) or not len(post):
+        return float("nan"), 1.0
+    p0, p1 = float(np.median(pre)), float(post.max())
+    ratio = (p1 + 1e-12) / (p0 + 1e-12)
+    if ratio < min_ratio:
+        return float("nan"), ratio
+    j = int(np.argmax(post >= p0 + frac * (p1 - p0)))
+    return (s0 + j) * ENV_HOP / SR, ratio
+
+
+HARMONICS = (12, 19, 24, 28, 31, 34, 36)   # semitones above a fundamental: harmonics 2..8
+
+
+def _sieve(v: np.ndarray, thr: float) -> list[int]:
+    """Notes (semitone indices) of a semitone spectrum, low to high: local maxima above
+    thr * max that are not harmonics of a lower note already taken."""
+    top = float(v.max())
+    shadow = np.zeros(len(v), bool)
+    out = []
+    if top <= 0:
+        return out
+    for m in range(len(v)):
+        if v[m] < thr * top or shadow[m] or (m and v[m - 1] > v[m]) or (m + 1 < len(v) and v[m + 1] > v[m]):
             continue
-        ph = (t - beats[i]) / max(1e-3, beats[i + 1] - beats[i])
-        d = np.abs(keys - ph)
-        k = int(np.argmin(d))
-        if d[k] <= PHASE_TOL:
-            votes[pos[float(keys[k])]] += float(w)
-    g = G.DEFAULT_GRID
-    if votes[12] > 1.5 * votes[16] and votes[12] > 0.25 * (votes[8] + votes[12]):
-        g = 12
-    elif votes[16] > 0.25 * (votes[8] + votes[16]):
-        g = 16
-    return g, {k: round(v, 2) for k, v in votes.items()}
+        out.append(m)
+        for h in HARMONICS:
+            shadow[max(0, m + h - 1):m + h + 2] = True
+    return out
+
+
+def attack_notes(y: np.ndarray, t: float, t_next: float) -> tuple[int, int]:
+    """Notes around an attack, from the semitone spectrum (E2..E6) of up to 186 ms after it (cut
+    at the next attack) against the 186 ms before it:
+      new      notes in the linear rise (after - before): a strum restrikes several strings,
+               an arpeggio pluck one
+      rising   sounding notes (after) that got at least 1 dB louder: a down stroke restrikes the
+               loud bass notes, an up stroke leaves them decaying
+    (-1, -1) when there is not enough audio around the attack."""
+    n = 4096
+    i = int(round(t * SR))
+    a = i + int(0.010 * SR)
+    z = min(len(y), a + n, int(round(min(t_next, 1e6) * SR)) - int(0.005 * SR))
+    if z - a < 1024 or i - n < 0:
+        return -1, -1
+    w = np.hanning(n)
+    post = np.zeros(n)
+    post[:z - a] = y[a:z] * w[:z - a] * math.sqrt(n / (z - a))
+    P = np.abs(np.fft.rfft(post))
+    Q = np.abs(np.fft.rfft(y[i - n:i] * w))
+    f = 440.0 * 2 ** ((np.arange(40, 89) - 69) / 12)
+    b = np.clip(np.round(f * n / SR).astype(int), 1, len(P) - 2)
+    p = np.maximum(np.maximum(P[b - 1], P[b]), P[b + 1])
+    q = np.maximum(np.maximum(Q[b - 1], Q[b]), Q[b + 1])
+    new = len(_sieve(np.maximum(p - q, 0), 0.25))
+    rising = sum(1 for m in _sieve(p, 0.1) if p[m] >= 1.122 * q[m])
+    return new, rising
+
+
+# ------------------------------------------------------------------ grid model
+def _wrapped(d, s):
+    d = (d + 0.5) % 1.0 - 0.5
+    return np.exp(-0.5 * (d / s) ** 2) / (s * math.sqrt(2 * math.pi))
+
+
+def grid_loglik(phases: np.ndarray, weights: np.ndarray, ibis: np.ndarray) -> np.ndarray:
+    """Weighted log-likelihood of attack phases (0..1 in the beat) under each of HYPS: equal
+    narrow peaks at the grid's positions over a uniform background (see module doc)."""
+    out = np.zeros(len(HYPS))
+    if not len(phases):
+        return out
+    s = np.maximum(0.02, SIGMA_T / np.maximum(ibis, 1e-3))
+    for h, (g, sw) in enumerate(HYPS):
+        pos = G.beat_fractions(g, sw)
+        dens = sum(_wrapped(phases - p, s) for p in pos) / len(pos)
+        out[h] = float(np.sum(weights * np.log(BACKGROUND + (1 - BACKGROUND) * dens)))
+    return out
+
+
+def viterbi_segments(ll: np.ndarray, switch: float = SWITCH) -> list[int]:
+    """Best hypothesis per bar with a penalty of `switch` per change (ll: bars x hyps)."""
+    n, m = ll.shape
+    if not n:
+        return []
+    score = ll[0].copy()
+    back = np.zeros((n, m), int)
+    for i in range(1, n):
+        best = int(np.argmax(score))
+        move = score[best] - switch
+        back[i] = np.where(score >= move, np.arange(m), best)
+        score = np.maximum(score, move) + ll[i]
+    path = [int(np.argmax(score))]
+    for i in range(n - 1, 0, -1):
+        path.append(int(back[i][path[-1]]))
+    return path[::-1]
+
+
+def _runs(labels) -> list[tuple[int, int]]:
+    """[(first, end)) of runs of equal labels."""
+    out, a = [], 0
+    for i in range(1, len(labels) + 1):
+        if i == len(labels) or labels[i] != labels[a]:
+            out.append((a, i))
+            a = i
+    return out
+
+
+# ------------------------------------------------------------------ the detector
+class _Analysis:
+    """All intermediate data of one detection (kept together for diagnostics)."""
+
+    def __init__(self, y: np.ndarray, bars: Sequence[dict], ts: int, presence: dict | None):
+        self.y, self.bars, self.ts = y, list(bars), int(ts)
+        self.presence = presence
+        self.nb = len(self.bars)
+
+    # ---- front end, levels
+    def front(self):
+        from scipy.ndimage import maximum_filter1d
+
+        self.M, self.ft, self.hz = mel_spec(self.y)
+        self.D = superflux(np.log1p(LOG_MUL * self.M))
+        self.env = env = self.D.sum(0).astype(np.float64)
+        pk = np.flatnonzero((env >= maximum_filter1d(env, 5)) & (env > 1e-6))
+        self.pk = pk[np.r_[True, np.diff(pk) > 1]] if len(pk) else pk
+        self.att = np.array([_attack(env, int(j)) for j in self.pk], int)
+        y = self.y.astype(np.float64)
+        c = np.concatenate([[0.0], np.cumsum(y * y)])
+        idx = np.arange(len(self.ft)) * HOP
+        a, b = np.clip(idx - 512, 0, len(y)), np.clip(idx + 512, 0, len(y))
+        self.rms = np.sqrt((c[b] - c[a]) / np.maximum(b - a, 1))
+
+    def levels(self):
+        ft, env = self.ft, self.env
+        nb = self.nb
+        fr = [(int(np.searchsorted(ft, b["start"])), int(np.searchsorted(ft, b["end"]))) for b in self.bars]
+        self.frames = fr
+        # a bar's level is the median of its frames, so the ringing tail or the first attack of a
+        # neighbouring bar does not make a silent bar count as played
+        bar_rms = np.array([float(np.median(self.rms[a:z])) if z > a else 0.0 for a, z in fr])
+        loud = float(np.percentile(bar_rms, 90)) if nb else 0.0
+        self.bar_db = 20 * np.log10(np.maximum(bar_rms, 1e-12) / max(loud, 1e-12))
+        self.silent = (bar_rms < loud * 10 ** (SILENT_DB / 20)) | (loud < 1e-6)
+        pk_t = ft[self.pk]
+        pk_bar = [self.pk[(pk_t >= b["start"]) & (pk_t < b["end"])] for b in self.bars]
+        hi = np.zeros(nb)
+        lo = np.zeros(nb)
+        for i in range(nb):
+            a, z = max(0, i - LOCAL_BARS), min(nb, i + LOCAL_BARS + 1)
+            vals = np.concatenate([env[pk_bar[k]] for k in range(a, z)])
+            top = np.sort(vals)[-TOP_PER_BAR * (z - a):]
+            hi[i] = float(np.percentile(top, 75)) if len(top) else 0.0
+            f0, f1 = fr[a][0], fr[z - 1][1]
+            lo[i] = float(np.median(env[f0:f1])) if f1 > f0 else 0.0
+        ok = ~self.silent & (hi > 0)
+        self.hi_song = float(np.percentile(hi[ok], 90)) if ok.any() else 0.0
+        self.hi = np.maximum(hi, QUIET_FRAC * self.hi_song)
+        self.lo = np.maximum(np.maximum(lo, FLOOR_FRAC * self.hi), 1e-9)
+        # clarity: full stroke vs noise floor, 0 (x2) .. 1 (x10 and more)
+        self.clarity = np.clip((np.log(np.maximum(hi, 1e-12) / self.lo) - math.log(2)) / math.log(5), 0, 1)
+        self.clarity[self.silent] = 0.0
+
+    def norm(self, s, i):
+        """Strength s of an attack in bar i on the 0 (noise floor) .. 1 (full stroke) scale."""
+        hi, lo = self.hi[i], self.lo[i]
+        if hi <= lo:
+            return np.full(np.shape(s), -10.0)
+        return np.log(np.maximum(s, 1e-12) / lo) / math.log(hi / lo)
+
+    # ---- grid per segment
+    def beat_table(self):
+        t0, t1, bi = [], [], []
+        for i, b in enumerate(self.bars):
+            bt = [float(x) for x in b["beats"]]
+            for j, a in enumerate(bt):
+                z = bt[j + 1] if j + 1 < len(bt) else float(b["end"])
+                if z > a:
+                    t0.append(a)
+                    t1.append(z)
+                    bi.append(i)
+        return np.array(t0), np.array(t1), np.array(bi, int)
+
+    def grid(self):
+        ft, env = self.ft, self.env
+        t0, t1, bi = self.beat_table()
+        at = ft[self.att]
+        if len(t0):
+            j = np.clip(np.searchsorted(t0, at, side="right") - 1, 0, len(t0) - 1)
+            ok = (at >= t0[j]) & (at < t1[j])
+            bar = np.where(ok, bi[j], -1)
+            ibi = t1[j] - t0[j]
+            start = t0[j]
+        else:
+            ok = np.zeros(len(at), bool)
+            bar = np.full(len(at), -1)
+            ibi, start = np.ones(len(at)), np.zeros(len(at))
+        x = np.full(len(at), -1.0)
+        for i in range(self.nb):
+            m = bar == i
+            if m.any() and not self.silent[i]:
+                x[m] = self.norm(env[self.pk[m]], i)
+        vote = ok & (x >= VOTE_MIN)
+        # constant offset between the attacks and the beats (beat tracker vs first string)
+        ph = (at - start) / np.maximum(ibi, 1e-3)
+        dev = ((ph + 0.5) % 1.0 - 0.5) * ibi
+        near = vote & (np.abs(dev) < 0.12 * ibi) & (x >= 0.5)
+        self.offset = float(np.clip(np.median(dev[near]), -OFFSET_MAX, OFFSET_MAX)) if near.sum() >= 4 else 0.0
+        ph = ((at - self.offset - start) / np.maximum(ibi, 1e-3)) % 1.0
+        self.att_t, self.att_bar, self.att_x, self.att_phase = at, bar, x, ph
+        ll = np.zeros((self.nb, len(HYPS)))
+        for i in range(self.nb):
+            m = vote & (bar == i)
+            if m.any():
+                ll[i] = grid_loglik(ph[m], np.clip(x[m], 0, 1) ** VOTE_POW, ibi[m])
+        self.ll = ll
+        path = viterbi_segments(ll, SWITCH)
+        self.segments = []
+        for a, z in _runs(path):
+            g, sw = HYPS[path[a]]
+            if g in (8, 16):
+                m = vote & (bar >= a) & (bar < z)
+                p = ph[m]
+                p = (p * 2) % 1.0 if g == 16 else p
+                w = np.clip(x[m], 0, 1)
+                off = (p > 0.4) & (p < 0.75)
+                sw = 0.5
+                if off.sum() >= 3:
+                    o = np.argsort(p[off])
+                    cw = np.cumsum(w[off][o])
+                    med = float(p[off][o][min(len(o) - 1, int(np.searchsorted(cw, cw[-1] / 2)))])
+                    sw = 0.5 if med < 0.535 else round(min(SWING_MAX, med), 2)
+            self.segments.append({"bars": [a, z], "grid": g, "swing": sw})
+        self.bar_grid = np.full(self.nb, G.DEFAULT_GRID, int)
+        self.bar_swing = np.full(self.nb, G.STRAIGHT)
+        self.bar_seg = np.zeros(self.nb, int)
+        for si, s in enumerate(self.segments):
+            a, z = s["bars"]
+            self.bar_grid[a:z] = s["grid"]
+            self.bar_swing[a:z] = s["swing"]
+            self.bar_seg[a:z] = si
+
+    # ---- slots
+    def slots(self):
+        ft, env, pk, att = self.ft, self.env, self.pk, self.att
+        pk_t, att_t = ft[pk], ft[att]
+        self.slot_t, self.hitp, self.strength, self.peak, self.attack = [], [], [], [], []
+        for i, b in enumerate(self.bars):
+            st = G.bar_slots(b, int(self.bar_grid[i]), self.ts, float(self.bar_swing[i]))
+            width = G.slot_widths(st, b)
+            n = len(st)
+            s = np.zeros(n)
+            pj = np.full(n, -1)
+            aj = np.full(n, -1)
+            for k in np.flatnonzero(~np.isnan(st)):
+                c = st[k] + self.offset
+                w = min(WIN_S, WIN_FRAC * width[k])
+                lo_, hi_ = np.searchsorted(pk_t, c - w), np.searchsorted(pk_t, c + w + PEAK_LATE, side="right")
+                for q in range(lo_, hi_):
+                    if abs(att_t[q] - c) <= w and env[pk[q]] > s[k]:
+                        s[k], pj[k], aj[k] = env[pk[q]], pk[q], att[q]
+            h = np.where(s > 0, _sigmoid((self.norm(s, i) - HIT_AT) / HIT_SLOPE), 0.0)
+            h[np.isnan(st)] = 0.0
+            if self.silent[i]:
+                h[:] = 0.0
+            self.slot_t.append(st)
+            self.hitp.append(h)
+            self.strength.append(s)
+            self.peak.append(pj)
+            self.attack.append(aj)
+
+    # ---- per-stroke features
+    def features(self):
+        """Features of every candidate stroke (P(hit) >= 0.2)."""
+        rows = [(i, int(k)) for i in range(self.nb) for k in np.flatnonzero(self.hitp[i] >= 0.2)]
+        self.cand = rows
+        n = len(rows)
+        F = {k: np.full(n, np.nan) for k in ("t", "tc", "low", "bass", "rise", "cent", "loud", "lag",
+                                             "flat", "decay", "kill", "npitch")}
+        self.F = F
+        if not n:
+            return
+        lhz = np.log2(self.hz)
+        low, mid, bass = self.hz < LOW_HZ, self.hz < 1000.0, self.hz < BASS_HZ
+        F["tc"] = np.array([self.ft[self.attack[i][k]] for i, k in rows])
+        # exact attack: where the 1-8 kHz envelope (pick noise of the first string) starts rising
+        hf_env = _band_env(self.y, ATTACK_BAND)
+        tr = np.array([_rise_time(hf_env, t)[0] for t in F["tc"]])
+        good = ~np.isnan(tr)
+        bias = float(np.median(tr[good] - F["tc"][good])) if good.sum() >= 3 else 0.0
+        F["t"] = np.where(good, tr, F["tc"] + bias)
+        order = np.argsort(F["t"])
+        nxt = np.full(n, np.inf)
+        nxt[order[:-1]] = F["t"][order[1:]]
+        lo_env = _band_env(self.y, LO_BAND)
+        ft, M = self.ft, self.M
+        for r, (i, k) in enumerate(rows):
+            a, j = int(self.attack[i][k]), int(self.peak[i][k])
+            d = self.D[:, a:j + 2].sum(1).astype(np.float64)
+            tot = float(d.sum()) + 1e-9
+            F["cent"][r] = float((d * lhz).sum()) / tot
+            F["loud"][r] = math.log(self.strength[i][k] + 1e-9)
+            F["flat"][r] = float(np.exp(np.mean(np.log(d + 1e-3))) / (np.mean(d) + 1e-3))
+            t = F["t"][r]
+            f = int(np.searchsorted(ft, t))
+            stop = int(np.searchsorted(ft, nxt[r] - 0.012)) if np.isfinite(nxt[r]) else f + 13
+            # linear energy the stroke adds below 190 Hz, as a share of what it adds below 1 kHz
+            z = min(max(min(f + 6, stop), f + 2), M.shape[1])
+            inc = np.maximum(M[:, f:z] - M[:, max(0, f - 3)][:, None], 0).sum(1)
+            F["low"][r] = float(inc[low].sum()) / (float(inc[mid].sum()) + 1e-9)
+            # does it restrike the bass strings: level below 135 Hz after vs before the attack
+            F["bass"][r] = math.log((float(M[bass, f + 1:max(f + 2, z)].mean()) + 1e-6)
+                                    / (float(M[bass, max(0, f - 4):max(1, f - 1)].mean()) + 1e-6))
+            F["lag"][r] = _rise_time(lo_env, t, min_ratio=2.0)[0] - t
+            # energy before / at / after the attack (frames of HOP)
+            pre = self.rms[max(0, f - 6):max(0, f - 1)]
+            peak = self.rms[f:f + 4]
+            post = self.rms[f + 6:max(f + 6, min(f + 13, stop))]
+            if len(pre) and len(peak) and len(post) >= 3:
+                F["decay"][r] = float(np.median(post)) / (float(peak.max()) + 1e-9)
+                F["kill"][r] = float(np.median(post)) / (float(np.median(pre)) + 1e-9)
+            F["npitch"][r], F["rise"][r] = attack_notes(self.y, t, nxt[r])
+        for k in ("npitch", "rise"):
+            F[k][F[k] < 0] = np.nan
+        # loudness relative to the strokes around it (+-2 bars): verse and chorus dynamics differ
+        bar = np.array([i for i, _ in rows], int)
+        loud = F["loud"].copy()
+        for i in np.unique(bar):
+            w = np.abs(bar - i) <= 2
+            F["loud"][bar == i] = loud[bar == i] - np.median(loud[w])
+
+    # ---- kinds (pluck / mute)
+    def kinds(self):
+        F, n = self.F, len(self.cand)
+        # mute: the stroke kills the ringing (post well below pre and below its own peak)
+        dec = np.log(np.maximum(np.nan_to_num(F["decay"], nan=1.0), 1e-6))
+        kil = np.log(np.maximum(np.nan_to_num(F["kill"], nan=1.0), 1e-6))
+        z = -1.0 - 2.0 * (dec - math.log(MUTE_DECAY)) - 1.5 * (kil - math.log(MUTE_KILL))
+        pm = np.where(np.isnan(F["decay"]), MUTE_PRIOR, _sigmoid(z))
+        # style: mean number of new notes per attack over +-STYLE_BARS bars
+        bar = np.array([i for i, _ in self.cand], int)
+        hit = np.array([self.hitp[i][k] for i, k in self.cand])
+        npi = F["npitch"]
+        mean = np.full(self.nb, np.nan)
+        for i in range(self.nb):
+            m = (np.abs(bar - i) <= STYLE_BARS) & (hit >= 0.5) & ~np.isnan(npi) & (pm < MUTE_AT)
+            if m.sum() >= STYLE_MIN:
+                mean[i] = float(np.average(npi[m], weights=hit[m]))
+        self.notes_per_attack = mean
+        self.region = np.where(np.isnan(mean), "strum", np.where(mean < ARP_NOTES, "arpeggio",
+                                                                  np.where(mean >= STRUM_NOTES, "strum", "mixed")))
+        for a, z in _runs(list(self.region)):  # an arpeggio part lasts more than one bar
+            if self.region[a] == "arpeggio" and z - a < 2:
+                self.region[a:z] = "mixed"
+        isp = np.zeros(n, bool)
+        for r in range(n):
+            reg, v = self.region[bar[r]], npi[r]
+            if pm[r] >= MUTE_AT or np.isnan(v):
+                continue
+            isp[r] = reg == "arpeggio" and v <= 3  # a "mixed" region keeps its strokes: strums
+        self.p_pluck = np.where(np.isnan(npi), 0.5, _sigmoid((ARP_NOTES - np.nan_to_num(npi)) / 0.5))
+        self.is_pluck, self.p_mute = isp, np.where(isp, 0.0, pm)
+
+    # ---- direction
+    def _effects(self, sel_dn, sel_up, feats=DIR_CUES):
+        """Effect sizes (signed so that + = "down-slot strokes sound like downs, up-slot strokes
+        like ups") and (mean down, mean up, sd) of each cue between two groups of strokes."""
+        eff, stats = {}, {}
+        for f in feats:
+            v = self.F[f]
+            good = ~np.isnan(v)
+            a_, b_ = sel_dn & good, sel_up & good
+            if a_.sum() >= 3 and b_.sum() >= 3:
+                md, mu = float(np.mean(v[a_])), float(np.mean(v[b_]))
+                var = (np.var(v[a_]) * a_.sum() + np.var(v[b_]) * b_.sum()) / (a_.sum() + b_.sum())
+                sd = math.sqrt(var + 1e-6 + (0.02 * abs(md - mu)) ** 2)
+                eff[f] = DIR_SIGN[f] * (md - mu) / sd
+                stats[f] = (md, mu, sd)
+        return eff, stats
+
+    @staticmethod
+    def _alt(eff):
+        return sum(w * eff[f] for f, w in ALT_CUES.items()) if all(f in eff for f in ALT_CUES) else None
+
+    def _llr(self, stats, eff, feats):
+        """Naive-Bayes log ratio (down vs up) of every stroke from class statistics, on the cues
+        of `feats` that separate the classes (effect >= 0.5)."""
+        lr = np.zeros(len(self.cand))
+        for f, (md, mu, sd) in stats.items():
+            if f in feats and eff[f] >= 0.5:
+                lr += np.clip(np.nan_to_num((self.F[f] - (md + mu) / 2) * (md - mu) / (sd * sd)), -2.0, 2.0)
+        return np.clip(lr, -AUDIO_CLIP, AUDIO_CLIP)
+
+    def directions(self):
+        n = len(self.cand)
+        bar = np.array([i for i, _ in self.cand], int)
+        slot = np.array([k for _, k in self.cand], int)
+        hit = np.array([self.hitp[i][k] for i, k in self.cand])
+        grid = self.bar_grid[bar] if n else np.zeros(0, int)
+        pend = np.array([G.pendulum(int(g), int(k)) == "D" for g, k in zip(grid, slot)], bool)
+        use = (hit >= 0.5) & ~self.is_pluck & (self.p_mute < MUTE_AT)
+        # beat 1 is left out of the comparisons: chords change there, so its strokes restrike the
+        # bass even in all-down playing
+        beat1 = slot < np.array([G.per_beat(int(g)) for g in grid], int)
+        dn, up = use & pend & ~beat1, use & ~pend
+        # 1. how clearly the strokes alternate around every bar (+-DIR_BARS bars of its segment)
+        alt = np.full(self.nb, np.nan)
+        ref = np.zeros(n, bool)
+        for i in range(self.nb):
+            a, z = self.segments[self.bar_seg[i]]["bars"]
+            w = (bar >= max(a, i - DIR_BARS)) & (bar < min(z, i + DIR_BARS + 1))
+            if (dn & w).sum() >= ALT_MIN_N and (up & w).sum() >= ALT_MIN_N:
+                v = self._alt(self._effects(dn & w, up & w, tuple(ALT_CUES))[0])
+                alt[i] = np.nan if v is None else v
+                if v is not None and v >= ALT_INFORM and self.bar_grid[i] == 8:
+                    ref |= w  # the strokes that showed the alternation
+        # 2. where the song clearly alternates on the 8 grid, the cues are calibrated: down / up
+        #    stroke models from those strokes judge the other 8-grid bars. Without such a part
+        #    (bleed, a pad, a song that never alternates) "the strokes sound alike" is no evidence:
+        #    the pendulum stays.
+        is8 = grid == 8
+        informative = bool((dn & ref).sum() >= ALT_MIN_N and (up & ref).sum() >= ALT_MIN_N)
+        self.dir_informative = informative
+        down_bar = np.zeros(self.nb, bool)
+        if informative:
+            eff_r, stats_r = self._effects(dn & ref, up & ref)
+            llr_ref = self._llr(stats_r, eff_r, tuple(ALT_CUES))
+            mu_d, mu_u = float(np.mean(llr_ref[dn & ref])), float(np.mean(llr_ref[up & ref]))
+            # 3. all-down: 8-grid bars whose own strokes do not alternate clearly (alt measured and
+            #    below ALT_INFORM) with dense off-beats that sound well on the way from the reference
+            #    ups to the reference downs (a down restruck an eighth after the last one rises less
+            #    than the reference downs, so not all the way)
+            for i in range(self.nb):
+                if self.bar_grid[i] != 8 or self.silent[i] or not (alt[i] < ALT_INFORM):
+                    continue
+                lo, hi = i - DIR_NEAR, i + DIR_NEAR + 1
+                w = up & is8 & (bar >= lo) & (bar < hi)
+                played = sum(1 for j in range(max(0, lo), min(self.nb, hi)) if not self.silent[j])
+                if w.sum() >= ALT_MIN_N // 2 and w.sum() / max(1, played * self.ts) >= ALT_DENSE:
+                    down_bar[i] = (float(np.mean(llr_ref[w])) - mu_u) / max(mu_d - mu_u, 1e-6) >= ALLDOWN_AT
+        for a, z in _runs(list(down_bar)):  # at least DIR_MIN_RUN bars in a row
+                if down_bar[a] and z - a < DIR_MIN_RUN:
+                    down_bar[a:z] = False
+        self.alt_bar, self.down_bar = alt, down_bar
+        alld = down_bar[bar] if n else np.zeros(0, bool)
+        prior = np.where(pend, PRIOR_ALT, 1 - PRIOR_ALT) if n else np.zeros(0)
+        prior[alld] = PRIOR_ALLDOWN
+        # 4. per-stroke evidence: the song's reference models when there are some, else the two
+        #    pendulum groups of the stroke's own segment; only the cues about which strings were hit
+        llr = np.zeros(n)
+        self.seg_dir = []
+        for si, seg in enumerate(self.segments):
+            a, z = seg["bars"]
+            m = (bar >= a) & (bar < z)
+            eff, stats = self._effects(dn & m & ~alld, up & m & ~alld)
+            if informative:
+                llr[m] = self._llr(stats_r, eff_r, STROKE_CUES)[m]
+            else:
+                llr[m] = self._llr(stats, eff, STROKE_CUES)[m]
+            nd = int(down_bar[a:z].sum())
+            v = self._alt(eff)
+            self.seg_dir.append({"pendulum": "down" if nd == z - a else "mixed" if nd else "alternate",
+                                 "alldown_bars": nd, "alt": None if v is None else round(float(v), 2),
+                                 "effect": {f: round(float(x), 2) for f, x in eff.items()}})
+        self.prior, self.llr = prior, llr
+        # event directions: pendulum (or all-down) prior + audio; the per-slot `down` probabilities
+        # carry the audio evidence only (0.5 without any), so strum_pattern's pattern library, not
+        # the pendulum, decides directions the sound cannot tell
+        self.p_down = _sigmoid(np.log(prior / (1 - prior)) + AUDIO_GAIN * llr)
+        self.p_audio = _sigmoid(AUDIO_GAIN * llr)
+        self.p_audio[self.is_pluck] = 0.5
+
+    # ---- assemble
+    def assemble(self) -> list[BarStrums]:
+        pres = self.presence.get("presence") if isinstance(self.presence, dict) else None
+        self.pres_f = pres_f = 1.0 if pres is None else float(np.clip(float(pres) / PRESENCE_FULL, 0.05, 1.0) ** 0.5)
+        by: dict[int, dict[int, int]] = {}
+        for r, (i, k) in enumerate(self.cand):
+            by.setdefault(i, {})[k] = r
+        out = []
+        for i, b in enumerate(self.bars):
+            g = int(self.bar_grid[i])
+            st, h = self.slot_t[i], self.hitp[i]
+            n = len(st)
+            down = np.full(n, 0.5)
+            mute = np.full(n, MUTE_PRIOR)
+            events = []
+            level = float(np.clip((self.bar_db[i] - SILENT_DB) / 12.0, 0, 1))
+            clar = float(self.clarity[i])
+            for k, r in sorted(by.get(i, {}).items()):
+                down[k] = self.p_audio[r]
+                mute[k] = self.p_mute[r]
+                if h[k] < 0.5:
+                    continue
+                pd = float(self.p_down[r])
+                t = float(self.F["t"][r])
+                vel = float(np.clip(self.strength[i][k] / self.hi[i], 0, 1))
+                if self.is_pluck[r]:
+                    events.append(StrumEvent(t=t, slot=k, dir=None, kind="pluck",
+                                             conf=float(h[k] * clar * self.p_pluck[r]), vel=vel))
+                    continue
+                kind = "mute" if mute[k] >= MUTE_AT else "strum"
+                events.append(StrumEvent(t=t, slot=k, dir="D" if pd >= 0.5 else "U", kind=kind,
+                                         conf=float(h[k] * max(pd, 1 - pd) * clar), vel=vel))
+            real = ~np.isnan(st)
+            decisive = float(np.mean(np.abs(2 * h[real] - 1))) if real.any() else 0.0
+            conf = 0.0 if self.silent[i] else decisive * clar * level * pres_f
+            if not events:
+                style = "none"
+            else:
+                share = sum(e.kind == "pluck" for e in events) / len(events)
+                style = "arpeggio" if share >= ARP_SHARE else "strum" if share <= STRUM_SHARE else "mixed"
+            events.sort(key=lambda e: e.t)
+            out.append(BarStrums(index=i, grid=g, swing=float(self.bar_swing[i]), conf=float(np.clip(conf, 0, 1)),
+                                 style=style, events=events, hit=np.clip(h, 0, 1), down=np.clip(down, 0, 1),
+                                 mute=np.clip(mute, 0, 1)))
+        return out
+
+    def run(self) -> list[BarStrums]:
+        self.front()
+        self.levels()
+        self.grid()
+        self.slots()
+        self.features()
+        self.kinds()
+        self.directions()
+        return self.assemble()
 
 
 def detect_strums(audio, bars: Sequence[dict], ts: int, *, sr: int | None = None,
                   presence: dict | None = None, log=print) -> StrumResult:
-    """Detect strokes on the guitar stem. See the module doc for the contract.
+    """Detect strokes on the guitar stem. See the module doc for the method and the contract.
 
     audio     guitar stem: path, or mono / (channels, n) samples at `sr`
     bars      timeline bars (index, start, end, beats, beat_offset, pickup, irregular ...)
     ts        time signature (beats per regular bar)
-    presence  separate.guitar_presence() result (may be used to temper confidences)
+    presence  separate.guitar_presence() result (tempers the confidences)
     """
-    import librosa
-
     y = _load(audio, sr)
-    env, ft = onset_envelope(y)
-    if not len(bars) or not len(env):
-        return StrumResult(BACKEND, G.DEFAULT_GRID, G.STRAIGHT, [BarStrums(i) for i in range(len(bars))])
-    pk = librosa.util.peak_pick(env, pre_max=3, post_max=3, pre_avg=10, post_avg=10,
-                                delta=0.1 * float(np.percentile(env, 99) or 1.0), wait=3)
-    grid, votes = choose_grid(ft[pk], env[pk], bars)
-
-    # loudness per bar, to leave out bars where the guitar is silent
-    rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0]
-    rt = librosa.frames_to_time(np.arange(len(rms)), sr=SR, hop_length=HOP)
-    bar_rms = np.array([float(np.sqrt(np.mean(rms[(rt >= b["start"]) & (rt < b["end"])] ** 2)))
-                        if np.any((rt >= b["start"]) & (rt < b["end"])) else 0.0 for b in bars])
-    loud = float(np.percentile(bar_rms, 90)) if len(bar_rms) else 0.0
-    silent = bar_rms < loud * 10 ** (SILENT_DB / 20)
-
-    # slot strength = flux peak near the slot
-    slots = G.all_slots(bars, grid, ts)
-    strength, at = [], []
-    for b, st in zip(bars, slots):
-        width = G.slot_widths(st, b)
-        s = np.zeros(len(st))
-        a = np.full(len(st), np.nan)
-        for k in np.flatnonzero(~np.isnan(st)):
-            w = min(WIN_S, 0.3 * width[k])
-            lo, hi = np.searchsorted(ft, st[k] - w), np.searchsorted(ft, st[k] + w, side="right")
-            if hi > lo:
-                j = lo + int(np.argmax(env[lo:hi]))
-                s[k], a[k] = env[j], ft[_attack(env, j)]
-        strength.append(s)
-        at.append(a)
-    pool = np.concatenate([s for s, q in zip(strength, silent) if not q] or [np.zeros(1)])
-    ref = float(np.percentile(pool[pool > 0], 90)) if np.any(pool > 0) else 1.0
-
-    out = []
-    for bi, (b, st, s, a) in enumerate(zip(bars, slots, strength, at)):
-        n = len(st)
-        x = s / ref
-        hit = np.where(np.isnan(st), 0.0, 1 / (1 + np.exp(-(x - HIT_AT) / HIT_SLOPE)))
-        down = np.array([0.8 if G.pendulum(grid, k) == "D" else 0.2 for k in range(n)])
-        mute = np.zeros(n)
-        if silent[bi]:
-            hit[:] = 0.0
-        events = []
-        for k in np.flatnonzero(hit >= 0.5):
-            d = "D" if down[k] >= 0.5 else "U"
-            events.append(StrumEvent(t=float(a[k]), slot=int(k), dir=d, kind="strum",
-                                     conf=float(hit[k] * max(down[k], 1 - down[k])),
-                                     vel=float(min(1.0, x[k]))))
-        real = ~np.isnan(st)
-        conf = float(np.mean(np.abs(2 * hit[real] - 1))) if real.any() and not silent[bi] else 0.0
-        out.append(BarStrums(index=bi, grid=grid, swing=G.STRAIGHT, conf=conf,
-                             style="strum" if events else "none", events=events,
-                             hit=hit, down=down, mute=mute))
-    meta = {"onsets": int(len(pk)), "grid_votes": {str(k): v for k, v in votes.items()},
-            "ref": round(ref, 3), "silent_bars": int(silent.sum())}
-    log(f"  strokes: {sum(len(b.events) for b in out)} in {len(out)} bars, grid {grid} "
-        f"(votes {meta['grid_votes']}), {meta['silent_bars']} silent bars")
-    return StrumResult(BACKEND, grid, G.STRAIGHT, out, meta)
+    if not len(bars):
+        return StrumResult(BACKEND, G.DEFAULT_GRID, G.STRAIGHT, [], {"segments": []})
+    if len(y) < N_FFT:
+        y = np.pad(y, (0, N_FFT - len(y)))
+    A = _Analysis(y, bars, ts, presence)
+    out = A.run()
+    # the song's main grid / swing: the grid of most non-silent bars
+    use = [b for b, s in zip(out, A.silent) if not s] or out
+    grids = [b.grid for b in use]
+    grid = max(G.GRIDS, key=lambda g: (grids.count(g), g == G.DEFAULT_GRID))
+    sw = [b.swing for b in use if b.grid == grid]
+    swing = float(np.median(sw)) if sw else G.STRAIGHT
+    segs = []
+    for s, d in zip(A.segments, A.seg_dir):
+        a, z = s["bars"]
+        styles = [out[i].style for i in range(a, z) if out[i].style != "none"]
+        segs.append({"bars": [int(a), int(z)], "grid": int(s["grid"]), "swing": float(s["swing"]),
+                     "pendulum": d["pendulum"], "effect": d["effect"],
+                     "style": max(sorted(set(styles)), key=styles.count) if styles else "none",
+                     "conf": round(float(np.mean([out[i].conf for i in range(a, z)])), 2)})
+    meta = {"onsets": int(len(A.pk)), "offset_ms": round(1000 * A.offset, 1), "segments": segs,
+            "ref": round(float(A.hi_song), 3), "silent_bars": int(A.silent.sum())}
+    desc = ", ".join(f"{s['bars'][0]}-{s['bars'][1] - 1}:{s['grid']}" for s in segs)
+    log(f"  strokes: {sum(len(b.events) for b in out)} in {len(out)} bars, main grid {grid}"
+        f"{f' swing {swing:.2f}' if swing != G.STRAIGHT else ''}, {len(segs)} segment(s) [{desc}], "
+        f"{meta['silent_bars']} silent bars")
+    return StrumResult(BACKEND, grid, swing, out, meta)
