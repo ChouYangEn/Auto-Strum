@@ -1,8 +1,15 @@
-"""Step A5: timeline.json, LRC (enhanced), ASS (\\kf karaoke) and Mustisheet .mst."""
+"""Output files of an analysis: timeline.json, LRC (enhanced), ASS (\\kf karaoke) and Mustisheet .mst.
+
+``build_*`` return the text (the export page generates files on the fly from them, see
+autostrum/exporters/); ``write_*`` write the same text to a file (analyze.py). Chord placement
+lives in autostrum/sheet.py (``place_chords``), shared with the other chord formats.
+"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from .sheet import chord_events, mst_body, place_chords  # noqa: F401  (chord_events: public API)
 
 DEFAULT_STRUM = "D-DU-UDU"
 
@@ -21,23 +28,6 @@ def _ass_t(t):
     m, cs = divmod(cs, 6000)
     s, cs = divmod(cs, 100)
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
-
-
-def chord_events(bars):
-    """(time, chord) at every chord change (consecutive duplicates removed, N dropped)."""
-    ev, last = [], None
-    for bar in bars:
-        for ch in bar.get("chord_changes") or [{"at_beat": 0, "chord": bar.get("chord", "N")}]:
-            ab = min(int(ch.get("at_beat", 0)), len(bar["beats"]) - 1)
-            t = bar["beats"][ab]
-            c = ch["chord"]
-            if c in ("N", "", None):
-                last = None
-                continue
-            if c != last:
-                ev.append((t, c))
-                last = c
-    return ev
 
 
 def compute_sections(lyrics, bars, duration):
@@ -73,18 +63,27 @@ def write_timeline(path: Path, tl: dict):
     Path(path).write_text(json.dumps(tl, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def write_lrc(path: Path, tl: dict):
+def build_lrc(tl: dict, words: bool = True) -> str:
+    """Enhanced LRC (a <mm:ss.xx> stamp before every word); words=False: one stamp per line."""
     out = [f"[ti:{tl.get('title', '')}]", "[re:AutoStrum]", f"[length:{_lrc_t(tl['duration'])[:5]}]"]
     for ln in tl["lyrics"]:
         w = ln["words"]
         if not w:
             continue
-        body = "".join(f"<{_lrc_t(x['start'])}>{x['text']}" for x in w)
-        out.append(f"[{_lrc_t(w[0]['start'])}]{body}<{_lrc_t(w[-1]['end'])}>")
-    Path(path).write_text("\n".join(out) + "\n", encoding="utf-8")
+        if words:
+            body = "".join(f"<{_lrc_t(x['start'])}>{x['text']}" for x in w)
+            out.append(f"[{_lrc_t(w[0]['start'])}]{body}<{_lrc_t(w[-1]['end'])}>")
+        else:
+            out.append(f"[{_lrc_t(w[0]['start'])}]" + "".join(x["text"] for x in w))
+    return "\n".join(out) + "\n"
 
 
-def write_ass(path: Path, tl: dict, font="Microsoft JhengHei"):
+def write_lrc(path: Path, tl: dict):
+    Path(path).write_text(build_lrc(tl), encoding="utf-8")
+
+
+def build_ass(tl: dict, font="Microsoft JhengHei") -> str:
+    """ASS karaoke subtitles (\\kf: every word fills while it is sung), two alternating rows."""
     head = f"""[Script Info]
 Title: {tl.get('title', '')}
 ScriptType: v4.00+
@@ -132,15 +131,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         style = "KaraokeA" if i % 2 == 0 else "KaraokeB"
         rows.append(f"Dialogue: 0,{_ass_t(show)},{_ass_t(hide)},{style},,0,0,0,karaoke,{''.join(parts)}")
         prev_end = hide
-    Path(path).write_text(head + "\n".join(rows) + "\n", encoding="utf-8-sig")
+    return head + "\n".join(rows) + "\n"
+
+
+def write_ass(path: Path, tl: dict, font="Microsoft JhengHei"):
+    Path(path).write_text(build_ass(tl, font), encoding="utf-8-sig")
 
 
 def build_mst(tl: dict) -> str:
-    bars = tl["bars"]
+    """Mustisheet text: header + lyrics with [Chord] before the syllable it is played on.
+    The reference for player.html buildMst / show.html sheetMst (the e2e tests compare them)."""
     ts = tl.get("time_signature", 4)
-    beat = 60.0 / max(30.0, float(tl.get("tempo", 90)))
-    tol = 0.6 * beat
-    bar_len = beat * ts
     head = [
         f"title: {tl.get('title', '')}",
         f"key: {tl.get('key', '')}",
@@ -150,70 +151,7 @@ def build_mst(tl: dict) -> str:
         f"strum: {tl.get('strum', DEFAULT_STRUM)}",
         "",
     ]
-    lines = [l for l in tl["lyrics"] if l["words"]]
-    events = chord_events(bars)
-    inline = [[] for _ in lines]  # per line: (token_index | len(words) for line end, chord)
-    pre = [[] for _ in lines]     # chord-only line printed before line i (Intro / Interlude)
-    post = []                     # chord-only line after the last line (Outro)
-    gaps = {}                     # gap index g (= index of the following line) -> events
-    for t, c in events:
-        i = next((k for k, l in enumerate(lines)
-                  if l["words"][0]["start"] - tol <= t <= l["words"][-1]["end"] + tol), None)
-        if i is not None:  # inside a sung line: before the first word starting at/after it
-            w = lines[i]["words"]
-            k = next((j for j, x in enumerate(w) if x["start"] >= t - tol), len(w))
-            inline[i].append((k, c))
-            continue
-        g = next((k for k, l in enumerate(lines) if l["words"][0]["start"] > t), len(lines))
-        gaps.setdefault(g, []).append((t, c))
-    for g, evs in gaps.items():
-        ns = lines[g]["words"][0]["start"] if g < len(lines) else None
-        pe = lines[g - 1]["words"][-1]["end"] if g > 0 else None
-        has_start = any(k == 0 for k, _ in inline[g]) if g < len(lines) else True
-        if ns is not None and not has_start and ns - evs[-1][0] <= bar_len + tol:
-            inline[g].insert(0, (0, evs[-1][1]))  # the chord still sounding when the line starts
-            evs = evs[:-1]
-        for t, c in evs:
-            if pe is not None and t - pe <= bar_len:
-                inline[g - 1].append((len(lines[g - 1]["words"]), c))
-            elif g < len(lines):
-                pre[g].append(c)
-            else:
-                post.append(c)
-
-    def chord_line(cs):
-        rows = []
-        for k in range(0, len(cs), 8):
-            rows.append(" ".join(f"[{c}]" for c in cs[k:k + 8]))
-        return rows
-
-    body, section = [], None
-    for i, ln in enumerate(lines):
-        if pre[i]:
-            body.append("[Intro]" if i == 0 else "[Interlude]")
-            body += chord_line(pre[i])
-            section = None
-        sec = ln.get("section")
-        if sec and sec != section:
-            if body and body[-1] != "":
-                body.append("")
-            body.append(f"[{sec}]")
-            section = sec
-        w = ln["words"]
-        ins = {}
-        for k, c in inline[i]:
-            ins.setdefault(k, []).append(c)
-        s = ""
-        for j, x in enumerate(w):
-            for c in ins.get(j, []):
-                s += f"[{c}]"
-            s += x["text"]
-        if len(w) in ins:
-            s += " " + "".join(f"[{c}]" for c in ins[len(w)])
-        body.append(s)
-    if post:
-        body += ["", "[Outro]"] + chord_line(post)
-    return "\n".join(head + body) + "\n"
+    return "\n".join(head + mst_body(place_chords(tl)["groups"])) + "\n"
 
 
 def write_mst(path: Path, tl: dict):
