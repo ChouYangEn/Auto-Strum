@@ -48,12 +48,14 @@ $App   = Join-Path $User ("AutoStrum " + (Z 0x7A0B,0x5F0F))                     
 $Local = Join-Path $User ((Z 0x672C,0x6A5F) + " " + (Z 0x8CC7,0x6599) + "\AutoStrum")   # local data\AutoStrum
 $Data  = Join-Path $User ((Z 0x6587,0x4EF6) + " " + (Z 0x8CC7,0x6599,0x593E) + "\AutoStrum")  # documents folder\AutoStrum
 $Library = Join-Path $Data "library"
+$Ascii = Join-Path $WorkDir "ascii"   # instead of %ProgramData%: torch hub files when the profile path is not ASCII
 $Tmp = Join-Path $WorkDir "tmp"
 if (-not $App -or -not $App.StartsWith($WorkDir) -or -not $Local.StartsWith($WorkDir)) { throw "bad paths (is this file saved as ASCII?)" }
 if (Test-Path $User) { throw "$User exists - remove it or use another -WorkDir" }
 New-Item -ItemType Directory -Force $Tmp | Out-Null
 $env:AUTOSTRUM_LOCAL = $Local
 $env:AUTOSTRUM_DATA = $Data
+$env:AUTOSTRUM_ASCII_DIR = $Ascii
 Remove-Item Env:AUTOSTRUM_LIBRARY -ErrorAction SilentlyContinue
 if (-not $RealGpu) { $env:AUTOSTRUM_FAKE_GPU = "none" }
 $env:TEMP = $Tmp; $env:TMP = $Tmp
@@ -157,6 +159,7 @@ Write-Host ("    env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Lo
 if ($Full) {
   Check "analysis component installed (CPU)" ($st.components.analysis.state -eq "ok" -and $st.components.analysis.variant -eq "cpu")
   Check "models complete" ($st.models_ok -and $st.ready)
+  Check "torch hub files (silero VAD, beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "hubconf.py" -ErrorAction SilentlyContinue).Count -ge 1)
   Check "settings.json asr_model=medium" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq "medium")
   if (-not $SongMp3) { $SongMp3 = Join-Path $Root "library\test_song\test_song.mp3" }
   if (Test-Path $SongMp3) {
@@ -211,6 +214,7 @@ $t0 = Get-Date
 while ((Test-Path $App) -and ((Get-Date) - $t0).TotalSeconds -lt 120) { Start-Sleep -Milliseconds 500 }
 Check "uninstall: program folder removed" (-not (Test-Path $App))
 Check "uninstall: AUTOSTRUM_LOCAL (env, models, logs, settings) removed" (-not (Test-Path $Local))
+Check "uninstall: ASCII torch hub folder removed" (-not (Test-Path (Join-Path $Ascii "AutoStrum")))
 Check "uninstall: library kept" (Test-Path $Library)
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}_is1"
 Check "uninstall: registry entry removed" (-not (Test-Path $key))

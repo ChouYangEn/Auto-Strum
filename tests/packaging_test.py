@@ -163,11 +163,25 @@ os.environ.pop("TORCH_HOME", None)
 S.configure_environment()
 check("dev mode: model caches untouched", "HF_HOME" not in os.environ)
 os.environ["AUTOSTRUM_MODE"] = "installed"
+ascii_base = Path(tempfile.mkdtemp(prefix="autostrum_ascii_"))
+os.environ["AUTOSTRUM_ASCII_DIR"] = str(ascii_base)
+old_torch = paths.models_dir() / "torch" / "hub" / "checkpoints"
+old_torch.mkdir(parents=True)
+(old_torch / "beat_this-final0.ckpt").write_bytes(b"x")
 S.configure_environment()
-check("installed: HF_HOME / TORCH_HOME in AUTOSTRUM_LOCAL",
-      os.environ["HF_HOME"] == str(paths.models_dir() / "huggingface")
-      and os.environ["TORCH_HOME"] == str(paths.models_dir() / "torch"))
+th = Path(os.environ["TORCH_HOME"])
+check("installed: HF_HOME in AUTOSTRUM_LOCAL", os.environ["HF_HOME"] == str(paths.models_dir() / "huggingface"))
+check("installed + Chinese path: TORCH_HOME in an ASCII folder", str(th).isascii() and th.parent.parent ==
+      ascii_base / "AutoStrum" and len(th.parent.name) == 12, str(th))
+check("torch files fetched earlier moved there", (th / "hub" / "checkpoints" / "beat_this-final0.ckpt").is_file()
+      and not (paths.models_dir() / "torch").exists())
+check("models-location.txt for the uninstaller", (paths.local_dir() / S.LOCATION_FILE).read_text("utf-8") == str(th.parent))
+os.environ.pop("TORCH_HOME")
+os.environ["AUTOSTRUM_LOCAL"], saved_local = str(ascii_base / "plain local"), os.environ["AUTOSTRUM_LOCAL"]
+check("ASCII local folder: TORCH_HOME stays in models", S.torch_home() == paths.models_dir() / "torch")
+os.environ["AUTOSTRUM_LOCAL"] = saved_local
 os.environ.pop("AUTOSTRUM_MODE")
+shutil.rmtree(ascii_base, ignore_errors=True)
 check("version compare", S._vkey("0.10.0") > S._vkey("0.9.1") and not S._vkey("0.2.0") > S._vkey("0.2.0"))
 try:
     S.folder("../../Windows")
@@ -257,6 +271,11 @@ except FM.IntegrityError:
 FM.time.sleep = orig_sleep
 srv.shutdown()
 check("done_bytes of a partial download", FM.done_bytes(dict(fake, file="none.ckpt")) == 0)
+import urllib.error  # noqa: E402
+
+check("retried: network errors", FM._network_error(urllib.error.URLError("x")) and FM._network_error(TimeoutError())
+      and FM._network_error(ConnectionResetError()))
+check("not retried: a model that cannot be loaded", not FM._network_error(RuntimeError("open file failed")))
 
 # ------------------------------------------------------------------ server.py
 import server  # noqa: E402

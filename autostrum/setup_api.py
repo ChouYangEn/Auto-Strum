@@ -4,7 +4,8 @@ The installer ships a relocatable CPython 3.11 + the program; everything heavy i
 on the user's request, into %LOCALAPPDATA%\\AutoStrum (autostrum/paths.py local_dir()):
 
     env\\             a venv of the bundled Python; the launcher runs server.py with it
-    models\\          HF_HOME = models\\huggingface, TORCH_HOME = models\\torch (configure_environment)
+    models\\          HF_HOME = models\\huggingface, TORCH_HOME = models\\torch (configure_environment);
+                     torch hub files go to an ASCII folder when this path is not ASCII (torch_home())
     cache\\pip\\      pip's download cache during an install (a retry resumes from it; removed when done)
     logs\\setup.log   full pip / download output (the browser only sees the redacted job log)
     settings.json    {"variant": "cpu"|"cu126", "asr_model": "medium"|"large-v3", "library": ...}
@@ -25,6 +26,7 @@ exception is "update yt-dlp" (pip install -U yt-dlp), which deliberately takes t
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import importlib
 import importlib.metadata
 import importlib.util
@@ -51,10 +53,11 @@ LARGE_V3_VRAM_MB = 7000       # Whisper large-v3 float16 + alignment peaks at ~6
 REPO = "ChouYangEn0401/Auto-Strum"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-# Disk space after installing (measured on Windows 11; the pip cache needs the download size on top
-# while installing). Models: their own sizes from tools/fetch_models.py.
-INSTALLED_BYTES = {"env": 60 << 20, "base": 170 << 20, "analysis": 1500 << 20,
-                   "torch-cpu": 1150 << 20, "torch-cu126": 4900 << 20}
+# Disk space after installing (measured on Windows 11, 2026-12: CPU env 4.4 GB of which torch 3.0 GB;
+# torch cu126 6.6 GB); the pip cache needs the download size on top while installing.
+# Models: their own sizes from tools/fetch_models.py (CPU set with Whisper medium: 2.9 GB).
+INSTALLED_BYTES = {"env": 60 << 20, "base": 170 << 20, "analysis": 1300 << 20,
+                   "torch-cpu": 3100 << 20, "torch-cu126": 6800 << 20}
 MARGIN = 500 << 20
 
 
@@ -68,14 +71,46 @@ class Cancelled(Exception):
 
 # ------------------------------------------------------------------ environment / locations
 
+ASCII_ENV = "AUTOSTRUM_ASCII_DIR"      # replaces %ProgramData% as the base of torch_home()'s ASCII folder
+LOCATION_FILE = "models-location.txt"  # in local_dir(): that ASCII folder, for the uninstaller to remove
+
+
+def torch_home() -> Path:
+    """TORCH_HOME of the installed version: models\\torch, unless that path has non-ASCII characters.
+    torch.jit.load (silero VAD, loaded by whisperx) hands the UTF-8 path to the C runtime's fopen,
+    which fails with "Illegal byte sequence" for a Chinese user name (Hugging Face models,
+    ctranslate2 and torch.load are fine). Then the torch hub files go to an ASCII folder,
+    %ProgramData%\\AutoStrum\\<id>\\torch; the uninstaller finds it through local_dir()\\models-location.txt."""
+    p = paths.models_dir() / "torch"
+    if os.name != "nt" or str(p).isascii():
+        return p
+    base = Path(os.environ.get(ASCII_ENV) or os.environ.get("ProgramData") or "C:/ProgramData")
+    if not str(base).isascii():
+        base = Path(os.environ.get("PUBLIC") or "C:/Users/Public")
+    uid = hashlib.sha1(str(paths.local_dir()).lower().encode("utf-8")).hexdigest()[:12]
+    return base / "AutoStrum" / uid / "torch"
+
+
 def configure_environment() -> None:
-    """Installed version: point the model caches into local_dir() so uninstalling removes them, and
-    keep Python's I/O in UTF-8 (Chinese user names / paths). Child processes inherit all of it."""
+    """Installed version: point the model caches into local_dir() (torch hub: torch_home()) so
+    uninstalling removes them, and keep Python's I/O in UTF-8 (Chinese user names / paths).
+    Child processes inherit all of it."""
     if not paths.is_installed():
         return
     m = paths.models_dir()
     os.environ.setdefault("HF_HOME", str(m / "huggingface"))
-    os.environ.setdefault("TORCH_HOME", str(m / "torch"))
+    if "TORCH_HOME" not in os.environ:
+        th = torch_home()
+        if th != m / "torch":
+            try:
+                paths.local_dir().mkdir(parents=True, exist_ok=True)
+                (paths.local_dir() / LOCATION_FILE).write_text(str(th.parent), encoding="utf-8")
+                if (m / "torch").is_dir() and not th.exists():  # fetched before this rule existed: move
+                    th.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(m / "torch"), str(th))
+            except OSError:
+                pass
+        os.environ["TORCH_HOME"] = str(th)
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("PYTHONUTF8", "1")
@@ -682,6 +717,8 @@ def _run_step(s: dict, plan: dict, ctx: Ctx, report, result: dict):
                     pass
             elif ln.startswith("@error "):
                 errs.append(ln[7:])
+            elif "hf_xet" in ln or "Xet Storage" in ln:
+                pass  # huggingface_hub's hint to install hf_xet: plain HTTP is fine (and resumable)
             elif not ln.startswith("@"):
                 ctx.log(ln)
 

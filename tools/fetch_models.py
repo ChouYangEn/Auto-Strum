@@ -231,7 +231,7 @@ class Fetcher:
             except KeyboardInterrupt:
                 raise
             except Exception as e:  # noqa: BLE001 - network errors of every library
-                if isinstance(e, IntegrityError) or attempt == self.retries:
+                if isinstance(e, IntegrityError) or attempt == self.retries or not _network_error(e):
                     raise
                 wait = min(60, 5 * attempt)
                 self.log(f"  {what}: {type(e).__name__}: {str(e)[:160]} - {wait} 秒後重試（第 {attempt} 次）")
@@ -372,6 +372,16 @@ class Fetcher:
 
 class IntegrityError(RuntimeError):
     """A downloaded file is not the expected one (never retried silently)."""
+
+
+def _network_error(e: BaseException) -> bool:
+    """Worth retrying: connection / timeout / HTTP errors (requests' and urllib's are OSErrors too);
+    not a file that cannot be loaded, a missing package, a bad hash ..."""
+    import http.client
+
+    if isinstance(e, (OSError, ConnectionError, TimeoutError, http.client.HTTPException)):
+        return True
+    return type(e).__module__.split(".")[0] in ("requests", "urllib3", "huggingface_hub", "httpx", "httpcore")
 
 
 def sha256_of(p: Path) -> str:

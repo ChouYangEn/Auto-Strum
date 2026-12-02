@@ -151,11 +151,31 @@ begin
   StopAutoStrum(ExpandConstant('{app}'));
 end;
 
+{ With a non-ASCII user folder the torch hub files live in an ASCII folder such as
+  C:\ProgramData\AutoStrum\<12 hex digits> (autostrum\setup_api.py torch_home()); models-location.txt
+  names it. Only a folder of exactly that shape is removed. }
+procedure DeleteAsciiModels(D: String);
+var
+  S: AnsiString;
+  P: String;
+begin
+  if LoadStringFromFile(D + '\models-location.txt', S) then begin
+    P := Trim(String(S));
+    if (P <> '') and (Length(ExtractFileName(P)) = 12) and
+       (CompareText(ExtractFileName(ExtractFileDir(P)), 'AutoStrum') = 0) and DirExists(P) then begin
+      DelTree(P, True, True, True);
+      RemoveDir(ExtractFileDir(P));
+    end;
+    DeleteFile(D + '\models-location.txt');
+  end;
+end;
+
 procedure DeleteLocalData();
 var
   D: String;
 begin
   D := LocalDir();
+  DeleteAsciiModels(D);
   { only what AutoStrum itself creates there - never the whole folder blindly }
   DelTree(D + '\env', True, True, True);
   DelTree(D + '\models', True, True, True);
