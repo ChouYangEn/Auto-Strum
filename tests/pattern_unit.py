@@ -377,6 +377,27 @@ def near_miss_snaps_to_preset():
 
 
 @test
+def no_direction_evidence_keeps_the_pendulum():
+    """Strokes without direction evidence (down = 0.5: strum.py gives none without a calibrated
+    reference): a library tie such as DUDUDUDU / DDDDDDDD goes to the hand's pendulum (not to the
+    order of the symbols), a bar that plays every slot agrees with the pattern's D and U alike,
+    and real direction evidence still wins over that tie-break."""
+    def section(down):
+        bars = make_bars(8, 4, 90)
+        res = StrumResult("synthetic", 8, G.STRAIGHT,
+                          [BarStrums(index=i, grid=8, conf=0.9, style="strum", hit=np.full(8, 0.97),
+                                     down=np.full(8, down), mute=np.full(8, 0.02)) for i in range(8)])
+        secs = [{"name": "Verse", "start": bars[0]["start"], "end": bars[-1]["end"]}]
+        return P.summarize_sections(secs, bars, res, 4, DEFAULT, presence={"presence": 0.8, "present": True})[0], res
+    o, res = section(0.5)
+    assert o.detected == "DUDUDUDU" and o.source == "auto", o
+    L = np.stack([P.slot_evidence(b.hit, b.down, b.mute) for b in res.bars])
+    assert np.allclose(P.agreement(L, P._encode(["DUDUDUDU"])[0]), 1.0)
+    o, _ = section(0.9)
+    assert o.detected == "DDDDDDDD", o
+
+
+@test
 def sixteenth_grid_of_an_eighth_feel_is_written_on_8():
     o = summ([("Verse", ["D---D-U---U-D-U-"] * 6)], grid=16)[0]
     assert (o.detected, o.grid, o.source) == ("D-DU-UDU", 8, "auto"), o

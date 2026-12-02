@@ -28,17 +28,19 @@ Method (backend "library"; docs/strum.md "段落歸納"):
            same-name sections (Chorus, Chorus 2 ...) join with weight POOL. Detector errors
            are correlated between bars, so the evidence is scaled to an effective number of
            bars (RHO): twenty bars are not twenty independent witnesses.
-  prior    patterns of the library (strum_presets) are free; any other pattern costs FREE,
-           plus NEAR per slot of distance from the nearest preset, plus PENDULUM_COST per stroke
-           against the hand's pendulum, so a near-miss of a preset snaps to it unless the bars
-           consistently say otherwise.
+  prior    patterns of the library (strum_presets) cost only LIB_PENDULUM per stroke against
+           the hand's pendulum (a tie-break: when the sound cannot tell D from U, DUDUDUDU beats
+           DDDDDDDD); any other pattern costs FREE, plus NEAR per slot of distance from the
+           nearest preset, plus PENDULUM_COST per stroke against the pendulum, so a near-miss
+           of a preset snaps to it unless the bars consistently say otherwise.
   search   library + per-bar and averaged patterns as seeds, slot-by-slot hill climbing from
            the best of them; the winner is the detected pattern (a 16 / 12 grid pattern that
            only uses 8th / quarter positions is written on the 8 grid).
   confidence  posterior of the winner among every pattern looked at (all one-slot variants
            of the leaders included) ** POST_POWER x how well the section's own bars agree with
-           it (strokes of the bar's own best reading vs the pattern's, the worst quarter of the
-           bars left out; ramp AGREE) x a guitar presence factor (x MIXED_FACTOR for a mixed
+           it (strokes of the bar's own best reading vs the pattern's, a stroke without
+           direction evidence agreeing with D and U alike, the worst quarter of the bars left
+           out; ramp AGREE) x a guitar presence factor (x MIXED_FACTOR for a mixed
            strum / arpeggio section). The posterior says "better than the alternatives", the
            agreement "actually played in most bars": pooling many inconsistent bars can make
            the first high, never the second. Calibrated on synthetic per-slot probabilities
@@ -77,6 +79,9 @@ RHO = 0.15                            # bar-to-bar correlation of detector error
 FREE = 1.5                            # log-prior cost of a pattern outside the library ...
 NEAR = 1.0                            # ... plus this per slot away from the nearest preset (max 3)
 PENDULUM_COST = 0.5                   # ... plus this per stroke against the pendulum
+LIB_PENDULUM = 0.05                   # a library pattern: this per stroke against the pendulum (so
+                                      # when the sound cannot tell D from U, the alternating version
+                                      # of a pattern wins over e.g. the all-down one, not the order)
 POST_POWER = 0.75                     # confidence = posterior ** POST_POWER x ...
 AGREE = (0.3, 0.6)                    # ... x agreement of the bars' strokes with it: 0 at 0.3, 1 from 0.6
 AGREE_TRIM = 0.25                     # agreement ignores the worst quarter of the bars (fills)
@@ -266,12 +271,13 @@ class _Scorer:
     def prior(self, P: np.ndarray) -> np.ndarray:
         out = np.zeros(len(P))
         for i, row in enumerate(P):
+            pend = _pendulum_row(self.grid, self.n, row)
+            against = int(np.sum(np.isin(row, (1, 2)) & (row != pend)))
             if row.tobytes() in self.lib_keys:
+                out[i] = -LIB_PENDULUM * against
                 continue
             d = int(np.min(np.sum(self.lib != row, axis=1))) if len(self.lib) else 3
-            pend = _pendulum_row(self.grid, self.n, row)
-            stroke = np.isin(row, (1, 2))
-            out[i] = -FREE - NEAR * min(d, 3) - PENDULUM_COST * int(np.sum(stroke & (row != pend)))
+            out[i] = -FREE - NEAR * min(d, 3) - PENDULUM_COST * against
         return out
 
     def score(self, P: np.ndarray) -> np.ndarray:
@@ -320,8 +326,11 @@ def _simplify(pattern: str, grid: int, ts: int) -> tuple[str, int]:
 def agreement(L: np.ndarray, row: np.ndarray) -> np.ndarray:
     """Per bar: share of the slots where the bar or the pattern has a stroke on which the bar's
     own most likely symbol is the pattern's (1 when neither has a stroke). Rests that both
-    leave empty do not count, so a sparse pattern is not "agreed with" by silence."""
+    leave empty do not count, so a sparse pattern is not "agreed with" by silence. A stroke
+    without direction evidence (D and U equally likely) agrees with the pattern's D or U."""
     am = np.argmax(L, axis=2)
+    dirless = np.isclose(L[:, :, 1], L[:, :, 2]) & np.isin(am, (1, 2)) & np.isin(row, (1, 2))[None, :]
+    am = np.where(dirless, row[None, :], am)
     out = np.ones(len(L))
     for b in range(len(L)):
         u = (row != 0) | (am[b] != 0)

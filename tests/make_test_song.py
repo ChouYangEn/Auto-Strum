@@ -16,6 +16,7 @@ section's pattern / grid / style, and they also write the guitar alone (.guitar.
     python tests/make_test_song.py tests/data --stems                  # + test_song.guitar.wav
     python tests/make_test_song.py OUT --song strum [zh|en] [--no-vocals]   # all strum songs
     python tests/make_test_song.py OUT --song strum_pop --truth-only   # truth only, no audio
+    python tests/make_test_song.py OUT --song holdout [zh|en]          # hold-out songs (not for tuning)
 Writes <song>[_en].wav, .lyrics.txt, .truth.json (+ .guitar.wav)
 """
 from __future__ import annotations
@@ -317,6 +318,51 @@ STRUM_SONGS = {
             ("Outro", 2, "strum", 8, "D-DU-UDU", ["D"]),
         ]},
 }
+# Hold-out songs (tests/strum_bench.py --holdout): never used to tune the detector / summary.
+# They were written before the second strum round (feat/strum-sections) and are only scored
+# after a change is frozen. holdout_* have patterns, tempos, section lengths and grid changes
+# the songs above do not have; *_v2 are the songs above played and rendered with other seeds
+# (other timing, string counts, excitations), same patterns.
+HOLDOUT_SONGS = {
+    "holdout_ballad": {
+        "seed": 404, "bpm": (70, 3), "key": "C",
+        "sections": [
+            ("Intro", 2, "arpeggio", 8, None, ["C", "G"]),
+            ("Verse", 6, "strum", 16, "D-DU-UDUD-DU-UDU", ["C", "G", "Am", "F"]),
+            ("Pre-Chorus", 2, "strum", 8, "D-D-D-D-", ["F", "G"]),
+            ("Chorus", 8, "strum", 8, "D-D-DUDU", ["C", "G", "Am", "F"]),
+            ("Outro", 2, "strum", 8, "D---D---", ["C"]),
+        ]},
+    "holdout_rock": {
+        "seed": 505, "bpm": (120, 4), "key": "E",
+        "sections": [
+            ("Intro", 2, "none", None, None, ["E", "A"]),
+            ("Verse", 6, "strum", 8, "DUDUDUDU", ["E", "A", "D", "A"]),
+            ("Pre-Chorus", 4, "strum", 16, "D-D-DUDUD-D-DUDU", ["Am", "C", "G", "D"]),
+            ("Chorus", 8, "strum", 8, "DDDDDDDD", ["A", "E", "D", "E"]),
+            ("Bridge", 2, "strum", 8, "D-X-D-X-", ["C", "G"]),
+            ("Outro", 2, "strum", 8, "D-------", ["E"]),
+        ]},
+    "holdout_shuffle": {
+        "seed": 606, "bpm": (84, 3), "key": "G",
+        "sections": [
+            ("Intro", 2, "strum", 12, "D-----D-----", ["G", "C"]),
+            ("Verse", 8, "strum", 12, "D--D-UD--D-U", ["G", "Em", "C", "D"]),
+            ("Chorus", 8, "strum", 8, "D-DU-UDU", ["C", "D", "G", "Em"]),
+            ("Bridge", 4, "arpeggio", 12, None, ["Am", "C", "D", "D"]),
+            ("Outro", 2, "strum", 12, "D-UD-UD-UD-U", ["G"]),
+        ]},
+    "strum_pop_v2": dict(STRUM_SONGS["strum_pop"], seed=111),
+    "strum_shuffle_v2": dict(STRUM_SONGS["strum_shuffle"], seed=212),
+    "strum_folk_v2": dict(STRUM_SONGS["strum_folk"], seed=313),
+}
+
+
+def song_spec(name):
+    """The spec of a strum song or a hold-out song."""
+    return STRUM_SONGS[name] if name in STRUM_SONGS else HOLDOUT_SONGS[name]
+
+
 STRUM_LYRICS = {  # sung lines, 2 bars each, one character (zh) / word (en) per beat
     "zh": ["風吹過小山坡", "我們走在月光下", "把昨天輕輕放下", "明天會更好", "心裡有一首歌",
            "唱給遠方的你", "雨停了天就亮", "一路有你陪伴", "抬頭看滿天星", "每一顆都在閃",
@@ -464,7 +510,7 @@ def perform(name):
     Deterministic (its own random generator), so the truth does not depend on the rendering."""
     from autostrum import grid as G
 
-    spec = STRUM_SONGS[name]
+    spec = song_spec(name)
     rng = np.random.default_rng(spec["seed"])
     base, swing_bpm = spec["bpm"]
     plan = [(si, sec) for si, sec in enumerate(spec["sections"]) for _ in range(sec[1])]
@@ -532,7 +578,7 @@ def make_strum_song(name, outdir, lang="zh", vocals=True, truth_only=False, log=
     Returns the truth path."""
     import re
 
-    spec = STRUM_SONGS[name]
+    spec = song_spec(name)
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     stem = name if lang == "zh" else f"{name}_en"
@@ -638,16 +684,17 @@ def cli(argv=None):
     ap.add_argument("lang", nargs="?", default="zh", choices=["zh", "en"])
     ap.add_argument("--song", default="test_song",
                     help="test_song (default: the lyrics / chords song) | " + " | ".join(STRUM_SONGS)
-                         + " | strum (all strum songs)")
+                         + " | strum (all strum songs) | " + " | ".join(HOLDOUT_SONGS)
+                         + " | holdout (all hold-out songs, never used for tuning)")
     ap.add_argument("--no-vocals", action="store_true", help="strum songs: no TTS vocals")
     ap.add_argument("--truth-only", action="store_true", help="strum songs: only .truth.json / .lyrics.txt")
     ap.add_argument("--stems", action="store_true", help="test_song: also write the dry guitar (.guitar.wav)")
     a = ap.parse_args(argv)
     if a.song == "test_song":
         return main(a.outdir, a.lang, stems=a.stems)
-    names = list(STRUM_SONGS) if a.song == "strum" else [a.song]
+    names = list(STRUM_SONGS) if a.song == "strum" else list(HOLDOUT_SONGS) if a.song == "holdout" else [a.song]
     for nm in names:
-        if nm not in STRUM_SONGS:
+        if nm not in STRUM_SONGS and nm not in HOLDOUT_SONGS:
             ap.error(f"unknown song {nm!r}")
         make_strum_song(nm, a.outdir, a.lang, vocals=not a.no_vocals, truth_only=a.truth_only)
 

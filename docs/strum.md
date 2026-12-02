@@ -19,6 +19,8 @@ guitar.wav + 小節（A2 整理過的拍點）─► strum.detect_strums()  ─�
 - 人聲仍由 A1 的 `htdemucs` 負責（歌詞對齊不受影響），A5 另外跑一次 `htdemucs_6s`。
 - A5 失敗不會讓整個分析失敗：例外會被記在 `strum_analysis.error`，段落全部退回預設刷法。
 - `--strum-analysis off`：完全不跑 A5，輸出的 timeline／.lrc／.ass／.mst 與沒有 A5 的版本**逐位元組相同**（快取都命中時連 `analysis.seconds` 都相同；不然只差在計時數字）。預設是 `on`。
+- **分離可重現**：demucs 的 `shifts` 會把整首歌隨機平移 0–0.5 秒再分離（亂數取自 Python 的 `random`），以前同一首歌分兩次結果不同，連帶拍點、和弦、歌詞與刷點都會浮動（`evaluate.py` 的合成歌和弦 78–87%）。`separate.py` 的兩次分離（A1 `htdemucs`、A5 `htdemucs_6s`）都用固定種子 `SEED = 0`（`_seeded()`，結束後還原呼叫端的亂數狀態）：同一首歌重分離，六軌 wav 在 GPU 上**逐位元組相同**；`evaluate.py` 中英文連跑兩次（各自全新的工作資料夾）timeline／.lrc／.ass／.mst 除計時外完全相同（中文和弦 78%／83%、英文 87%／87%）。種子 0 與 `strum_bench.py` 一直以來用的種子相同，所以 L2 的 stem 不變。
+- 段落（`sections`，歌詞段落）也傳給偵測：格線以段落為單位選（見下方「目前的實作」）。
 
 ### 快取（`<out-dir>/<stem>_work/`）
 
@@ -26,9 +28,11 @@ guitar.wav + 小節（A2 整理過的拍點）─► strum.detect_strums()  ─�
 |---|---|---|
 | `guitar.wav`、`piano.wav`、`bass.wav`、`other.wav` | htdemucs_6s 的分離結果，**單聲道** 44.1 kHz 16-bit（分析只需要單聲道，省一半空間；4 分鐘的歌每軌約 21 MB） | 比原曲舊，或 `stems6.json` 的模型／shifts／軌道清單不同；`--force` |
 | `stems6.json` | 分離資訊與吉他存在度（`guitar_presence()` 的結果） | 同上 |
-| `strums.json` | `detect_strums()` 的完整結果（含每格機率） | `strum.py`、`grid.py` 原始碼變了、小節的拍點變了、`guitar.wav` 比它新；`--force` |
+| `strums.json` | `detect_strums()` 的完整結果（含每格機率） | `strum.py`、`grid.py` 原始碼變了、小節的拍點或段落邊界變了、`guitar.wav` 比它新；`--force` |
 
-段落歸納（`summarize_sections`）很快，每次分析都重算，所以改 `strum_pattern.py`、改段落或 `--strum` 都不需要清快取。
+段落歸納（`summarize_sections`）很快，每次分析都重算，所以改 `strum_pattern.py` 或 `--strum` 都不需要清快取（段落邊界改了會重算 `strums.json`，因為格線以段落為單位）。
+
+固定種子**不讓舊的分離快取失效**（`vocals.wav`／`no_vocals.wav`／`stems6.json` 的鍵不變）：舊快取是某一次隨機平移的結果，品質與固定種子的結果同級，重分離只會花時間、並讓使用者已分析過的歌換一組拍點與和弦。快取本身就讓同一份工作資料夾每次結果相同；要換成固定種子的版本，刪掉工作資料夾或加 `--force`。
 
 ## timeline 欄位
 
@@ -147,9 +151,9 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 
 | 模組 | 介面 | 負責軌道 |
 |---|---|---|
-| `autostrum/separate.py` | `separate_stems(audio, out_dir, device, model_name="htdemucs_6s", stems=("guitar","piano","bass","other"), shifts, force, log) -> ({stem: Path}, info)`；`guitar_presence(sources, sr) -> {"share","activity","presence","present","shares"}`。門檻常數 `FULL_SHARE`、`ACTIVE_DB`、`PRESENT_MIN` | core（之後的調整走 core 或整合者） |
+| `autostrum/separate.py` | `separate_stems(audio, out_dir, device, model_name="htdemucs_6s", stems=("guitar","piano","bass","other"), shifts, force, log) -> ({stem: Path}, info)`；`guitar_presence(sources, sr) -> {"share","activity","presence","present","shares"}`。門檻常數 `FULL_SHARE`、`ACTIVE_DB`、`PRESENT_MIN`；分離的亂數種子 `SEED` | core（之後的調整走 core 或整合者） |
 | `autostrum/grid.py` | `GRIDS`、`per_beat`、`slots_per_bar`、`grid_of_pattern`、`bar_slot_count`、`bar_slots`、`slot_widths`、`quantize`、`pendulum`（鐘擺先驗）、`pattern_at`、`expand_pattern`、`regrid`、`section_bars`、`grid_fit` | core |
-| `autostrum/strum.py` | `detect_strums(audio, bars, ts, *, sr=None, presence=None, log=print) -> StrumResult`；資料類別 `StrumEvent`（→ `events[j]`）、`BarStrums`（→ `bars[i].strum`，另含每格機率 `hit`/`down`/`mute`，長度 = `bar_slot_count`）、`StrumResult(backend, grid, swing, bars, meta)`，皆有 `to_json`/`to_cache`/`from_cache` | `feat/strum-detect` |
+| `autostrum/strum.py` | `detect_strums(audio, bars, ts, *, sr=None, presence=None, sections=None, log=print) -> StrumResult`（`sections` 選填：timeline 的段落，格線以段落為單位；不傳時整首一次 Viterbi）；資料類別 `StrumEvent`（→ `events[j]`）、`BarStrums`（→ `bars[i].strum`，另含每格機率 `hit`/`down`/`mute`，長度 = `bar_slot_count`）、`StrumResult(backend, grid, swing, bars, meta)`，皆有 `to_json`/`to_cache`/`from_cache` | `feat/strum-detect` |
 | `autostrum/strum_pattern.py` | `summarize_sections(sections, bars, result, ts, default, *, presence=None) -> [SectionStrum]`（`result` 可為 `None`）；`SectionStrum`（→ `sections[i].strum`）；`resolve_section_strum(section, default, ts)`；`confidence_level`、`fallback`；常數 `HIGH`、`MEDIUM`、`REASONS` | `feat/strum-pattern` |
 | `analyze.py` | `strum_analysis()`（A5）、`attach_strum()`（寫入 timeline） | core |
 
@@ -159,11 +163,11 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 
 - `strum.py`（backend `dsp`，**逐格打分**，不輸出自由時間的 onset；細節與常數在模組說明）：
   - **起音**：log-mel（96 帶、60 Hz–8 kHz、hop 11.6 ms）SuperFlux（頻率方向 max filter 3、lag 2）。強度以「附近 ±4 小節」的完整刷強度與雜訊底為兩端換成 0–1，主歌小聲、副歌大聲都用同一把尺。刷點時間取 1–8 kHz 細包絡（1.45 ms）開始上升處，也就是第一條弦（合成歌平均誤差 7–10 ms）。
-  - **格線（以段落為單位）**：每小節的起音依拍內相位對 5 種格線（8、8 swing、16、16 swing、12）算概似（各格點等權重的窄峰 + 均勻背景，細格線只有在多出來的格點真的有起音時才會贏），再對小節做 Viterbi（換格線一次扣 8 nats）切成同格線的段；swing 由該段的反拍起音量出，≥ 0.62 視為 12 格。`StrumResult.grid` 是最多小節的格線，`meta.segments` 列出每段。
-  - **每格機率**：每格取 ±40 ms（最多 0.4 格寬）內開始的最強起音，`hit` = 強度的 logistic（0.5 在 0.35）。
-  - **方向**：事件的 `dir` = 鐘擺先驗 ×（聲音證據）。聲音證據是「這刷有沒有重打低音弦」：起音後變大聲的音數、新增能量在 190 Hz 以下的比例、135 Hz 以下的上升。每格的 `down` **只放聲音證據**（沒有證據 = 0.5），方向不明時交給樣式庫。**全下刷**：先找歌裡明確上下交替的 8 分段落，用它校準上／下刷的聲音模型；交替證據弱、反拍又密的 8 分小節，若反拍聽起來偏向下刷，就連續 ≥ 4 小節改成全下刷。整首都不交替（例如偵測不到差別的分離 stem）時，維持鐘擺。
+  - **格線（以段落為單位）**：每小節的起音依拍內相位對 5 種格線（8、8 swing、16、16 swing、12）算概似（各格點等權重的窄峰 + 均勻背景，細格線只有在多出來的格點真的有起音時才會贏），再對小節做 Viterbi 切成同格線的段；swing 由該段的反拍起音量出，≥ 0.62 視為 12 格。有傳 `sections`（`analyze.py` 的 A5 傳歌詞段落）時，換格線在**段落邊界只扣 2 nats**（`SWITCH_SECTION`）、段落內仍扣 8 nats（`SWITCH`），而且一段不會跨兩個段落：短的 16 分前導（4 小節）不會因為換進換出要扣 16 nats 而被併進前後的 8 分段，段落內的格線變化 Viterbi 仍照常處理。沒傳時與以前相同（整首一次 Viterbi、每次換格線 8 nats）。`StrumResult.grid` 是最多小節的格線，`meta.segments` 列出每段。
+  - **每格機率**：每格取 ±40 ms（最多 0.4 格寬）內開始的最強起音，`hit` = 強度的 logistic（0.5 在 0.30；第二輪從 0.35 調低：16 分刷法裡緊接在下刷後的上刷打在還在響的弦上，強度只有 0.25–0.35，乾吉他的空格在 0.15 以下）。
+  - **方向**：事件的 `dir` = 鐘擺先驗 ×（聲音證據）。聲音證據是「這刷有沒有重打低音弦」：起音後變大聲的音數、新增能量在 190 Hz 以下的比例、135 Hz 以下的上升。每格的 `down` **只放聲音證據**，而且**只有用歌裡明確交替的段落校準過時才放**（其餘 0.5）：拿段落自己的鐘擺分組來校準，證據只會附和鐘擺（全下刷段的反拍、緊接在下刷後的第二個下刷都會「聽起來像上刷」），而樣式庫本來就有鐘擺先驗。方向不明時交給樣式庫。**全下刷**：先找歌裡明確上下交替的 8 分段落，用它校準上／下刷的聲音模型；交替證據弱、反拍又密的 8 分小節，若反拍聽起來偏向下刷，就連續 ≥ 4 小節改成全下刷。整首都不交替（例如偵測不到差別的分離 stem）時，維持鐘擺。
   - **悶音**（實驗性）：刷完 70–150 ms 的能量明顯低於刷前與起音峰值（把響著的弦壓掉）→ `kind: "mute"`；每格 `mute` = 這個機率。
-  - **分解 vs 刷奏**：每個起音新增的音數（線性上升頻譜、由低到高的泛音篩），±1 小節平均 < 2.1 為分解區（連續 ≥ 2 小節）、≥ 2.25 為刷奏、中間為 mixed（仍當刷奏）；分解區的起音輸出 `kind: "pluck"`、`dir: null`。
+  - **分解 vs 刷奏**：每個起音新增的音數（線性上升頻譜、由低到高的泛音篩），±1 小節平均 < 2.1 為分解區（連續 ≥ 2 小節）、≥ 2.25 為刷奏、中間為 mixed（仍當刷奏）；±1 小節的起音有 ≥ 20% 是悶音（chuck）時一律算刷奏（分解和弦不會切音；boom-chuck 的刷點打在剛被悶掉或還在響的弦上，新增音數可能跟分解一樣少）。分解區的起音輸出 `kind: "pluck"`、`dir: null`。
   - **信心**：小節 `conf` = 格子明確度 × 起音清晰度（完整刷 ÷ 雜訊底，2 倍以下 0、10 倍以上 1；鋪底、pad 會很低）× 小節音量 × 吉他存在度係數 √min(1, presence / 0.5)。吉他安靜的小節（中位數音量比大聲小節低 30 dB）不出刷點、`conf` 0。
 - `strum_pattern.py`（backend `library`）：樣式庫先驗 + 段落內穩健投票 + 同名段落互相佐證，見下一節。
 
@@ -172,9 +176,9 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 1. **取小節**：段落內一般小節（弱起、不規則、`style == "none"` 的安靜小節不算 → `bars_used`）。`style` 由小節投票（分解 ≥ 60% → `arpeggio`，刷奏 ≥ 75% → `strum`，其餘 `mixed`）；格線取多數小節的格線（8 ↔ 16 可互轉，12 與 8／16 不相容的小節不用）。
 2. **每格證據**：每格的 `-`／D／U／X 對數概似比。只有 `hit` 決定有沒有刷（門檻同偵測端的 0.5）；`down`、`mute` 只在刷點之間選（偵測端在空格也會給方向，例如鐘擺先驗，不能拿來證明「有刷」）。`B` 聽起來就是下刷，比對時當 D。
 3. **穩健投票**：樣式的分數 = 各小節「彈這個樣式，或（先驗 25%）彈別的東西」的對數概似總和，所以前奏、過門、最後一小節這類少數小節只扣有限的分數，不會把結果帶偏。同名段落（`Chorus`、`Chorus 2`…；名稱去掉尾端編號比對）的小節以 0.5 權重加入。偵測誤差在小節之間相關，所以證據換算成有效小節數（相關係數 0.15），二十小節不等於二十個獨立證人。
-4. **樣式庫先驗**（`autostrum/strum_presets.py`，55 個常見敬拜／民謠刷法：4/4 八分、十六分、三連音／12/8、3/4、2/4、6/8，含切音 `X`、低音 `B`，與播放器的 8 個預設同名同序）：庫內樣式不扣分；庫外樣式扣 1.5，加上與最近樣式每差一格扣 1（最多 3 格）、每個違反鐘擺的刷點扣 0.5。所以和樣式庫只差一點的猜測會靠攏到樣式庫，除非小節一致地彈別的。
+4. **樣式庫先驗**（`autostrum/strum_presets.py`，55 個常見敬拜／民謠刷法：4/4 八分、十六分、三連音／12/8、3/4、2/4、6/8，含切音 `X`、低音 `B`，與播放器的 8 個預設同名同序）：庫內樣式每個違反鐘擺的刷點只扣 0.05（`LIB_PENDULUM`：聽不出上下時，`DUDUDUDU` 與 `DDDDDDDD` 這類同分的樣式由鐘擺決定，以前是由符號排序決定、會選到全下刷）；庫外樣式扣 1.5，加上與最近樣式每差一格扣 1（最多 3 格）、每個違反鐘擺的刷點扣 0.5。所以和樣式庫只差一點的猜測會靠攏到樣式庫，除非小節一致地彈別的。
 5. **搜尋**：樣式庫、每個小節自己的最佳讀法、段落平均當起點，逐格爬山；勝出者就是 `detected`。只用到八分位置的 16 分格結果、只在拍點上刷的三連音格結果改寫成 8 分格（播放器好讀，刷點相同）。
-6. **信心值** = 勝出者的後驗機率（候選含領先者的所有一格變體）^0.75 × 小節一致度 × 吉他存在度係數 min(1, 0.5 + presence)（`mixed` 再 × 0.8）。小節一致度 = 段落自己的小節裡，「小節或樣式有刷的格子」上兩者符號相同的比例，去掉最差的 1/4 小節後平均，0.3 以下為 0、0.6 以上為 1。後驗表示「比其他樣式好」，一致度表示「多數小節真的這樣彈」：很多不一致的小節合併起來可能讓前者很高，但後者不會。
+6. **信心值** = 勝出者的後驗機率（候選含領先者的所有一格變體）^0.75 × 小節一致度 × 吉他存在度係數 min(1, 0.5 + presence)（`mixed` 再 × 0.8）。小節一致度 = 段落自己的小節裡，「小節或樣式有刷的格子」上兩者符號相同的比例（沒有方向證據的刷點與樣式的 D 或 U 都算相同），去掉最差的 1/4 小節後平均，0.3 以下為 0、0.6 以上為 1。後驗表示「比其他樣式好」，一致度表示「多數小節真的這樣彈」：很多不一致的小節合併起來可能讓前者很高，但後者不會。
 
 **合成機率的驗收**（`python tests/pattern_unit.py --curve 60`；不經偵測器：把每段的標準答案刷法當成刷點，加上漏刷、方向錯誤、抖動超出偵測窗、假刷點、不確定的機率，再換成每格機率；歌曲含前奏／主歌／副歌×3／橋段／尾奏、段落最後一小節過門、小節變化、安靜小節、同名段落多半同樣式、庫內與庫外樣式、4/4 與 3/4、8／16／12 格；每個雜訊程度 480 段）：
 
@@ -236,7 +240,7 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 
 - **吉他音色**：開放和弦指型、每條弦一個聲部（同弦再撥就停掉前一個音，悶音停掉全部）、兩個偏振的弦模型、撥弦位置、起音時音高偏高 35 cent 後回落（大力撥弦的張力調變）與緩慢的音高晃動、撥片雜音、琴身響應與小房間殘響。實驗發現**音高回落是關鍵**：同一模型沒有它時 htdemucs_6s 會把吉他分到 piano。
 - **演奏**：下刷掃 4–6 弦、每弦間隔 4–9 ms（整刷 20–45 ms），上刷掃高音 3–5 弦、間隔 3–7 ms，力度有輕重，時間偏離格線 ±12 ms（σ 5 ms）；標準答案的時間就是實際第一條弦的取樣位置，產生時自我檢查（誤差 < 2 ms，實際 0.06 ms，來自四捨五入）。
-- **分離結果**（htdemucs_6s，有人聲的混音）：guitar stem 拿到真實吉他訊號的 66–79%（`<stem, 真吉他> / <真吉他, 真吉他>`，六軌合計約 1；其餘主要到 other），guitar 能量佔比 15–19%、存在度 0.85–0.88、SDR 5.9–7.9 dB。舊的 Karplus-Strong 吉他（`test_song`）是 0%、佔比 0.1%、存在度 0.002。demucs 的 shift 是隨機的，`strum_bench.py` 固定亂數種子並快取分離結果，同一首歌每次都用同一份 stem。
+- **分離結果**（htdemucs_6s，有人聲的混音）：guitar stem 拿到真實吉他訊號的 66–79%（`<stem, 真吉他> / <真吉他, 真吉他>`，六軌合計約 1；其餘主要到 other），guitar 能量佔比 15–19%、存在度 0.85–0.88、SDR 5.9–7.9 dB。舊的 Karplus-Strong 吉他（`test_song`）是 0%、佔比 0.1%、存在度 0.002。demucs 的 shift 是隨機的；`separate.py` 現在自己固定種子（與 `strum_bench.py` 以前用的種子相同），並快取分離結果，同一首歌每次都用同一份 stem。
 
 ### 兩層評估（`tests/strum_bench.py`）
 
@@ -244,7 +248,10 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 python tests/strum_bench.py                                   # 三首刷法歌，L1 + L2，印表格與 CP2 門檻
 python tests/strum_bench.py --code ../chord_catcher-strum-detect   # 用另一個 worktree 的 autostrum/ 與 analyze.py 跑分
 python tests/strum_bench.py --songs strum_pop --levels L1,L2,full -v   # 逐段落明細；full = analyze.py 整條流程
+python tests/strum_bench.py --holdout                         # 留出集：6 首從未拿來調參的合成歌（見下）
 ```
+
+- **留出集**（`make_test_song.HOLDOUT_SONGS`，`make_test_song.py OUT --song holdout`）：第二輪調參前先寫好、只在定版後跑分。`holdout_ballad`（70 BPM：分解前奏 → 16 分慢歌主歌 → 2 小節四分前導 → 8 分副歌 → 二分尾奏）、`holdout_rock`（120 BPM：無吉他前奏 → 八分交替 → 16 分前導 → 全下刷副歌 → 切音 → 一刷尾奏）、`holdout_shuffle`（84 BPM：三連音二分前奏 → 三連音主歌 → **8 分直拍副歌** → 三連音分解 → 三連音尾奏），以及三首開發用歌換種子重新演奏與合成（`*_v2`：時間、弦數、激發都不同，樣式相同）。
 
 - **L1**：`<歌>.guitar.wav` → `detect_strums` → `summarize_sections`（真實小節與段落）。演算法的上限。
 - **L2**：完整混音 → `analyze.strum_analysis()`（就是 A5 本身：htdemucs_6s、存在度門檻、偵測、段落），仍用真實小節與段落，排除拍點追蹤的誤差；另報 guitar stem 拿到多少吉他。
@@ -281,6 +288,35 @@ CP2 門檻（合計）：L1 刷點 F1 ≥ 95%、方向 ≥ 90%、段落逐格（
 | **合計** | **L2** | **86.9%** | 94.3% | 80.6% | **88.0%**（84.6／93.6） | 4.2% | 67.3% | **86.9%**／79.8% | 89.2% | 88.5% |
 
 達標：L1 刷點、方向；L2 刷點、方向、無吉他段。未達：段落逐格（L1 96.0%、L2 86.9%）、樣式（folk 的 Intro／Outro 判成 mixed、L2 的分解段被分離雜訊推成刷奏）。strum_pop 的全下刷副歌在 L1 抓到（方向 100%），L2 的 stem 上交替證據不夠，事件方向退回鐘擺（但每格 `down` 讓樣式庫仍選到 `DDDDDDDD`）。悶音在分離後幾乎都被分到別軌（L2 召回 0–6%）。
+
+`feat/strum-sections`（第二輪：段落格線、`hit` 門檻 0.30、每格方向只用校準過的證據、悶音算刷奏、樣式庫鐘擺 tie-break，2026-12-02）：
+
+| 歌 | 層 | 刷點 F1 | P | R | 方向（D／U） | 悶音 R | 分解 R | 段落逐格 detected／顯示 | 格線 | 樣式 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| strum_pop | L1 | 97.1% | 100% | 94.4% | 100% | 100% | — | 100%／100% | 100% | 100% |
+| strum_pop | L2 | 82.4% | 89.2% | 76.5% | 82.3%（77.3／100） | 12.5% | — | 64.6%／63.5% | 81.7% | 100% |
+| strum_shuffle | L1 | 100% | 100% | 100% | 93.4% | — | 100% | 100%／100% | 88.5% | 100% |
+| strum_shuffle | L2 | 92.6% | 94.6% | 90.7% | 95.1% | — | 75.0% | 95.7%／95.7% | 88.5% | 82.9% |
+| strum_folk | L1 | 98.7% | 100% | 97.4% | 99.4% | 100% | 100% | 100%／77.7% | 100% | 100% |
+| strum_folk | L2 | 87.7% | 94.2% | 82.1% | 94.9% | 6.2% | 71.9% | 87.5%／65.1% | 100% | 82.9% |
+| **合計** | **L1** | **98.7%** | 100% | 97.5% | **97.9%**（98.6／96.8） | 100% | 100% | **100%**／93.8% | 95.9% | **100%** |
+| **合計** | **L2** | **88.0%** | 92.9% | 83.5% | **90.9%**（89.0／93.9） | 8.3% | 74.0% | **82.1%**／75.5% | 89.2% | 88.5% |
+
+留出集（`--holdout`，6 首，定版後才跑；同一份 stem）：
+
+| 層 | 版本 | 刷點 F1 | 方向 | 段落逐格 detected／顯示 | 樣式 |
+|---|---|---|---|---|---|
+| L1 | strum-detect（main） | 98.7% | 94.2% | 98.3%／94.6% | 97.1% |
+| L1 | strum-sections | **99.1%** | **94.9%** | 98.3%／94.6% | 97.1% |
+| L2 | strum-detect（main） | 83.9% | 87.0% | 86.2%／85.2% | 83.5% |
+| L2 | strum-sections | **84.7%** | 86.8% | 81.2%／81.6% | 83.5% |
+
+- **L1 的 CP2 四項全部達標**（開發集）。留出集 L1 段落 98.3%（未退步）、樣式 97.1%：`strum_folk_v2` 的 Intro（`D---D-DU`，2 小節）被判成分解、`strum_shuffle_v2` 的分解段混到刷奏，兩版都一樣；`strum_pop_v2` 的 Pre-Chorus 在換了種子的演奏裡上刷更弱（hit < 0.5），仍讀成 `DUXUDUXU`。
+- **L2 段落逐格 82.1%（低於門檻 90%，也低於 strum-detect 的 86.9%）**，原因與剩餘差距：
+  1. **全下刷副歌在 stem 上沒有方向證據**（約 6.6 個百分點；strum_pop、strum_pop_v2、holdout_rock；L2 的 stem 上主歌的上下刷聲音幾乎分不開，沒有可校準的交替段）。strum-detect 選到 `DDDDDDDD` 不是偵測到全下刷：一是每格 `down` 由段落自己的鐘擺分組校準，而 Pre-Chorus 沒被切出 16 分格時主歌與副歌在同一段，副歌反拍相對「上刷組」偏下；二是同分時 `D` 排在 `U` 前面。第二輪把格線切對以後前者消失，後者改成鐘擺 tie-break（真歌《hr9ZyP1SElE》的副歌在 strum-detect 正是因為這個排序被猜成 `DDDDDDDD`）。若把 `LIB_PENDULUM` 設 0，開發集 L2 段落會回到 88.7%，但沒有方向證據的八分交替刷會顯示成全下刷。
+  2. **分離把吉他的一部分分到別軌**：strum_pop 的 Pre-Chorus 悶音與 16 分上刷（L2 讀成 8 分）、strum_folk 主歌的悶音（`D-XU-UXU` → `D--U-U-U`，L2 悶音召回 8%）、三首尾奏（2 小節、一刷延音）的那一刷進了 bass／other／piano，guitar stem 只剩其他樂器漏進來的起音（stem 的起音包絡在拍點上與 bass／piano 同步）。合計約 11 個百分點；另有 strum_folk 前奏 0.3 個百分點是門檻調低後多出的假刷點。
+- GuitarSet comp（L1，真木吉他）：刷點 F1 79.0% → 79.6%、刷奏 F1 78.6% → 78.1%、方向 75.5% → 76.1%（刷奏風格 79.3% → 80.3%、79.6% → 79.8%、79.5% → 80.1%）。`hit` 門檻調低多抓到弱的刷點，手指彈的 BN／Jazz 多出一些不是刷奏的起音。
+- 真歌（現有 timeline 的小節與段落，同一份 stem）：《dh_JyCY6-60》格線段數 2 → 10（每段自己的格線），採用 1／9 不變（Verse 2 2 `D-D-D-D-`，中信心 0.64）；《hr9ZyP1SElE》1 → 10 段，採用 0／9 不變，副歌的猜測 `DDDDDDDD`（信心 0.19）→ `D-D-DUDUD-D-DUDU`（16 分，0.30，仍退回預設）；《skfvueij950》沒有吉他。三首仍以分解／鋪底為主，需要 CP4 的明確刷奏歌。
 
 ### 外部資料集（`tests/strum_datasets.py`，資料只放本機、不進 repo）
 
@@ -335,9 +371,9 @@ A5 = htdemucs_6s 分離 + 刷點偵測 + 段落歸納（`analysis.seconds.A5_str
 
 | 歌曲 | 長度 | A5 合計 | 分離 | 偵測 | 吉他能量佔比 | 活動比例 | 存在度 | 結果 |
 |---|---|---|---|---|---|---|---|---|
-| 《hr9ZyP1SElE》 | 4:32 | 9.9 s | 9.3 s | 0.5 s | 11.5% | 84% | 0.84 | 偵測；9 段中 1 段採用（Chorus `D-D-D-D-`，中信心 0.46） |
+| 《hr9ZyP1SElE》 | 4:32 | 9.9 s | 9.3 s | 0.5 s | 11.5% | 84% | 0.84 | 偵測；9 段中 0 段採用（現行 timeline 重跑，main 與第二輪相同，見上方） |
 | 《skfvueij950》 | 4:28 | 8.5 s | 8.5 s | — | 0.5% | 13% | 0.01 | 沒有可用的吉他，全部退回預設 |
-| 《dh_JyCY6-60》 | 7:23 | 14.4 s | 13.3 s | 1.1 s | 5.7% | 71% | 0.71 | 偵測；9 段中 3 段採用（主歌 `D-D-D-D-`，信心 0.66–0.85） |
+| 《dh_JyCY6-60》 | 7:23 | 14.4 s | 13.3 s | 1.1 s | 5.7% | 71% | 0.71 | 偵測；9 段中 1 段採用（主歌 `D-D-D-D-`，中信心 0.64；現行 timeline 重跑，main 與第二輪相同，見上方） |
 | 合成歌 test_song | 0:55 | 2.4 s | 2.4 s | — | 0.1% | 8% | 0.00 | 沒有可用的吉他（見上方已知限制） |
 
 - CPU 上 htdemucs_6s 分離約多 45 秒（規劃時的量測）。
