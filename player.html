@@ -51,7 +51,8 @@ main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px
 #nextDiagram svg{width:100%;max-width:110px;height:auto;opacity:.75}
 #strum{grid-area:st}
 #strumHead{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin-bottom:8px}
-#lane{position:relative;display:grid;gap:6px}
+#lane{position:relative}
+.laneRow{position:relative;display:grid;gap:6px}
 .slot{aspect-ratio:1/1.25;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:flex;
   flex-direction:column;align-items:center;justify-content:center;font-size:clamp(22px,4.4vw,40px);font-weight:800;
   color:var(--faint);transition:background .12s,color .12s,transform .08s;position:relative}
@@ -106,6 +107,56 @@ dialog .row{justify-content:flex-end;margin-top:12px}
   padding:8px 14px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+/* ==== strum ui ==== (only active when the timeline has strum analysis: #strum.sx) */
+#strum [hidden],#strumDlg [hidden]{display:none!important}
+.laneRow+.laneRow{margin-top:6px}
+.laneRow.sp{column-gap:3px}
+#lane .laneRow.dim{opacity:.7}
+#strum.sx #strumHead{flex-wrap:wrap;gap:6px 10px;align-items:center}
+#strum.sx #bpmLabel{margin-left:auto}
+#strumMode{display:inline-flex}
+#strumMode button{border-radius:0;margin-left:-1px;padding:4px 10px;font-size:13px;color:var(--fg)}
+#strumMode button:first-child{margin-left:0;border-radius:8px 0 0 8px}
+#strumMode button:last-child{border-radius:0 8px 8px 0}
+#strumMode button.on{position:relative;z-index:1;color:#1a1205}
+#strumMode button:disabled,#strumDlg button:disabled{opacity:.45;cursor:default}
+#strumMode .exp{font-size:10px;border:1px solid currentColor;border-radius:4px;padding:0 3px;margin-left:4px;opacity:.8}
+#strumInfo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin-bottom:8px;color:var(--dim)}
+#strumInfo .pat{font-family:ui-monospace,monospace;color:var(--fg)}
+.nw{white-space:nowrap}
+#strumEdit{margin-left:auto;padding:3px 10px;font-size:13px}
+#srcChip{display:inline-flex;gap:5px;align-items:center;padding:1px 8px;border-radius:999px;border:1px solid currentColor;font-size:12px;white-space:nowrap}
+#srcChip .cb{display:inline-flex;gap:2px}
+#srcChip i{display:block;width:4px;height:10px;border-radius:1px;background:currentColor;opacity:.25}
+#srcChip i.on{opacity:1}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-cool{color:var(--cool)}.c-dim{color:var(--dim)}
+#strumNote{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.6}
+#strumNote b{font-family:ui-monospace,monospace;color:var(--fg);font-weight:600}
+#strumNote button{padding:1px 8px;font-size:12px;margin-left:6px}
+#strum.sx .slot.mute:not(.hit),#sdPrev .slot.mute{color:var(--hl2)}
+#strum.sx .slot.bass:not(.hit),#sdPrev .slot.bass{color:var(--cool)}
+.slot.pluck:not(.hit){color:var(--cool)}
+.slot.pluck .g{font-size:70%}
+.slot.weak{border-style:dashed;opacity:.6}
+#lane.m9 .slot{aspect-ratio:1/1.5;font-size:clamp(18px,3.2vw,30px);border-radius:8px}
+#lane.dense .slot{aspect-ratio:auto;height:clamp(48px,6.5vw,64px);font-size:clamp(16px,2.4vw,24px);border-radius:6px}
+#lane.dense .slot .bn{font-size:9px}
+#strumDlg .sdr{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+#strumDlg .sdl{color:var(--dim);font-size:13px;min-width:2.6em}
+#strumDlg select{flex:1;min-width:0}
+#strumDlg input[type=radio],#strumDlg input[type=checkbox]{width:auto;font-size:inherit;padding:0;margin:0 4px 0 0;accent-color:var(--hl)}
+#strumDlg label{display:inline-flex;align-items:center;font-size:14px;cursor:pointer;margin-right:6px}
+#strumDlg #sdPat{flex:1;min-width:0;width:auto;font-family:ui-monospace,monospace;font-size:16px;padding:5px 8px}
+#strumDlg #sdPat.bad{border-color:var(--hl2);outline-color:var(--hl2)}
+#strumDlg .sdh{font-size:12px;color:var(--dim);margin:-2px 0 6px 3.6em}
+#sdMsg{font-size:12px;margin:0 0 6px 3.6em}
+#sdMsg.err{color:var(--hl2)}#sdMsg.warn{color:var(--warn)}
+#sdPrev{margin:6px 0 10px;overflow:hidden}
+#sdPrev .slot{aspect-ratio:auto;height:34px;font-size:15px;border-radius:6px}
+#sdPrev .slot .bn{display:none}
+#sdAuto{font-size:12px;color:var(--dim);margin:8px 0}
+#strumDlg .sdb{display:flex;gap:8px;margin-top:14px;align-items:center}
+#strumDlg .sdb .sp{flex:1}
 @media (max-width:820px){
   main{grid-template-columns:1fr;grid-template-areas:"ly" "ch" "st" "ct" "chart";padding:8px 8px 30px;gap:8px}
   .panel{padding:10px}
@@ -153,8 +204,12 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
   </section>
 
   <section id="strum" class="panel">
-    <div id="strumHead"><span id="patLabel">刷法</span><span id="bpmLabel"></span></div>
+    <div id="strumHead"><span id="patLabel">刷法</span><div id="strumMode" role="radiogroup" aria-label="刷法顯示模式" hidden>
+      <button role="radio" aria-checked="true" data-mode="section" title="每一段顯示一種代表刷法（建議）">段落</button><button role="radio" aria-checked="false" data-mode="bars" title="實驗功能：顯示每一小節偵測到的刷點，可能有錯">實際刷點<span class="exp">實驗</span></button><button role="radio" aria-checked="false" data-mode="fixed" title="整首歌都用下方『刷法』選的那一種">固定</button>
+    </div><span id="bpmLabel"></span></div>
+    <div id="strumInfo" hidden><span id="gridTag"></span><span id="srcChip"></span><span id="secName"></span><button id="strumEdit" title="改這一段的刷法（S）">✎ 改這段</button></div>
     <div id="lane"></div>
+    <div id="strumNote" hidden></div>
     <div id="barInfo"></div>
   </section>
 
@@ -217,7 +272,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <button id="pickJson">選 timeline.json…</button>
     </div>
     <div class="st" id="loadSt"></div>
-    <p style="margin-top:14px"><kbd>空白</kbd> 播放/暫停　<kbd>←</kbd><kbd>→</kbd> 前後 5 秒　<kbd>[</kbd><kbd>]</kbd> 上/下一小節</p>
+    <p style="margin-top:14px"><kbd>空白</kbd> 播放/暫停　<kbd>←</kbd><kbd>→</kbd> 前後 5 秒　<kbd>[</kbd><kbd>]</kbd> 上/下一小節　<kbd>M</kbd> 刷法顯示模式</p>
   </div>
 </div>
 <input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
@@ -232,6 +287,22 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
     <button id="edCancel">取消</button>
     <button id="edOk" class="on">套用</button>
   </div>
+</dialog>
+<dialog id="strumDlg" aria-labelledby="sdTitle">
+  <h3 id="sdTitle">這一段的刷法</h3>
+  <div class="sdr"><label class="sdl" for="sdSec">段落</label><select id="sdSec"></select></div>
+  <div class="sdr" role="radiogroup" aria-label="格線"><span class="sdl">格線</span>
+    <label><input type="radio" name="sdGrid" value="8">8 分</label><label><input type="radio" name="sdGrid" value="16">16 分</label><label><input type="radio" name="sdGrid" value="12">三連音</label>
+  </div>
+  <div class="sdr"><label class="sdl" for="sdLib">樣式</label><select id="sdLib"></select></div>
+  <div class="sdr"><label class="sdl" for="sdPat">自訂</label><input id="sdPat" type="text" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="sdHelp sdMsg"></div>
+  <div class="sdh" id="sdHelp">D 下刷　U 上刷　X 悶音　B 低音　- 不刷</div>
+  <div id="sdMsg" hidden></div>
+  <div class="sdl">預覽</div>
+  <div id="sdPrev"></div>
+  <div id="sdAuto"></div>
+  <label id="sdSame" hidden><input type="checkbox" id="sdSameChk" checked><span id="sdSameTxt"></span></label>
+  <div class="sdb"><button id="sdReset">還原自動</button><span class="sp"></span><button id="sdCancel">取消</button><button id="sdOk" class="on">套用</button></div>
 </dialog>
 <div class="toast" id="toast"></div>
 
@@ -373,11 +444,13 @@ const PRESETS = [
   ["D--UDUDU","D--UDUDU　切分"],["B-DUB-DU","B-DUB-DU　低音+刷"],["D-DUXUDU","D-DUXUDU　切音（X）"],
   ["D-D-DU","D-D-DU　3/4"],["B-D-D-","B-D-D-　3/4 華爾滋"],
 ];
-const S = Object.assign({transpose:0, capo:0, lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0},
+const S = Object.assign({transpose:0, capo:0, lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0, strumMode:"section"},
   JSON.parse(localStorage.getItem("autostrum.settings") || "{}"), {synth:false, transpose:0, capo:0});
-const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency}));
+if(!["section", "bars", "fixed"].includes(S.strumMode)) S.strumMode = "section";
+const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency, strumMode:S.strumMode}));
 let TL = null, jsonName = "song.timeline.json";
-const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set()};
+const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set(),
+  sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false};
 const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
 const dispChord = c => transposeChord(c, S.transpose, curKey());
 const shapeKey = () => transposeKey(curKey(), -S.capo);
@@ -403,13 +476,16 @@ function rebuildEvents(){
 }
 function rebuildStrums(){
   const pat = S.pattern || "D-DU-UDU"; D.strums = [];
-  TL.bars.forEach((b, bi) => {
+  strumPrep(pat);
+  const mode = strumMode();
+  if(mode === "fixed") TL.bars.forEach((b, bi) => {   // the song's default pattern on the 8 grid (= old timelines)
     const n = b.beats.length, off = b.beat_offset || 0;
     for(let k = 0; k < 2*n; k++){
       const i = k >> 1, t0 = b.beats[i], t1 = i+1 < n ? b.beats[i+1] : b.end;
       D.strums.push({t: (k & 1) ? (t0+t1)/2 : t0, sym: pat[(k + 2*off) % pat.length], bar: bi, slot: k + 2*off});
     }
   });
+  else if(mode === "section") sectionStrums(); else barStrums();
   D.laneBar = -1; resetSynthCursor();
 }
 function chordAt(t){ const i = bsearch(D.events, t, e => e.t); return i < 0 ? null : {i, ...D.events[i]}; }
@@ -469,22 +545,35 @@ function updateChord(t){
 }
 
 /* ============================================================ strum lane */
-let laneSlots = [], laneEvents = [];
-const SYM = {D:"↓", U:"↑", B:"●", X:"✕", "-":"·"};
+let laneSlots = [], laneEvents = [];   // laneEvents[k]: the D.strums entries drawn in slot k (null = none)
 function buildLane(bi){
   const lane = $("#lane"), b = TL.bars[bi]; if(!b) return;
-  const ts = TL.time_signature || 4, off = b.beat_offset || 0, n = b.beats.length + off;
-  const slots = 2*Math.max(n, ts);  // a short bar keeps the full-bar grid: its missing beats stay blank
-  lane.style.gridTemplateColumns = `repeat(${slots}, 1fr)`;
-  lane.innerHTML = '<div id="cursor"></div>'; laneSlots = []; laneEvents = [];
-  const evs = D.strums.filter(s => s.bar === bi);
-  for(let k = 0; k < slots; k++){
-    const ev = evs.find(e => e.slot === k);
-    const d = document.createElement("div");
-    const sym = ev ? ev.sym : "-";
-    d.className = "slot" + (k % 2 === 0 ? " beat" : "") + (!ev ? " ghost" : sym === "-" ? " rest" : sym === "U" ? " up" : " down");
-    d.innerHTML = `${SYM[sym] || sym}<span class="bn">${k % 2 === 0 ? (k/2 + 1) : "&"}</span>`;
-    lane.appendChild(d); laneSlots[k] = d; laneEvents[k] = ev || null;
+  const ts = TL.time_signature || 4, L = laneSpec(bi), ppb = L.grid / 4, spaced = ppb !== 2;
+  L.bad = !(L.count > 0 && L.count <= 64);   // a short bar keeps the full-bar grid: its missing beats stay blank
+  const rowBeats = L.bad ? [] : D.sx ? splitRows(lane.clientWidth, L.count, ppb, spaced) : [L.count / ppb];
+  lane.innerHTML = ""; laneSlots = []; laneEvents = [];
+  D.lane = {ppb, rowBeats, spaced, rows: [], row: -1};
+  const per = Math.max(0, ...rowBeats) * ppb;
+  lane.className = D.sx && !L.bad ? `g${L.grid}` + (per >= 13 ? " dense" : per >= 9 ? " m9" : "") : "";
+  if(!L.bad){
+    const evs = new Map(); D.strums.forEach(s => { if(s.bar === bi){ if(!evs.has(s.slot)) evs.set(s.slot, []); evs.get(s.slot).push(s); } });
+    const real = L.mode === "bars" ? barSlots(b, L.grid, strumTs(TL)) : null;
+    let k = 0;
+    for(const nb of rowBeats){
+      const row = document.createElement("div"); row.className = "laneRow" + (spaced ? " sp" : "");
+      row.style.gridTemplateColumns = rowTemplate(nb, ppb, spaced);
+      for(let j = 0; j < nb; j++){
+        if(j && spaced) row.appendChild(beatSpacer());
+        for(let q = 0; q < ppb; q++, k++){
+          const e = evs.get(k) || null, d = makeSlot(k, ppb, e, !!real && real[k] === real[k], L.mode === "bars");
+          row.appendChild(d); laneSlots[k] = d; laneEvents[k] = e;
+        }
+      }
+      lane.appendChild(row); D.lane.rows.push(row);
+    }
+    const cur = document.createElement("div"); cur.id = "cursor"; D.lane.rows[0].appendChild(cur);
+    lane.setAttribute("role", "img");
+    lane.setAttribute("aria-label", `刷法 ${L.pattern}，${GRID_WORD.get(L.grid) || ""}`);
   }
   D.laneBar = bi;
   const nb = b.beats.length, odd = !b.pickup && (!!b.irregular || nb !== ts);
@@ -492,24 +581,35 @@ function buildLane(bi){
     + (odd ? ` · ${b.irregular ? "不規則：" : ""}本小節 ${nb} 拍` : "");
   lane.style.outline = b.irregular ? "2px dashed var(--dim)" : ""; lane.style.outlineOffset = "4px";
   lane.title = b.irregular ? `本小節 ${nb} 拍，與 ${ts}/4 不同；刷法照實際拍數排列` : "";
+  if(D.sx) updateStrumInfo(bi, L);
 }
 function updateStrum(t){
   if(!TL.bars.length) return;
   let bi = bsearch(TL.bars, t, b => b.start); if(bi < 0) bi = 0;
   if(bi !== D.laneBar) buildLane(bi);
-  const b = TL.bars[bi], off = b.beat_offset || 0, n = b.beats.length;
-  const si = bsearch(D.strums, t, s => s.t);
+  const b = TL.bars[bi], off = b.beat_offset || 0, n = b.beats.length, LN = D.lane, ppb = LN ? LN.ppb : 2;
+  const si = bsearch(D.strums, t, s => s.t), last = si >= 0 ? D.strums[si] : null;
+  const tol = 0.6 * ((b.end - b.start) / (ppb*n));   // 0.6 of this bar's slot on its grid
   laneSlots.forEach((el, k) => {
-    const ev = laneEvents[k];
-    const hit = ev && si >= 0 && D.strums[si] === ev && ev.sym !== "-" && t - ev.t < 0.6 * ((b.end - b.start) / (2*n));
-    const done = ev && ev.t <= t && !hit;
-    el.classList.toggle("hit", !!hit); el.classList.toggle("done", !!done);
+    const evs = laneEvents[k];
+    const hit = !!evs && !!last && last.sym !== "-" && evs.includes(last) && t - last.t < tol;
+    const done = !!evs && !hit && evs.some(e => e.t <= t);
+    el.classList.toggle("hit", hit); el.classList.toggle("done", done);
   });
   // cursor: piece-wise linear between real beat times
   let i = bsearch(b.beats, t, x => x); let frac = 0;
   if(i < 0){ i = 0; frac = 0; } else { const t1 = i + 1 < n ? b.beats[i+1] : b.end; frac = Math.min(1, Math.max(0, (t - b.beats[i]) / (t1 - b.beats[i]))); }
-  const pos = (i + off + frac) / Math.max(n + off, TL.time_signature || 4);
-  const cur = $("#cursor"); if(cur) cur.style.left = `calc(${(pos*100).toFixed(2)}% - 1px)`;
+  const cur = $("#cursor");
+  if(cur && LN && LN.rows.length === 1 && !LN.spaced){
+    const pos = (i + off + frac) / Math.max(n + off, TL.time_signature || 4);
+    cur.style.left = `calc(${(pos*100).toFixed(2)}% - 1px)`;
+  } else if(cur && LN){   // several rows and/or beat gaps: the cursor lives in the row of the current beat
+    const bp = i + off + frac; let r = 0, s0 = 0;
+    while(r < LN.rowBeats.length - 1 && bp >= s0 + LN.rowBeats[r]) s0 += LN.rowBeats[r++];
+    const p = Math.min(1, Math.max(0, (bp - s0) / LN.rowBeats[r]));
+    if(LN.row !== r){ LN.row = r; LN.rows[r].appendChild(cur); LN.rows.forEach((x, j) => x.classList.toggle("dim", j !== r)); }
+    cur.style.left = LN.spaced ? `calc(${p.toFixed(4)} * (100% + 9px) - 1px)` : `calc(${(p*100).toFixed(2)}% - 1px)`;
+  }
   if(bi !== D.curBar){
     D.curBar = bi;
     $$(".bar.cur").forEach(e => e.classList.remove("cur"));
@@ -524,6 +624,384 @@ function updateStrum(t){
   }
 }
 
+/* ==== strum ui ==== */
+/* ---- timeline strum fields: validation + display rule (same code in show.html, see docs/strum.md) ---- */
+const STRUM_PAT = /^[DUXB-]{2,32}$/, STRUM_BARPAT = /^[DUXB-]{1,64}$/, STRUM_GRIDS = [8, 12, 16];
+const SX_LEVEL = new Set(["high", "medium", "low"]), SX_STYLE = new Set(["strum", "arpeggio", "mixed", "none"]),
+  SX_REASON = new Set(["no_guitar", "no_bars", "no_strokes", "low_confidence", "arpeggio", "error"]), SX_KIND = new Set(["strum", "mute", "pluck"]);
+const isPlain = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const finite = v => typeof v === "number" && Number.isFinite(v);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const gridOk = g => STRUM_GRIDS.includes(g);
+const patOk = (v, re) => { if(v == null) return null; const p = String(v).toUpperCase(); return re.test(p) ? p : null; };
+const confLevel = c => c >= 0.70 ? "high" : c >= 0.40 ? "medium" : "low";
+const secOk = s => isPlain(s) && finite(s.start) && finite(s.end);
+const beatOffset = b => Number.isInteger(b.beat_offset) && b.beat_offset > 0 ? b.beat_offset : 0;
+const strumTs = tl => Math.max(1, Math.round(Number(tl.time_signature) || 4));
+function gridOfPattern(p, ts){ for(const g of STRUM_GRIDS) if(p.length === g / 4 * ts) return g; return null; }  // = grid.grid_of_pattern
+function slotCount(b, grid, ts){ return grid / 4 * Math.max((Array.isArray(b.beats) ? b.beats.length : 0) + beatOffset(b), ts); }
+/* every strum field is cleaned in place before anything reads it (untrusted input, docs/plans/2026-12-strum-ui-design.md §4.1) */
+function checkStrum(tl){
+  const ts = strumTs(tl);
+  if(tl.strum_analysis !== undefined){
+    const a = tl.strum_analysis;
+    if(!isPlain(a)) delete tl.strum_analysis;
+    else {
+      if(a.source !== "guitar_stem" && a.source !== "none") a.source = "none";
+      if(a.reason !== undefined && a.reason !== "no_guitar" && a.reason !== "error") delete a.reason;
+      if(a.grid !== undefined && !gridOk(a.grid)) delete a.grid;
+      if(a.swing !== undefined) a.swing = finite(a.swing) ? clamp(a.swing, 0.5, 0.75) : 0.5;
+      if(a.guitar_presence !== undefined && !(finite(a.guitar_presence) && a.guitar_presence >= 0 && a.guitar_presence <= 1)) delete a.guitar_presence;
+    }
+  }
+  if(tl.sections !== undefined && !Array.isArray(tl.sections)) delete tl.sections;
+  for(const s of tl.sections || []){
+    if(!isPlain(s)) continue;
+    if(s.strum !== undefined){
+      const st = s.strum, p = isPlain(st) ? patOk(st.pattern, STRUM_PAT) : null;
+      if(!p) delete s.strum;
+      else {
+        st.pattern = p;
+        if(!gridOk(st.grid)) st.grid = gridOfPattern(p, ts) || 8;
+        if(st.source !== "auto" && st.source !== "preset") st.source = "preset";
+        if(finite(st.confidence)) st.confidence = clamp(st.confidence, 0, 1); else { st.confidence = 0; st.source = "preset"; }
+        if(!SX_LEVEL.has(st.level)) st.level = confLevel(st.confidence);
+        if(st.style !== undefined && !SX_STYLE.has(st.style)) st.style = "strum";
+        if(st.detected !== undefined) st.detected = patOk(st.detected, STRUM_PAT);
+        if(st.detected_grid !== undefined && !gridOk(st.detected_grid)) delete st.detected_grid;
+        if(st.swing !== undefined) st.swing = finite(st.swing) ? clamp(st.swing, 0.5, 0.75) : 0.5;
+        if(st.reason !== undefined && !SX_REASON.has(st.reason)) delete st.reason;
+        if(st.bars_used !== undefined && !(Number.isInteger(st.bars_used) && st.bars_used >= 0)) delete st.bars_used;
+      }
+    }
+    if(s.strum_user !== undefined){
+      const u = s.strum_user, p = isPlain(u) ? patOk(u.pattern, STRUM_PAT) : typeof u === "string" ? patOk(u, STRUM_PAT) : null;
+      if(!p) delete s.strum_user;
+      else s.strum_user = {pattern: p, grid: isPlain(u) && gridOk(u.grid) ? u.grid : gridOfPattern(p, ts) || 8};
+    }
+  }
+  tl.bars.forEach((b, bi) => {
+    if(!isPlain(b) || b.strum === undefined) return;
+    const st = b.strum;
+    if(!isPlain(st) || !gridOk(st.grid)){ delete b.strum; return; }
+    st.conf = finite(st.conf) ? clamp(st.conf, 0, 1) : 0;
+    if(!SX_STYLE.has(st.style)) st.style = "strum";
+    st.pattern = patOk(st.pattern, STRUM_BARPAT) || "";
+    const beats = Array.isArray(b.beats) ? b.beats : [], n = beats.length, nx = tl.bars[bi + 1];
+    const t0 = finite(b.start) ? b.start : beats[0];
+    const t1 = finite(b.end) ? b.end : isPlain(nx) && finite(nx.start) ? nx.start : n ? beats[n-1] + (n > 1 ? beats[n-1] - beats[n-2] : 0.5) : NaN;
+    const count = slotCount(b, st.grid, ts);
+    st.events = (Array.isArray(st.events) ? st.events.slice(0, 96) : []).filter(e => {
+      if(!isPlain(e) || !finite(e.t) || !(e.t >= t0 - 0.1 && e.t <= t1 + 0.1)) return false;
+      if(!Number.isInteger(e.slot) || e.slot < 0 || e.slot >= count) return false;
+      if(e.dir !== "D" && e.dir !== "U") e.dir = null;
+      if(!SX_KIND.has(e.kind)) e.kind = "strum";   // unknown kinds are plain strums (contract)
+      e.conf = finite(e.conf) ? clamp(e.conf, 0, 1) : 0.5;
+      if(e.vel !== undefined){ if(finite(e.vel)) e.vel = clamp(e.vel, 0, 1); else delete e.vel; }
+      return true;
+    }).sort((x, y) => x.t - y.t);
+  });
+  return tl;
+}
+/* what a section plays: strum_user > strum (auto) > the song's current default (= strum_pattern.resolve_section_strum) */
+function resolveSectionStrum(sec, def, ts){
+  const st = isPlain(sec.strum) ? sec.strum : null, u = typeof sec.strum_user === "string" ? {pattern: sec.strum_user} : sec.strum_user;
+  const r = {reason: st && st.reason || null, detected: st && st.detected || null,
+    detectedGrid: st ? st.detected_grid || st.grid : null, swing: st && st.swing || 0.5};
+  if(isPlain(u) && u.pattern) return Object.assign(r, {pattern: u.pattern, grid: u.grid || gridOfPattern(u.pattern, ts) || 8, source: "user", level: "high", confidence: 1});
+  if(st && st.source === "auto") return Object.assign(r, {pattern: st.pattern, grid: st.grid, source: "auto",
+    level: st.level || confLevel(st.confidence || 0), confidence: st.confidence || 0});
+  return Object.assign(r, {pattern: def, grid: gridOfPattern(def, ts) || 8, swing: 0.5, source: "preset", level: "low", confidence: st ? st.confidence || 0 : 0});
+}
+/* ---- player only ---- */
+// 樣式庫 = autostrum/strum_presets.py 的 PRESETS（同序；ts 在這裡叫 beats），改那邊就要同步改這裡（E2E P-20 逐項比對）。
+// 控制列的 PRESETS 是其中 tags 含 "player" 的 8 個（同名同序）。
+const STRUM_LIB = [
+  {pattern:"D-DU-UDU", grid:8, beats:4, name:"民謠標準"}, {pattern:"D-D-D-D-", grid:8, beats:4, name:"四分音符"},
+  {pattern:"DUDUDUDU", grid:8, beats:4, name:"八分音符"}, {pattern:"D--UDUDU", grid:8, beats:4, name:"切分"},
+  {pattern:"B-DUB-DU", grid:8, beats:4, name:"低音+刷"}, {pattern:"D-DUXUDU", grid:8, beats:4, name:"切音（X）"},
+  {pattern:"D-------", grid:8, beats:4, name:"全音符（一小節一刷）"}, {pattern:"D---D---", grid:8, beats:4, name:"二分音符"},
+  {pattern:"DDDDDDDD", grid:8, beats:4, name:"全下刷八分（搖滾）"}, {pattern:"D-D-DUDU", grid:8, beats:4, name:"下・下・下上・下上"},
+  {pattern:"D-DUDUDU", grid:8, beats:4, name:"下・下上・下上・下上"}, {pattern:"D-DUD-DU", grid:8, beats:4, name:"下・下上・下・下上"},
+  {pattern:"D-DU-UD-", grid:8, beats:4, name:"民謠（第四拍收）"}, {pattern:"D-D-D-DU", grid:8, beats:4, name:"三下＋下上"},
+  {pattern:"D--U-UDU", grid:8, beats:4, name:"切分（第二拍空）"}, {pattern:"D--D--D-", grid:8, beats:4, name:"三三二（全下）"},
+  {pattern:"D--U--D-", grid:8, beats:4, name:"三三二"}, {pattern:"-U-U-U-U", grid:8, beats:4, name:"反拍上刷（雷鬼）"},
+  {pattern:"D-X-D-X-", grid:8, beats:4, name:"二四拍切音"}, {pattern:"D-XUD-XU", grid:8, beats:4, name:"切音＋上刷"},
+  {pattern:"D-XU-UXU", grid:8, beats:4, name:"民謠切音"}, {pattern:"DUXUDUXU", grid:8, beats:4, name:"八分切音"},
+  {pattern:"B-D-B-D-", grid:8, beats:4, name:"低音交替（Boom-chick）"}, {pattern:"B-DU-UDU", grid:8, beats:4, name:"低音＋民謠"},
+  {pattern:"D-DU-UDUD-DU-UDU", grid:16, beats:4, name:"慢歌十六分（民謠標準×2）"}, {pattern:"D-D-DUDUD-D-DUDU", grid:16, beats:4, name:"慢歌十六分（下・下・下上・下上×2）"},
+  {pattern:"D-DUXUDUD-DUXUDU", grid:16, beats:4, name:"慢歌十六分切音"}, {pattern:"D-DUX-DUD-DUX-DU", grid:16, beats:4, name:"十六分切音"},
+  {pattern:"D-DUD-DUD-DUD-DU", grid:16, beats:4, name:"八分＋兩個十六分"}, {pattern:"DUD-DUD-DUD-DUD-", grid:16, beats:4, name:"兩個十六分＋八分"},
+  {pattern:"D--UD--UD--UD--U", grid:16, beats:4, name:"附點八分"}, {pattern:"DUDUDUDUDUDUDUDU", grid:16, beats:4, name:"十六分音符"},
+  {pattern:"D-UD-UD-UD-U", grid:12, beats:4, name:"Shuffle 搖擺"}, {pattern:"D--D-UD--D-U", grid:12, beats:4, name:"12/8 慢歌"},
+  {pattern:"D--D--D--D--", grid:12, beats:4, name:"四分音符（三連音格）"}, {pattern:"DUDUDUDUDUDU", grid:12, beats:4, name:"三連音連續"},
+  {pattern:"D-D-DU", grid:8, beats:3, name:"3/4"}, {pattern:"B-D-D-", grid:8, beats:3, name:"3/4 華爾滋"},
+  {pattern:"D-D-D-", grid:8, beats:3, name:"3/4 四分音符"}, {pattern:"D-DUDU", grid:8, beats:3, name:"3/4 下・下上・下上"},
+  {pattern:"DUDUDU", grid:8, beats:3, name:"3/4 八分音符"}, {pattern:"D-----", grid:8, beats:3, name:"3/4 一小節一刷"},
+  {pattern:"B-DUDU", grid:8, beats:3, name:"3/4 低音＋刷"}, {pattern:"D-DU", grid:8, beats:2, name:"2/4 下・下上"},
+  {pattern:"D-D-", grid:8, beats:2, name:"2/4 四分音符"}, {pattern:"DUDU", grid:8, beats:2, name:"2/4 八分音符"},
+  {pattern:"B-DU", grid:8, beats:2, name:"2/4 低音＋刷（波卡）"}, {pattern:"D--D-U", grid:12, beats:2, name:"6/8 民謠"},
+  {pattern:"D--D--", grid:12, beats:2, name:"6/8 兩拍"}, {pattern:"D-UD-U", grid:12, beats:2, name:"6/8 搖擺"},
+  {pattern:"DUDUDU", grid:12, beats:2, name:"6/8 八分連續"}, {pattern:"D-----", grid:12, beats:2, name:"6/8 一小節一刷"},
+  {pattern:"D-----D---U-", grid:8, beats:6, name:"6/8 民謠"}, {pattern:"D-----D-----", grid:8, beats:6, name:"6/8 兩拍"},
+  {pattern:"D---U-D---U-", grid:8, beats:6, name:"6/8 搖擺"},
+];
+const GLYPH = new Map([["D", ["↓", "down", "下刷"]], ["U", ["↑", "up", "上刷"]], ["X", ["✕", "down mute", "悶音"]], ["B", ["●", "down bass", "低音"]],
+  ["-", ["·", "rest", "休止"]], ["P", ["◦", "pluck", "分解音"]], ["N", ["•", "down", "刷弦"]]]);
+const GLYPH_NONE = ["·", "down", "刷弦"];   // anything else: never write the raw character
+const BEAT_SUB = new Map([[2, ["", "&"]], [3, ["", "&", "a"]], [4, ["", "e", "&", "a"]]]);
+const GRID_TAG = new Map([[8, "·8分"], [16, "·16分"], [12, "·三連音"]]);
+const GRID_NAME = new Map([[8, "8 分格"], [16, "16 分格"], [12, "三連音格"]]);
+const GRID_WORD = new Map([[8, "8 分音符"], [16, "16 分音符"], [12, "三連音"]]);
+const MODE_NAME = new Map([["section", "段落"], ["bars", "實際刷點"], ["fixed", "固定"]]);
+const NOTE_SONG = new Map([["no_guitar", "這首歌偵測不到明顯的吉他，全曲使用預設刷法。"], ["error", "刷法分析沒有完成，全曲使用預設刷法。重新分析可再試一次。"]]);
+const NOTE_SEC = new Map([["low_confidence", "這一段的刷法信心不足，使用預設刷法。"], ["arpeggio", "這一段聽起來是分解和弦，沒有固定刷法；先顯示預設刷法。"],
+  ["no_strokes", "這一段聽不到刷弦，使用預設刷法。"], ["no_bars", "這一段沒有可以分析的完整小節，使用預設刷法。"]]);
+function strumMode(){ if(!D.sx) return "fixed"; return S.strumMode === "bars" && !D.barsOK ? "section" : S.strumMode; }
+function barSlots(b, grid, ts, swing = 0.5){   // = autostrum/grid.py bar_slots(): slot times, NaN where the bar has no beat
+  const n = grid / 4, beats = b.beats, off = beatOffset(b), out = new Array(slotCount(b, grid, ts)).fill(NaN);
+  const fr = n === 2 ? [0, swing] : n === 4 ? [0, swing / 2, 0.5, 0.5 + swing / 2] : [0, 1/3, 2/3];
+  for(let i = 0; i < beats.length; i++){
+    const t0 = beats[i], t1 = i + 1 < beats.length ? beats[i + 1] : b.end;
+    for(let j = 0; j < n; j++) out[(i + off) * n + j] = t0 + fr[j] * (t1 - t0);
+  }
+  return out;
+}
+function strumPrep(pat){   // section of every bar (grid.section_bars) + each section's resolved pattern
+  const ts = strumTs(TL), secs = TL.sections || [];
+  D.secRes = secs.map(s => secOk(s) ? resolveSectionStrum(s, pat, ts) : null);
+  D.secDefault = resolveSectionStrum({}, pat, ts);
+  D.barSec = TL.bars.map(b => secs.findIndex(s => secOk(s) && s.start - 1e-3 <= b.start && b.start < s.end - 1e-3));
+}
+function sectionStrums(){
+  const ts = strumTs(TL);
+  TL.bars.forEach((b, bi) => {
+    const r = D.secRes[D.barSec[bi]] || D.secDefault;
+    if(slotCount(b, r.grid, ts) > 64) return;
+    barSlots(b, r.grid, ts, r.swing).forEach((t, k) => { if(t === t) D.strums.push({t, sym: r.pattern[k % r.pattern.length], bar: bi, slot: k, grid: r.grid}); });
+  });
+}
+function barStrums(){   // experimental: the detected strokes of every bar, at their own times
+  TL.bars.forEach((b, bi) => {
+    const st = b.strum; if(!st || st.style === "none") return;
+    let np = 0;
+    st.events.forEach(e => D.strums.push({t: e.t, sym: e.kind === "mute" ? "X" : e.kind === "pluck" ? "P" : e.dir || "N",
+      bar: bi, slot: e.slot, grid: st.grid, kind: e.kind, vel: e.vel, conf: e.conf, pi: e.kind === "pluck" ? np++ : 0}));
+  });
+  D.strums.sort((a, b) => a.t - b.t);
+}
+function laneSpec(bi){   // what the lane shows for bar bi in the current mode
+  const b = TL.bars[bi], mode = strumMode(), ts = strumTs(TL), si = D.barSec[bi] ?? -1;
+  if(mode === "fixed") return {mode, si, grid: 8, count: 2*Math.max(b.beats.length + (b.beat_offset || 0), TL.time_signature || 4), pattern: S.pattern};
+  if(mode === "section"){ const r = D.secRes[si] || D.secDefault; return {mode, si, res: r, grid: r.grid, count: slotCount(b, r.grid, ts), pattern: r.pattern}; }
+  const st = b.strum, grid = st ? st.grid : (gridOk(TL.strum_analysis.grid) ? TL.strum_analysis.grid : 8), count = slotCount(b, grid, ts);
+  const has = !!st && st.style !== "none" && st.events.length > 0;
+  let pattern = st ? st.pattern : "";
+  if(!pattern && count <= 64){ const a = new Array(count).fill("-"); if(has) st.events.forEach(e => { if(e.kind !== "pluck") a[e.slot] = e.kind === "mute" ? "X" : e.dir || "D"; }); pattern = a.join(""); }
+  return {mode, si, st, has, grid, count, pattern};
+}
+function splitRows(W, count, ppb, spaced){   // beats per .laneRow: break at beat boundaries when a slot would be < 24px
+  const beats = count / ppb, width = nb => { const ns = nb * ppb; return spaced ? (W - 3 * (ns + nb - 2) - 3 * (nb - 1)) / ns : (W - 6 * (ns - 1)) / ns; };
+  let r = 1; if(W > 0) while(r < beats && width(Math.ceil(beats / r)) < 24) r++;
+  const out = []; let left = beats;
+  for(let i = 0; i < r; i++){ const k = Math.ceil(left / (r - i)); out.push(k); left -= k; }
+  return out;
+}
+const rowTemplate = (nb, ppb, spaced) => spaced ? new Array(nb).fill(`repeat(${ppb}, minmax(0, 1fr))`).join(" 3px ") : `repeat(${nb * ppb}, 1fr)`;
+function beatSpacer(){ const s = document.createElement("span"); s.setAttribute("aria-hidden", "true"); return s; }
+const beatLabel = (k, ppb) => k % ppb ? BEAT_SUB.get(ppb)[k % ppb] : String(Math.floor(k / ppb) + 1);
+function makeSlot(k, ppb, evs, exists, barsMode){
+  const d = document.createElement("div"), g = document.createElement("span"), bn = document.createElement("span");
+  let cls = "slot" + (k % ppb === 0 ? " beat" : ""), G = GLYPH.get("-"), top = null;
+  if(!evs) cls += barsMode && exists ? " rest" : " ghost";
+  else if(barsMode){ top = evs.reduce((a, e) => e.conf > a.conf ? e : a); G = GLYPH.get(top.sym) || GLYPH_NONE; cls += " " + G[1] + (top.conf < 0.5 ? " weak" : ""); }
+  else { G = GLYPH.get(evs[0].sym) || GLYPH_NONE; cls += " " + G[1]; }
+  d.className = cls; g.className = "g"; g.textContent = G[0]; bn.className = "bn"; bn.textContent = beatLabel(k, ppb);
+  if(top && finite(top.vel)) g.style.opacity = (0.55 + 0.45 * top.vel).toFixed(2);
+  d.append(g, bn);
+  if(evs || exists) d.setAttribute("aria-label", `第 ${Math.floor(k / ppb) + 1} 拍${k % ppb ? " " + beatLabel(k, ppb) : ""} ${G[2]}`);
+  return d;
+}
+function setPatLabel(p, ppb){
+  const el = $("#patLabel"), s = document.createElement("span"); s.className = "pat";
+  if(p.length <= 16) s.textContent = p;
+  else for(let k = 0; k < p.length; k += ppb){ if(k) s.append(document.createElement("wbr")); const c = document.createElement("span"); c.className = "nw"; c.textContent = p.slice(k, k + ppb); s.append(c); }
+  el.textContent = "刷法 "; el.append(s);
+}
+function setChip(text, cls, lit, title){
+  const el = $("#srcChip"); el.textContent = text; el.className = cls; el.title = title;
+  if(lit){ const g = document.createElement("span"); g.className = "cb"; g.setAttribute("aria-hidden", "true");
+    for(let i = 0; i < 3; i++){ const x = document.createElement("i"); if(i < lit) x.className = "on"; g.append(x); } el.append(g); }
+}
+function setNote(parts){   // strings, {b: pattern} or {btn: label, fn}
+  const el = $("#strumNote"); el.textContent = ""; el.hidden = !parts;
+  for(const p of parts || []){
+    if(typeof p === "string") el.append(p);
+    else if(p.b){ const b = document.createElement("b"); b.textContent = p.b; el.append(b); }
+    else { const btn = document.createElement("button"); btn.textContent = p.btn; btn.onclick = p.fn; el.append(btn); }
+  }
+}
+function nextSecPreview(bi){   // last bar of a section whose next section plays something else
+  const s = D.barSec[bi], ns = D.barSec[bi + 1];
+  if(s == null || s < 0 || ns == null || ns < 0 || ns === s) return null;
+  const a = D.secRes[s], c = D.secRes[ns]; if(!a || !c || (a.pattern === c.pattern && a.grid === c.grid)) return null;
+  const sec = TL.sections[ns];
+  return `下一段 ${String(sec.label || sec.name || "")}：${c.pattern} ${GRID_TAG.get(c.grid)}`;
+}
+function strumNoteParts(bi, L){
+  if(L.bad) return ["這一小節的格線資料不正確"];
+  if(L.mode === "section"){ const nx = nextSecPreview(bi); if(nx) return [nx]; }
+  const a = TL.strum_analysis;
+  if(a && NOTE_SONG.has(a.reason)) return [NOTE_SONG.get(a.reason)];
+  if(L.mode === "section" && L.si >= 0){
+    const r = L.res;
+    if(r.source === "preset"){
+      if(r.reason === "low_confidence" && r.detected) return ["偵測到 ", {b: r.detected}, " 但信心不足，先用預設刷法。", {btn: "用偵測到的", fn: useDetected}];
+      return NOTE_SEC.has(r.reason) ? [NOTE_SEC.get(r.reason)] : null;
+    }
+    if(r.source === "auto") return r.level === "high" ? null : ["推測的刷法，僅供參考。"];
+    return ["你改過這一段的刷法。", {btn: "還原自動", fn: resetCurSec}];
+  }
+  if(L.mode === "bars" && !L.has) return ["這一小節沒有偵測到刷點。"];
+  return null;
+}
+function updateStrumInfo(bi, L){
+  setPatLabel(L.pattern, L.grid / 4);
+  $("#gridTag").textContent = GRID_TAG.get(L.grid) || "";
+  const sec = (TL.sections || [])[L.si];
+  $("#secName").textContent = sec ? String(sec.label || sec.name || "") : "";
+  if(L.mode === "fixed") setChip("○ 固定", "c-dim", 0, "整首歌都用下方『刷法』選的那一種");
+  else if(L.mode === "bars"){
+    if(!L.has) setChip("○ 沒有刷點", "c-dim", 0, "這一小節沒有偵測到刷點");
+    else { const c = L.st.conf, lv = c >= 0.7 ? 3 : c >= 0.4 ? 2 : 1;
+      setChip(`${["○", "◐", "●"][lv - 1]} 實際刷點`, ["c-dim", "c-warn", "c-ok"][lv - 1], lv, `這一小節偵測到的刷點，信心 ${Math.round(c * 100)}%`); }
+  } else {
+    const r = L.res, pct = Math.round(Number(r.confidence) * 100);
+    if(r.source === "user") setChip("✎ 你改的", "c-cool", 0, "你為這一段選的刷法（會隨 timeline 匯出）");
+    else if(r.source === "auto" && r.level === "high") setChip("● 自動", "c-ok", 3, `自動偵測，信心 ${pct}%`);
+    else if(r.source === "auto") setChip("◐ 推測", "c-warn", r.level === "medium" ? 2 : 1, `自動偵測，信心 ${pct}%，僅供參考`);
+    else setChip("○ 預設", "c-dim", 0, "使用歌曲預設刷法");
+  }
+  setNote(strumNoteParts(bi, L));
+}
+function setupStrumUI(){   // called by setTimeline(): old timelines (no strum analysis, no overrides) get none of this
+  D.sx = !!TL.strum_analysis || (TL.sections || []).some(s => secOk(s) && !!s.strum_user);
+  D.barsOK = !!TL.strum_analysis && TL.strum_analysis.source === "guitar_stem";
+  D.strumDirty = false; D.lane = null;
+  $("#strum").classList.toggle("sx", D.sx);
+  $("#strumMode").hidden = $("#strumInfo").hidden = !D.sx; $("#strumNote").hidden = true;
+  (D.sx ? $("#strumInfo") : $("#strumHead")).prepend($("#patLabel"));
+  const lab = $("#patSel").previousElementSibling;
+  if(TL.strum_analysis){ lab.textContent = "預設刷法"; lab.title = "沒有偵測結果的段落、以及『固定』模式使用這個刷法"; }
+  else { lab.textContent = "刷法"; lab.removeAttribute("title"); }
+  syncModeUI();
+}
+function syncModeUI(){
+  const m = strumMode();
+  $$("#strumMode button").forEach(b => { const on = b.dataset.mode === m; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
+  const bb = $('#strumMode [data-mode="bars"]'); bb.disabled = !D.barsOK;
+  bb.title = D.barsOK ? "實驗功能：顯示每一小節偵測到的刷點，可能有錯" : "這首歌沒有偵測到刷點";
+}
+function setStrumMode(m){
+  if(!TL || !D.sx || (m === "bars" && !D.barsOK)) return;
+  S.strumMode = m; saveSettings(); rebuildStrums(); syncModeUI();
+  if(m === "bars" && !D.toldBars){ D.toldBars = true; toast("實驗功能：刷點由程式偵測，僅供參考"); }
+}
+function cycleStrumMode(){
+  const avail = ["section", "bars", "fixed"].filter(m => m !== "bars" || D.barsOK);
+  const m = avail[(avail.indexOf(strumMode()) + 1) % avail.length];
+  toast(`刷法：${MODE_NAME.get(m)}`); setStrumMode(m);
+}
+const curSecIdx = () => { const bi = D.laneBar >= 0 ? D.laneBar : Math.max(0, D.curBar); return D.barSec[bi] ?? -1; };
+function setUserStrum(idxs, val){   // write / remove sections[i].strum_user (always the object form)
+  idxs.forEach(i => { const s = TL.sections[i]; if(!secOk(s)) return; if(val) s.strum_user = {pattern: val.pattern, grid: val.grid}; else delete s.strum_user; });
+  TL.edited = true; D.strumDirty = true; rebuildStrums(); renderChart();
+}
+const modeHint = () => strumMode() === "section" ? "" : "。切到『段落』模式才會顯示";
+function useDetected(){
+  const si = curSecIdx(), r = D.secRes[si]; if(!r || !r.detected) return;
+  setUserStrum([si], {pattern: r.detected, grid: r.detectedGrid || gridOfPattern(r.detected, strumTs(TL)) || 8}); toast("已套用");
+}
+function resetCurSec(){ const si = curSecIdx(); if(si < 0) return; setUserStrum([si], null); toast("已還原為自動"); }
+/* ---- section override dialog ---- */
+const SD = {sec: -1, grid: 8};
+const libFor = grid => { const ts = strumTs(TL); return STRUM_LIB.map((x, i) => [x, i]).filter(([x]) => x.grid === grid && x.beats === ts); };
+function sdOthers(si){   // other sections with the same name ("Chorus", "Chorus 2"... share the name)
+  const nm = TL.sections[si].name; if(nm == null || nm === "") return [];
+  return TL.sections.map((s, j) => j).filter(j => j !== si && secOk(TL.sections[j]) && TL.sections[j].name === nm);
+}
+const sdTargets = () => [SD.sec].concat(!$("#sdSame").hidden && $("#sdSameChk").checked ? sdOthers(SD.sec) : []);
+function openStrumDlg(){
+  if(!TL || !D.sx || $("#strumDlg").open) return;
+  const secs = TL.sections || []; let si = curSecIdx();
+  if(!(si >= 0 && secOk(secs[si]))) si = secs.findIndex(secOk);
+  if(si < 0){ toast("這首歌沒有段落"); return; }
+  const sel = $("#sdSec"); sel.textContent = "";
+  secs.forEach((s, i) => { if(secOk(s)) sel.add(new Option(`${String(s.label || s.name || "")} (${fmt(s.start)})${s.strum_user ? " ✎" : ""}`, i)); });
+  sdLoad(si);
+  $("#strumDlg").showModal(); $("#sdLib").focus();
+}
+function sdLoad(si){
+  SD.sec = si; $("#sdSec").value = String(si);
+  const r = D.secRes[si] || D.secDefault, st = TL.sections[si].strum;
+  SD.grid = r.grid; $$("#strumDlg input[name=sdGrid]").forEach(x => x.checked = +x.value === r.grid);
+  sdFillLib(); $("#sdPat").value = String(r.pattern).toUpperCase(); sdSyncLib(); sdUpdate();
+  $("#sdAuto").textContent = st && st.source === "auto"
+    ? `自動偵測：${st.pattern} ${GRID_TAG.get(st.grid)}（${st.level === "high" ? "● 自動" : "◐ 推測"} ${Math.round(st.confidence * 100)}%）`
+    : st ? "自動偵測：沒有採用的偵測結果" : "自動偵測：沒有偵測結果";
+  const others = sdOthers(si);
+  $("#sdSame").hidden = !others.length; $("#sdSameChk").checked = true;
+  $("#sdSameTxt").textContent = others.length ? `同時套用到其他 ${others.length} 個「${String(TL.sections[si].name)}」` : "";
+  sdResetState();
+}
+function sdFillLib(){
+  const sel = $("#sdLib"); sel.textContent = "";
+  libFor(SD.grid).forEach(([x, i]) => sel.add(new Option(`${x.pattern}　${x.name}`, i)));
+  sel.add(new Option("自訂…", "__custom"));
+}
+function sdSyncLib(){ const p = $("#sdPat").value, hit = libFor(SD.grid).find(([x]) => x.pattern === p); $("#sdLib").value = hit ? String(hit[1]) : "__custom"; }
+function sdUpdate(){   // validate the custom field + redraw the preview
+  const inp = $("#sdPat"), p = inp.value, ok = STRUM_PAT.test(p), ts = strumTs(TL), need = SD.grid / 4 * ts, m = $("#sdMsg");
+  inp.classList.toggle("bad", !ok); inp.setAttribute("aria-invalid", ok ? "false" : "true"); $("#sdOk").disabled = !ok;
+  m.hidden = ok && p.length === need; m.className = ok ? "warn" : "err";
+  m.textContent = !ok ? "刷法只能用 D U X B -，2–32 格" : p.length !== need ? `${ts}/4 的 ${GRID_NAME.get(SD.grid)}一小節是 ${need} 格，目前 ${p.length} 格會循環套用` : "";
+  const box = $("#sdPrev"), ppb = SD.grid / 4, spaced = ppb !== 2, q = ok ? p : "-";
+  const row = document.createElement("div"); row.className = "laneRow" + (spaced ? " sp" : ""); row.style.gridTemplateColumns = rowTemplate(ts, ppb, spaced);
+  for(let j = 0, k = 0; j < ts; j++){ if(j && spaced) row.appendChild(beatSpacer()); for(let i = 0; i < ppb; i++, k++) row.appendChild(makeSlot(k, ppb, [{sym: q[k % q.length]}], true, false)); }
+  box.textContent = ""; box.appendChild(row);
+}
+function sdResetState(){ $("#sdReset").disabled = !sdTargets().some(i => TL.sections[i].strum_user); }
+function sdApply(){
+  const p = $("#sdPat").value; if(!STRUM_PAT.test(p)) return;
+  const t = sdTargets(); setUserStrum(t, {pattern: p, grid: SD.grid}); $("#strumDlg").close();
+  toast((t.length > 1 ? `已套用到 ${t.length} 個段落` : "已套用") + modeHint());
+}
+function sdReset(){
+  const t = sdTargets(); if(!t.some(i => TL.sections[i].strum_user)) return;
+  setUserStrum(t, null); $("#strumDlg").close(); toast("已還原為自動" + modeHint());
+}
+$("#strumMode").addEventListener("click", e => { const b = e.target.closest("button"); if(b && !b.disabled) setStrumMode(b.dataset.mode); });
+$("#strumEdit").onclick = openStrumDlg;
+$("#sdSec").onchange = e => sdLoad(+e.target.value);
+$$("#strumDlg input[name=sdGrid]").forEach(x => x.onchange = () => {
+  SD.grid = +x.value; sdFillLib();
+  const inp = $("#sdPat"), lib = libFor(SD.grid);
+  if(lib.length && (!inp.value || STRUM_LIB.some(y => y.pattern === inp.value))) inp.value = lib[0][0].pattern;  // still a library value: follow
+  sdSyncLib(); sdUpdate();
+});
+$("#sdLib").onchange = e => { if(e.target.value === "__custom"){ $("#sdPat").focus(); return; } const x = STRUM_LIB[+e.target.value]; if(x){ $("#sdPat").value = x.pattern; sdUpdate(); } };
+$("#sdPat").addEventListener("input", e => { const v = e.target.value.toUpperCase().replace(/\s/g, ""); if(v !== e.target.value) e.target.value = v; sdSyncLib(); sdUpdate(); });
+$("#sdPat").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); sdApply(); } });
+$("#sdSameChk").onchange = sdResetState;
+$("#sdOk").onclick = sdApply; $("#sdReset").onclick = sdReset; $("#sdCancel").onclick = () => $("#strumDlg").close();
+$("#strumDlg").addEventListener("click", e => {   // a click on the backdrop closes it
+  if(e.target !== e.currentTarget) return; const r = e.currentTarget.getBoundingClientRect();
+  if(e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
+});
+$("#strumDlg").addEventListener("close", () => { if(D.sx) $("#strumEdit").focus(); });
+window.addEventListener("resize", () => { if(!D.sx) return; clearTimeout(D.rzT); D.rzT = setTimeout(() => { D.laneBar = -1; }, 80); });
+/* ==== end strum ui ==== */
+
 /* ============================================================ chord chart */
 function barText(b){
   const ch = b.chord_changes || [{at_beat:0, chord:b.chord}]; const n = b.beats.length;
@@ -535,8 +1013,10 @@ function barText(b){
 }
 function renderChart(){
   const box = $("#bars"); box.innerHTML = "";
-  const secStarts = new Map(); (TL.sections || []).forEach(s => {
+  const secStarts = new Map(), secMark = new Map(); (TL.sections || []).forEach((s, si) => {
     const bi = bsearch(TL.bars, s.start + 0.01, b => b.start); if(bi >= 0 && !secStarts.has(bi)) secStarts.set(bi, s.label || s.name);
+    const r = D.sx && D.secRes[si];   // strum ui: ✎ = your pattern, ◐ = a guess
+    if(r && bi >= 0 && !secMark.has(bi)) secMark.set(bi, r.source === "user" ? " ✎" : r.source === "auto" && r.level !== "high" ? " ◐" : "");
   });
   // lyric snippet per bar
   const words = []; D.lines.forEach(l => l.words.forEach(w => words.push(w)));
@@ -549,7 +1029,7 @@ function renderChart(){
     d.dataset.i = bi;
     const ch = b.chord_changes || [{chord:b.chord}];
     d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${dispChord(c.chord)}</span>`).join("")}</div>`
-      + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}</div>` : "");
+      + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}${secMark.get(bi) || ""}</div>` : "");
     d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
     box.appendChild(d);
   });
@@ -666,21 +1146,26 @@ function pluck(midi, when, gain, dur){
   const g = actx.createGain(); g.gain.setValueAtTime(gain, when); g.gain.setTargetAtTime(0, when + dur, 0.06);
   src.connect(g); g.connect(master); src.start(when); src.stop(when + dur + 0.5);
 }
-function noiseChuck(when){
+function noiseChuck(when, k = 1){
   const len = Math.floor(actx.sampleRate * 0.05), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
   for(let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.exp(-i / (len/5));
   const src = actx.createBufferSource(); src.buffer = buf; const bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.8;
-  const g = actx.createGain(); g.gain.value = 0.7; src.connect(bp); bp.connect(g); g.connect(master); src.start(when);
+  const g = actx.createGain(); g.gain.value = 0.7 * k; src.connect(bp); bp.connect(g); g.connect(master); src.start(when);
 }
 function playStrum(ev, when, rate){
-  const c = chordAt(ev.t + 0.001); if(!c || !parseChord(c.chord)) { if(ev.sym === "X") noiseChuck(when); return; }
+  const vk = finite(ev.vel) ? 0.5 + 0.5 * ev.vel : 1;   // detected strokes carry a relative velocity
+  const c = chordAt(ev.t + 0.001); if(!c || !parseChord(c.chord)) { if(ev.sym === "X") noiseChuck(when, vk); return; }
   const shape = shapeFor(c.chord); if(!shape) return;   // concert pitch, capo 0: sounds like the record
   const notes = shape.frets.map((f, s) => f < 0 ? null : OPEN_MIDI[s] + f).filter(x => x != null);
   const beatDur = 60 / (TL.tempo || 90) / rate;
-  if(ev.sym === "D") notes.forEach((m, k) => pluck(m, when + k * 0.011 / rate, 0.33, beatDur * 0.9));
-  else if(ev.sym === "U") notes.slice(-4).reverse().forEach((m, k) => pluck(m, when + k * 0.01 / rate, 0.22, beatDur * 0.5));
-  else if(ev.sym === "B") pluck(notes[0], when, 0.45, beatDur * 0.95);
-  else if(ev.sym === "X") noiseChuck(when);
+  if(ev.sym === "D" || ev.sym === "N") notes.forEach((m, k) => pluck(m, when + k * 0.011 / rate, 0.33 * vk, beatDur * (ev.grid === 16 ? 0.5 : 0.9)));
+  else if(ev.sym === "U") notes.slice(-4).reverse().forEach((m, k) => pluck(m, when + k * 0.01 / rate, 0.22 * vk, beatDur * 0.5));
+  else if(ev.sym === "B") pluck(notes[0], when, 0.45 * vk, beatDur * 0.95);
+  else if(ev.sym === "X") noiseChuck(when, vk);
+  else if(ev.sym === "P" && notes.length){   // one note of an arpeggio: low string -> high string -> back
+    const n = notes.length, per = Math.max(1, 2 * n - 2), m = (ev.pi || 0) % per;
+    pluck(notes[m < n ? m : per - m], when, 0.3 * vk, beatDur * 0.9);
+  }
 }
 function resetSynthCursor(){ synthIdx = Math.max(0, bsearch(D.strums, audio.currentTime - 0.001, s => s.t) + 1); }
 function scheduleSynth(t){
@@ -733,6 +1218,7 @@ function setTimeline(tl){
   D.lines = TL.lyrics.filter(l => l.words && l.words.length);
   D.edited = new Set(); D.loop = null; D.curLine = -2; D.curBar = -1; lastChordKey = "";
   if(!TL.sections) TL.sections = computeSections();
+  setupStrumUI();
   rebuildEvents(); rebuildStrums(); renderChart(); fillLoopSelects();
   $("#seek").max = TL.duration || 1;
   $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　調 <span class="k" id="keyLab" title="點擊修改調性">${esc(curKey() || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
@@ -740,6 +1226,10 @@ function setTimeline(tl){
   $("#keyLab").onclick = () => { const k = prompt("調性（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); TL.edited = true; setMeta(); } };
   if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
   syncPatternUI(); updateTransposeUI();
+  if(D.sx){   // strum ui: sections fall back to the (possibly just adopted) default pattern
+    rebuildStrums(); renderChart();
+    const a = TL.strum_analysis; if(a && NOTE_SONG.has(a.reason)) toast(NOTE_SONG.get(a.reason));
+  }
 }
 function setMeta(){ const k = $("#keyLab"); if(k) k.textContent = curKey(); lastChordKey = ""; }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -751,6 +1241,7 @@ function checkTL(tl){
     const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
   }
   if(tl.strum != null && !/^[DUBX-]{2,16}$/i.test(String(tl.strum))) delete tl.strum;
+  checkStrum(tl);
   return tl;
 }
 /* ?audio= / ?timeline= may only point at this server, never at another site */
@@ -827,10 +1318,11 @@ $("#editBtn").onclick = () => { const on = document.body.classList.toggle("editi
 $("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - S.latency/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
 $("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
 $("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); applyEdit(); } });
-$("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); };
+$("#expJson").onclick = () => { if(!TL) return; const out = Object.assign({}, TL); download(`${stemName()}.timeline.json`, JSON.stringify(out, null, 1), "application/json"); D.strumDirty = false; };
 $("#expMst").onclick = () => { if(!TL) return; download(`${stemName()}.mst`, buildMst(), "text/plain"); };
 $("#openBtn").onclick = () => { $("#welcome").style.display = "flex"; haveAudio = false; loadStatus(); };
-$("#showLink").onclick = e => { e.currentTarget.href = "show.html" + location.search; };  // carry the current song
+$("#showLink").onclick = e => { e.currentTarget.href = "show.html" + location.search;   // carry the current song
+  if(D.strumDirty) toast("刷法的修改要先匯出 timeline.json，歌譜頁才看得到"); };
 $("#pickAudio").onclick = () => $("#fileAudio").click();
 $("#pickJson").onclick = () => $("#fileJson").click();
 $("#fileAudio").onchange = e => e.target.files[0] && loadAudioFile(e.target.files[0]);
@@ -845,8 +1337,11 @@ window.addEventListener("dragover", e => { e.preventDefault(); document.body.cla
 window.addEventListener("dragleave", e => { if(e.target === document.documentElement || e.clientX <= 0) document.body.classList.remove("drag"); });
 window.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drag"); handleFiles(e.dataTransfer.files); });
 window.addEventListener("keydown", e => {
-  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("#editDlg").open) return;
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("#editDlg").open || $("#strumDlg").open) return;
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if(e.code === "Space"){ e.preventDefault(); $("#play").click(); }
+  else if(TL && D.sx && plain && (e.key === "m" || e.key === "M")) cycleStrumMode();
+  else if(TL && D.sx && plain && (e.key === "s" || e.key === "S")){ e.preventDefault(); openStrumDlg(); }
   else if(e.key === "ArrowLeft"){ audio.currentTime = Math.max(0, audio.currentTime - 5); resetSynthCursor(); }
   else if(e.key === "ArrowRight"){ audio.currentTime = audio.currentTime + 5; resetSynthCursor(); }
   else if(TL && (e.key === "[" || e.key === "]")){

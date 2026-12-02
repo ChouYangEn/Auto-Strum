@@ -318,3 +318,11 @@ A5 = htdemucs_6s 分離 + 刷點偵測 + 段落歸納（`analysis.seconds.A5_str
 - timeline 是不可信的輸入（可能是使用者從別處載入的檔案）：刷法字串顯示前要先用 `^[DUXB-]{1,64}$` 之類的規則檢查、數值欄位檢查型別與範圍，與 `checkTL()` 處理頂層 `strum` 的方式相同，避免 XSS（見 [security.md](security.md)）。
 - 段落刷法要和 `sections[]` 的時間範圍對應：小節屬於 `start <= bar.start < end` 的段落（`grid.section_bars`）。
 - `.mst` 目前仍只寫頂層 `strum:`；要不要把段落刷法寫進 `.mst`（例如註解行）由匯出軌道決定，格式定案後補在本文件。
+
+### 播放器與歌譜頁的呈現（`feat/strum-ui`，設計見 [plans/2026-12-strum-ui-design.md](plans/2026-12-strum-ui-design.md)）
+
+- **驗證**：`player.html` 與 `show.html` 各有一份相同的 `checkStrum()`（由 `checkTL()` 呼叫），先把上面所有欄位洗成已知的型別與值域（刷法 `^[DUXB-]{2,32}$`、小節刷法 `{1,64}`、`grid` ∈ 8/12/16、列舉值白名單、數值夾範圍、越界或格子編號不對的刷點丟掉、每小節最多 96 個刷點），之後才顯示或計算；不合格的值就地刪除或改成預設值，所以也不會出現在匯出的檔案裡。`strum_analysis.error` 與其他沒列出的欄位只保留、不讀取。
+- **顯示規則**：兩頁的 `resolveSectionStrum()` 與 `strum_pattern.resolve_section_strum` 一致；退路用的是播放器**目前的**歌曲預設刷法（`show.html` 用頂層 `strum`）。
+- **播放器**：沒有 `strum_analysis`、也沒有任何 `strum_user` 的 timeline 畫面與行為完全不變。有的話刷法面板多出三種模式（段落（預設）／實際刷點（實驗，只在 `source == "guitar_stem"` 時可用）／固定＝舊行為），記在 `autostrum.settings` 的 `strumMode`；格線照該段的 `grid` 排（JS 的 `barSlots()` 與 `grid.bar_slots()` 由 E2E 逐格比對），16 分在手機上折成兩列。「✎ 改這段」寫入 `sections[i].strum_user`（一律物件形式，可同時套用到同名段落、可還原），隨「匯出 timeline.json」保存；`.mst` 不受影響。
+- **樣式庫**：播放器的 `STRUM_LIB` 是 `autostrum/strum_presets.py` 的 `PRESETS` 的 JS 複本（同序，`ts` 在 JS 叫 `beats`），`tests/player_e2e.py` 的 P-20 逐項比對；改樣式庫要兩邊一起改。
+- **歌譜頁**：段名旁小字顯示「你改的」或「自動」採用的刷法（16 分／三連音、推測、你改的會加標記；退回預設的段落不顯示），工具列「刷法」可關（列印照開關）；放映模式與觀眾視窗不顯示任何刷法。

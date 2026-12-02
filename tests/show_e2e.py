@@ -463,6 +463,164 @@ try:
     check("picking a library song loads it", js("return !!TL && haveAudio && SHEET.lines.length") == len(LINES))
     httpd.shutdown()
     shutil.rmtree(srv_dir, ignore_errors=True)
+
+    # ---- strum ui (docs/plans/2026-12-strum-ui-design.md 6.2)
+    drv.get_log("browser")  # drop the http part's messages (favicon 404)
+    HAS_STRUM = "strum_analysis" in TL
+    tmpd = shots / "_strum_ui"
+    tmpd.mkdir(parents=True, exist_ok=True)
+    _n = [0]
+
+    def write_tl(obj):
+        _n[0] += 1
+        p = tmpd / f"t{_n[0]}.timeline.json"
+        p.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+        return p
+
+    def load_show(path, with_audio=False, clear=False):
+        drv.get((ROOT / "show.html").as_uri())
+        if clear:
+            js("localStorage.clear()")
+            drv.get((ROOT / "show.html").as_uri())
+        js("window.__errs = []; window.addEventListener('error', e => __errs.push(String(e.message)));"
+           "document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=false)")
+        drv.find_element(By.ID, "fileJson").send_keys(str(path))
+        if with_audio:
+            drv.find_element(By.ID, "fileAudio").send_keys(str(audio))
+        for _ in range(60):
+            if js("return !!TL && !!SHEET" + (" && audio.readyState >= 1" if with_audio else "")):
+                break
+            time.sleep(0.1)
+        js("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=true)")
+        frames(2)
+
+    SST = """return [...document.querySelectorAll('#sheet .grp')].map(g => { const h = g.querySelector('h3'), s = h && h.querySelector('.sst');
+        return {name: g.dataset.name, kind: g.dataset.kind, label: h ? h.firstChild.textContent : null, sst: s ? s.textContent : null,
+          vis: !!s && s.getClientRects().length > 0}; })"""
+
+    def grp(rows, name):
+        return next((g for g in rows if g["name"] == name and g["label"]), None)
+
+    def strip_strum(tl):
+        t = json.loads(json.dumps(tl))
+        t.pop("strum_analysis", None)
+        for s in t.get("sections", []):
+            s.pop("strum", None)
+            s.pop("strum_user", None)
+        for b in t["bars"]:
+            b.pop("strum", None)
+        return t
+
+    def old_sheet(path, label):
+        """S-06: a timeline without strum analysis renders exactly as before."""
+        load_show(path, clear=True)
+        old = json.loads(Path(path).read_text(encoding="utf-8"))
+        meta = js("return document.querySelector('#sMeta').textContent")
+        check(f"S-06 old timeline ({label}): no .sst, no 刷法 button, header says 刷法, sheetMst() == build_mst()",
+              js("return document.querySelectorAll('.sst').length") == 0 and js("return document.querySelector('#strumBtn').getClientRects().length") == 0
+              and ("刷法" in meta) == bool(old.get("strum")) and "預設刷法" not in meta and js("return sheetMst()") == build_mst(old), meta)
+
+    if not HAS_STRUM:
+        print("  (strum ui: old timeline -> only S-06; run with tests/data/strum_fixture.timeline.json for S-01..S-12)")
+        old_sheet(tl_path, tl_path.name)
+    else:
+        viewport(1280, 900)
+        load_show(tl_path, with_audio=True, clear=True)
+        rows = js(SST)
+        v, p, c = grp(rows, "Verse"), grp(rows, "Pre-Chorus"), grp(rows, "Chorus")
+        check("S-01 section patterns next to the section names", v and "D-DU-UDU" in (v["sst"] or "") and p and "16分" in (p["sst"] or "")
+              and "推測" in p["sst"] and c and "D-DU-UDU" in (c["sst"] or "") and "你改的" in c["sst"] and "三連音" not in c["sst"], str(rows))
+        intro = next((g for g in rows if g["label"] == "Intro"), None)
+        check("S-02 preset sections show nothing (Bridge, Outro, Intro)", all(g["sst"] is None for g in rows if g["name"] in ("Bridge", "Outro", "Intro"))
+              and intro is not None and intro["sst"] is None, str(rows))
+        meta = js("return document.querySelector('#sMeta').textContent")
+        check("S-03 header: 預設刷法 + the song's pattern", "預設刷法" in meta and TL["strum"] in meta, meta)
+        # S-12
+        li = next(i for i, l in enumerate(LINES) if l.get("section") == "Pre-Chorus")
+        drv.find_elements(By.CSS_SELECTOR, "#sheet .lyl")[li].click()
+        t = js("return audio.currentTime")
+        frames(3)
+        check("S-12 click-to-seek / live line unaffected (.sst outside rows)", js("return document.querySelectorAll('.row .sst').length") == 0
+              and abs(t - (LINES[li]["words"][0]["start"] - 0.15)) < 0.05
+              and js("return document.querySelectorAll('#sheet .lyl')[arguments[0]].classList.contains('live')", li), f"t={t:.2f}")
+        js("window.scrollTo(0, 0)")
+        b0 = js("const b = document.querySelector('#strumBtn'); return [b.getClientRects().length > 0, b.classList.contains('on')]")
+        js("document.querySelector('#strumBtn').click()")
+        off = js("return [document.querySelector('#sheet').classList.contains('nostrum'), [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)]")
+        load_show(tl_path)
+        kept = js("return [document.querySelector('#sheet').classList.contains('nostrum'), document.querySelector('#strumBtn').classList.contains('on')]")
+        js("document.querySelector('#strumBtn').click()")
+        back = js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)")
+        check("S-04 刷法 toggle hides / shows the patterns and is remembered", b0 == [True, True] and off == [True, False] and kept == [True, False] and back,
+              f"{b0} {off} {kept} {back}")
+        js("document.querySelector('#chordsBtn').click()")
+        nc = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
+        js("document.querySelector('#chordsBtn').click()")
+        check("S-05 chords off hides the patterns too", nc is False and js("return [...document.querySelectorAll('.sst')].every(e => e.getClientRects().length > 0)"))
+        js("window.scrollTo(0, 0)")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_1280x900.png"))
+        # S-07
+        js("window.__msgs = []; window.__send = send; send = m => { __msgs.push(Object.keys(m).sort()); __send(m); };")
+        js("document.querySelector('#projBtn').click(); if(!P.chords) document.querySelector('#pChords').click();")
+        leaks = []
+        for i in range(js("return SLIDES.length")):
+            js("gotoSlide(arguments[0])", i)
+            txt = js("return document.querySelector('#proj').textContent")
+            if js("return document.querySelectorAll('#proj .sst').length") or any(x in txt for x in ("D-DU", "16分", "推測", "你改的", "三連音")):
+                leaks.append((i, txt[:60]))
+        js("pushTL(); pushState()")
+        keys = js("return __msgs")
+        js("send = __send")
+        key(Keys.ESCAPE)
+        check("S-07 projection has no strum content; message fields unchanged", not leaks
+              and all(k in (["blank", "capo", "chords", "idx", "kara", "lps", "mode", "preview", "theme", "transpose", "type"], ["tl", "type"]) for k in keys)
+              and ["tl", "type"] in keys, f"{leaks[:2]} {keys[:3]}")
+        # S-08
+        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})
+        pr = js("""return [...document.querySelectorAll('.sst')].map(e => { const r = e.getBoundingClientRect(), g = e.closest('.grp').getBoundingClientRect();
+            return [e.getClientRects().length > 0, getComputedStyle(e).color, r.right <= g.right + 1]; })""")
+        js("document.querySelector('#strumBtn').click()")
+        pr_off = js("return [...document.querySelectorAll('.sst')].some(e => e.getClientRects().length > 0)")
+        js("document.querySelector('#strumBtn').click()")
+        drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": ""})
+        check("S-08 print: patterns printed dark grey inside their column, and follow the 刷法 switch",
+              pr and all(x[0] and x[1] == "rgb(51, 51, 51)" and x[2] for x in pr) and pr_off is False, f"{pr} {pr_off}")
+        # S-10
+        js("document.querySelector('#colsBtn').click()")
+        frames(2)
+        c2 = js("""return [...document.querySelectorAll('.sst')].map(e => { const h = e.closest('h3'), g = e.closest('.grp'), row = g.querySelector('.row');
+            const r = e.getBoundingClientRect(), gr = g.getBoundingClientRect(), hr = h.getBoundingClientRect(), rr = row.getBoundingClientRect();
+            return [r.right <= gr.right + 1, Math.abs(rr.left - hr.left) < 30 && rr.top >= hr.top]; })""")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_2col_1280x900.png"))
+        js("document.querySelector('#colsBtn').click()")
+        check("S-10 two columns: patterns stay in their column, heading stays with its first line", js("return getComputedStyle(document.querySelector('#sheet')).columnCount") in ("1", "auto")
+              and c2 and all(a and b for a, b in c2), str(c2))
+        # S-09
+        js("window.scrollTo(0, 0)")
+        viewport(390, 844)
+        frames(2)
+        m9 = js("""const m = document.querySelector('main').getBoundingClientRect();
+            return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.sst')].every(e => e.getBoundingClientRect().right <= m.right + 1)]""")
+        drv.save_screenshot(str(shots / f"{prefix}_strum_leadsheet_mobile_390x844.png"))
+        check("S-09 mobile 390x844: no horizontal overflow, patterns wrap inside main", m9 == [True, True], str(m9))
+        viewport(1280, 900)
+        # S-11
+        IMG = '<img src=x onerror="document.body.dataset.pwned=1">'
+        bad = json.loads(tl_path.read_text(encoding="utf-8"))
+        vi = next(i for i, s in enumerate(bad["sections"]) if s["name"] == "Verse")
+        bad["sections"][vi]["strum"]["pattern"] = IMG
+        load_show(write_tl(bad))
+        rows = js(SST)
+        check("S-11 hostile pattern: no element injected, no .sst for that section, no JS error",
+              js("return document.querySelectorAll('img').length") == 0 and not js("return document.body.dataset.pwned || null")
+              and grp(rows, "Verse")["sst"] is None and grp(rows, "Pre-Chorus")["sst"] and not js("return __errs"), str(rows))
+        # S-06
+        out_tl = ROOT / "tests" / "out" / "test_song.timeline.json"
+        old_path = out_tl if out_tl.exists() and "strum_analysis" not in json.loads(out_tl.read_text(encoding="utf-8")) else write_tl(strip_strum(TL))
+        old_sheet(old_path, old_path.name)
+    errs = [l for l in drv.get_log("browser") if l["level"] == "SEVERE" and l.get("source") != "intervention"]
+    check("strum ui: no severe console errors", not errs, str(errs)[:300])
+    shutil.rmtree(tmpd, ignore_errors=True)
 finally:
     drv.quit()
 
