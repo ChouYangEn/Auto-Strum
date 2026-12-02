@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>AutoStrum 匯出</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--bad:#ff6b6b;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{line-height:1.5}
+[hidden]{display:none !important}
+button,select,input,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  padding:6px 12px;cursor:pointer;text-decoration:none;color:var(--fg);font-size:14px;line-height:1.4;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--faint)}
+button:disabled,.btn.off{opacity:.4;cursor:default;pointer-events:none}
+button.primary,.btn.primary{background:var(--hl);color:#1a1205;border-color:var(--hl);font-weight:700}
+.btn.go{background:var(--ok);color:#06210f;border-color:var(--ok);font-weight:700}
+input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
+input[type=text]:focus,input[type=number]:focus,select:focus{outline:none;border-color:var(--hl)}
+a{color:var(--cool)}
+code{font-family:var(--mono);font-size:.92em;background:#0c0d10;border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header nav{display:flex;gap:8px}
+header nav a{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;white-space:nowrap}
+header nav a:hover{border-color:var(--faint)}
+header nav a.cur{border-color:var(--hl);color:var(--hl)}
+
+main{max-width:1240px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.secHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.secHead h2{margin:0;font-size:16px;font-weight:700}
+.secHead .sp{flex:1}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row + .row{margin-top:8px}
+.row .grow{flex:1;min-width:200px}
+.lab{color:var(--dim);font-size:13px}
+.note{color:var(--faint);font-size:12px;margin-top:8px}
+.err{color:var(--bad);font-size:13px;margin-top:6px;word-break:break-word}
+.err:empty{display:none}
+.okmsg{color:var(--ok);font-size:13px;margin-top:6px;word-break:break-word}
+.okmsg:empty{display:none}
+.okmsg a{margin-left:8px}
+.badge{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 7px;color:var(--faint);line-height:1.6;white-space:nowrap}
+.badge.on{color:var(--ok);border-color:#2f5b40}
+.badge.warn{color:var(--warn);border-color:#5e4f2c}
+.empty{color:var(--faint);font-size:14px;padding:8px 2px}
+
+.banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
+.banner b{color:#fff}
+.banner ol{margin:8px 0 0;padding-left:22px}
+
+/* song */
+#songSel{flex:1;min-width:0;max-width:100%}
+#songMeta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#titleIn{flex:1;min-width:180px}
+#srcText b{color:var(--fg);font-weight:600}
+
+/* columns */
+.cols{display:grid;grid-template-columns:420px minmax(0,1fr);gap:14px;align-items:start}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:-6px 0 12px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--dim);font-size:15px}
+.tab:hover{color:var(--fg)}
+.tab.cur{color:var(--hl);border-bottom-color:var(--hl);font-weight:700}
+.tab .n{font-size:11px;color:var(--faint);margin-left:4px}
+.lockBox{border:1px dashed #5e4f2c;background:rgba(231,194,125,.06);color:var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lockBox .sp{flex:1}
+.fmtList{display:grid;gap:6px}
+.fmt{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer}
+.fmt:hover{border-color:var(--faint)}
+.fmt.sel{border-color:var(--hl);box-shadow:0 0 0 1px rgba(255,181,71,.2)}
+.fmt.off{cursor:default;opacity:.6}
+.fmt input{margin:0;accent-color:var(--hl)}
+.fmt .fl{font-weight:700;white-space:nowrap}
+.fmt .fd{color:var(--dim);font-size:12.5px;min-width:0}
+.inst{font-size:12px;color:var(--dim);margin:-2px 2px 4px 30px;word-break:break-all}
+details.adv{margin-top:8px}
+details.adv > summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 2px}
+details.adv .fmtList{margin-top:6px}
+.emptyTab{color:var(--faint);font-size:14px;padding:6px 2px}
+
+#optForm{margin-top:14px;display:grid;gap:12px}
+.optSec{display:grid;gap:8px}
+.optSec h4{margin:0;font-size:13px;color:var(--dim);font-weight:600;border-top:1px solid var(--line);padding-top:10px}
+.opt{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;align-items:center}
+.opt .ol{color:var(--fg);font-size:14px}
+.opt .oc{min-width:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.opt .oc select,.opt .oc input[type=text]{width:100%}
+.opt .oc input[type=number]{width:7em}
+.opt .oh{grid-column:2;color:var(--faint);font-size:12px;line-height:1.4}
+.opt.wide{grid-template-columns:minmax(0,1fr)}
+.opt.wide .oh{grid-column:1}
+label.chk{display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-size:14px}
+label.chk input{accent-color:var(--hl);width:16px;height:16px;margin:0}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{position:relative;cursor:pointer}
+.seg label input{position:absolute;opacity:0;pointer-events:none}
+.seg label span{display:block;padding:5px 12px;font-size:14px;background:var(--panel2);border-right:1px solid var(--line);white-space:nowrap}
+.seg label:last-child span{border-right:0}
+.seg label input:checked + span{background:var(--hl);color:#1a1205;font-weight:700}
+.seg label input:focus-visible + span{outline:2px solid var(--cool);outline-offset:-2px}
+.seg label.dis{cursor:default;opacity:.45}
+
+.actions{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.actions .row .primary{padding:8px 18px;font-size:15px}
+.fname{font-size:12px;color:var(--dim);margin-top:8px;word-break:break-all}
+.fbLink{margin-top:6px;font-size:13px}
+
+/* jobs */
+.job{margin-top:10px}
+.job .jl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line);flex:1;min-width:100px}
+.prog > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hl),var(--hl2));transition:width .3s}
+.prog.err > i{background:var(--bad)}
+.prog.ok > i{background:var(--ok)}
+.jobst{font-size:13px;color:var(--dim);min-width:4em;text-align:right;font-variant-numeric:tabular-nums}
+.jmsg{margin-top:4px;font-size:12px;word-break:break-all}
+.jmsg:empty{display:none}
+details.jlog > summary{cursor:pointer;color:var(--dim);font-size:12px;margin-top:4px}
+pre.log{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0 0;font-size:12px;line-height:1.5;
+  color:#b9bec6;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:var(--mono)}
+
+/* preview */
+#pvPanel{position:sticky;top:62px;display:flex;flex-direction:column;gap:10px}
+.pvHead{display:flex;align-items:center;gap:8px;min-width:0}
+#pvTitle{flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--hl);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+#pvToggle{display:none}
+#pvBody{min-height:240px;max-height:calc(100vh - 150px);overflow:auto;border-radius:8px}
+#pvBody pre{margin:0;background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-family:var(--mono);font-size:13px;
+  line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#dcd8d0;min-height:240px}
+#pvBody iframe{display:block;width:100%;height:calc(100vh - 170px);min-height:360px;border:0;border-radius:8px;background:#fff}
+#pvBody audio{width:100%;margin:8px 0}
+#pvBody img{max-width:100%;border-radius:8px;background:#fff}
+.pvNone{color:var(--dim);font-size:14px;padding:30px 12px;text-align:center;border:1px dashed var(--line);border-radius:8px}
+.pvErr{color:var(--bad);font-size:14px;padding:18px 12px;border:1px dashed #6b2f2f;border-radius:8px}
+.pvNote{color:var(--faint);font-size:12px;margin-top:6px}
+.slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.slide{position:relative;aspect-ratio:16/9;background:#000;color:#fff;border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;text-align:center;padding:10px 8px;font-family:"Microsoft JhengHei",var(--font);font-weight:700;
+  font-size:13px;line-height:1.35;overflow:hidden;word-break:break-word}
+.slide.white{background:#fff;color:#000}
+.slide .sl{position:absolute;top:3px;left:6px;font-size:9px;font-weight:400;opacity:.55}
+
+/* package */
+#chips{display:flex;flex-wrap:wrap;gap:6px;min-height:30px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;background:var(--panel2);font-size:13px;max-width:100%}
+.chip .ct{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.chip button{border:0;background:none;padding:2px 7px;border-radius:999px;color:var(--dim)}
+.chip button:hover{color:var(--bad);background:var(--panel)}
+#presetRow{margin-top:10px}
+#presetRow button{font-size:13px;padding:5px 10px}
+
+#mobBar{display:none}
+
+@media (max-width:999px){
+  .cols{grid-template-columns:minmax(0,1fr)}
+  #pvPanel{position:static}
+  #pvToggle{display:inline-flex}
+  #pvPanel:not(.open) #pvBody{display:none}
+  #pvBody{max-height:none}
+  #pvBody iframe{height:70vh}
+  #dlBtn{display:none}
+  #mobBar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:6;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(17,19,22,.96);border-top:1px solid var(--line)}
+  #mobBar .primary{flex:1;justify-content:center;padding:10px 12px;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+  main{padding-bottom:90px}
+}
+@media (max-width:640px){
+  header{padding:8px 10px;flex-wrap:wrap;gap:8px}
+  header .meta{display:none}
+  header nav{margin-left:auto;gap:5px}
+  header nav a{padding:5px 8px;font-size:13px}
+  main{padding:10px 10px 90px;gap:10px}
+  .panel{padding:12px}
+  .row .grow,#titleIn{min-width:0;flex-basis:100%}
+  .opt{grid-template-columns:minmax(0,1fr)}
+  .opt .oh{grid-column:1}
+  .fmt{grid-template-columns:auto auto minmax(0,1fr)}
+  .fmt .badge{grid-column:2 / -1;justify-self:start}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta">匯出：歌譜・歌詞・音檔</div>
+  <nav>
+    <a href="index.html">首頁</a>
+    <a href="player.html" id="navPlayer">播放器</a>
+    <a href="show.html" id="navShow">歌譜／放映</a>
+    <a href="export.html" class="cur">匯出</a>
+  </nav>
+</header>
+
+<main>
+  <div class="banner" id="noServer" hidden>
+    <b>請用 start.bat 啟動</b>：匯出頁需要本機伺服器才能讀取曲庫、產生檔案。
+    <ol>
+      <li>到 AutoStrum 資料夾，雙擊 <code>start.bat</code>（會開一個黑色視窗＝伺服器，請不要關）。</li>
+      <li>瀏覽器會自動打開 <code>http://127.0.0.1:8765/</code>；沒有的話手動貼上這個網址，再按上方的「匯出」。</li>
+    </ol>
+    <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
+  </div>
+
+  <section class="panel" id="songPanel">
+    <div class="secHead"><h2>歌曲</h2><span class="sp"></span><span id="songMeta"></span></div>
+    <div class="row">
+      <select id="songSel" aria-label="選歌"><option value="">載入曲庫中…</option></select>
+    </div>
+    <div id="songBox" hidden>
+      <div class="row">
+        <label class="lab" for="titleIn">歌名（用在檔名與標題）</label>
+        <input type="text" id="titleIn" maxlength="120" autocomplete="off" spellcheck="false">
+        <button id="titleReset" hidden title="改回 YouTube 影片標題">↺ 還原影片標題</button>
+      </div>
+      <div class="row" id="srcRow">
+        <span class="lab">和弦來源：</span><span id="srcText" class="lab"></span>
+        <button id="uploadBtn" title="播放器改過和弦後匯出的 timeline.json，換上來就會用在所有匯出（原分析結果會備份）">改用修正過的 timeline.json…</button>
+        <button id="restoreBtn" hidden>↺ 還原分析結果</button>
+        <input type="file" id="tlFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="err" id="songErr"></div>
+    <div class="okmsg" id="songMsg"></div>
+    <p class="note">匯出的歌詞、歌譜與音檔仍屬原著作權人；聚會中使用請確認教會的 CCLI 等授權。</p>
+  </section>
+
+  <section class="panel" id="emptyBox" hidden>
+    <div class="empty">還沒有歌曲：先到首頁貼 YouTube 網址下載一首。</div>
+    <a class="btn primary" href="index.html#new">回首頁新增歌曲</a>
+  </section>
+
+  <div class="cols" id="cols" hidden>
+    <section class="panel" id="optPanel">
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div class="lockBox" id="lockBox" hidden><span id="lockText"></span><span class="sp"></span><a class="btn" id="goWs" href="index.html">前往工作區</a></div>
+      <div class="fmtList" id="fmtList"></div>
+      <details class="adv" id="advBox" hidden><summary>進階</summary><div class="fmtList" id="advList"></div></details>
+      <div id="optForm"></div>
+      <div class="actions">
+        <div class="row">
+          <button class="primary" id="dlBtn">下載</button>
+          <button id="addBtn">＋ 加入打包清單</button>
+        </div>
+        <div class="fname" id="fname"></div>
+        <div class="job" id="dlJob" hidden>
+          <div class="row"><span class="jl lab"></span><div class="prog"><i></i></div><span class="jobst"></span><button class="cancel">取消</button></div>
+          <div class="jmsg lab"></div>
+          <details class="jlog"><summary>顯示記錄</summary><pre class="log"></pre></details>
+        </div>
+        <div class="okmsg" id="dlMsg"></div>
+        <div class="err" id="dlErr"></div>
+        <div class="row" id="retryRow" hidden><button id="retryBtn">再試一次</button></div>
+        <div class="fbLink" id="fbLink" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel" id="pvPanel">
+      <div class="pvHead">
+        <span id="pvTitle">預覽</span>
+        <span class="spin" id="pvSpin" hidden></span>
+        <button id="pvRefresh" title="重新產生預覽">⟳</button>
+        <button id="pvToggle">看預覽</button>
+      </div>
+      <div id="pvBody"></div>
+    </section>
+  </div>
+
+  <section class="panel" id="pack" hidden>
+    <div class="secHead">
+      <h2>打包清單</h2><span class="lab" id="packCount"></span>
+      <span class="sp"></span>
+      <button class="primary" id="zipBtn" disabled>下載 ZIP</button>
+    </div>
+    <div id="chips"></div>
+    <div class="row" id="presetRow" hidden><span class="lab">常用組合：</span></div>
+    <div class="job" id="zipJob" hidden>
+      <div class="row"><span class="jl lab"></span><div class="prog"><i></i></div><span class="jobst"></span><button class="cancel">取消</button></div>
+      <div class="jmsg lab"></div>
+      <details class="jlog"><summary>顯示記錄</summary><pre class="log"></pre></details>
+    </div>
+    <div class="okmsg" id="zipMsg"></div>
+    <div class="err" id="zipErr"></div>
+  </section>
+
+  <div id="mobBar"><button class="primary" id="mobDl">下載</button><button id="mobAdd">＋ 打包</button></div>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDur = t => { if(t == null || isNaN(t)) return ""; t = Math.round(t); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("autostrum.export." + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("autostrum.export." + k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ============================================================ key names (same tables as player.html / show.html) */
+const BASEPC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const MAJ_KEYS = ["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const MIN_KEYS = ["Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+const QMAP = {"":"","maj":"","major":"","5":"","6":"","add9":"","add2":"","aug":"","+":"",
+  "m":"m","min":"m","-":"m","m6":"m","madd9":"m","dim":"m","°":"m","o":"m","mmaj7":"m","dim7":"m",
+  "7":"7","9":"7","11":"7","13":"7","dom7":"7","maj7":"maj7","maj9":"maj7","M7":"maj7","Δ":"maj7","Δ7":"maj7",
+  "m7":"m7","min7":"m7","m9":"m7","m11":"m7","m7b5":"m7","ø":"m7","hdim7":"m7",
+  "sus4":"sus4","sus":"sus4","7sus4":"sus4","sus2":"sus2","2":"sus2"};
+const mod12 = n => ((n % 12) + 12) % 12;
+function notePc(s){
+  if(!s) return null; const b = BASEPC[s[0].toUpperCase()]; if(b == null) return null;
+  let pc = b; for(const ch of s.slice(1)){ if(ch==="#"||ch==="♯") pc++; else if(ch==="b"||ch==="♭") pc--; else break; }
+  return mod12(pc);
+}
+function simplifyQ(q){
+  q = (q||"").trim(); if(Object.prototype.hasOwnProperty.call(QMAP, q)) return QMAP[q]; const k = q.toLowerCase(); if(Object.prototype.hasOwnProperty.call(QMAP, k)) return QMAP[k];
+  if(k.includes("sus")) return k.includes("2") ? "sus2" : "sus4";
+  if(k.startsWith("maj")) return /7|9|11|13/.test(k) ? "maj7" : "";
+  if(k.startsWith("m")) return /7|9|11|13/.test(k) ? "m7" : "m";
+  if(/^(7|9|11|13)/.test(k)) return "7";
+  return "";
+}
+function transposeKey(key, n){
+  const m = String(key || "").trim().split("/")[0].match(/^([A-Ga-g])([#b♯♭]?)(.*)$/); if(!m) return key || "";
+  const root = notePc(m[1].toUpperCase() + m[2]), q = simplifyQ(m[3]), r = mod12(root + n);
+  return (q === "m" || q === "m7") ? MIN_KEYS[r] : MAJ_KEYS[r];
+}
+
+/* ============================================================ server */
+async function api(path, body){
+  const opt = body === undefined ? {cache:"no-store"} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+function serverDown(why){
+  $("#noServer").hidden = false;
+  $("#noServerWhy").textContent = why ? "（" + why + "）" : "";
+  $("#songSel").innerHTML = '<option value="">需要本機伺服器</option>'; $("#songSel").disabled = true;
+}
+
+/* ============================================================ state */
+const ST = {lib: [], slug: null, info: null, tab: store.get("tab", "sheet"), sel: store.get("sel", {}), vals: {},
+  pack: [], pv: null, pvSeq: 0, pvTimer: 0, lastAction: null, pvOpen: false};
+const fmtById = id => ST.info ? ST.info.formats.find(f => f.id === id) || null : null;
+const groupOf = id => ST.info ? ST.info.groups.find(g => g.id === id) : null;
+function cur(){ const f = fmtById(ST.sel[ST.tab]); return f && f.group === ST.tab && f.available ? f : null; }
+const apiBase = () => "/api/export/" + encodeURIComponent(ST.slug);
+
+/* option values: defaults + remembered (persist) + this visit; transpose / capo are never remembered */
+function validVal(o, v){
+  switch(o.type){
+    case "bool": return typeof v === "boolean";
+    case "choice": return (o.choices || []).some(c => c.value === v && !c.disabled);
+    case "text": return typeof v === "string" && v.length <= (o.maxlen || 200);
+    case "int": case "transpose": case "capo":
+      return Number.isInteger(v) && (o.min == null || v >= o.min) && (o.max == null || v <= o.max)
+        && (o.type !== "int" || !o.choices || o.choices.some(c => c.value === v));
+  }
+  return false;
+}
+function vals(f){
+  if(!ST.vals[f.id]){
+    const saved = (store.get("opts", {}) || {})[f.id] || {}, v = {};
+    for(const o of f.options) v[o.id] = (o.persist && o.id in saved && validVal(o, saved[o.id])) ? saved[o.id] : o.default;
+    ST.vals[f.id] = v;
+  }
+  return ST.vals[f.id];
+}
+function setVal(f, o, v){
+  vals(f)[o.id] = v;
+  if(o.persist){ const all = store.get("opts", {}) || {}; (all[f.id] = all[f.id] || {})[o.id] = v; store.set("opts", all); }
+}
+function qs(f, v){
+  v = v || vals(f); const p = new URLSearchParams();
+  for(const o of f.options){ const x = v[o.id]; if(x !== undefined) p.set(o.id, typeof x === "boolean" ? (x ? "1" : "0") : String(x)); }
+  const s = p.toString(); return s ? "?" + s : "";
+}
+const shown = (o, v) => { const w = o.when; if(!w) return true; const x = v[w.id];
+  if("eq" in w) return x === w.eq; if("ne" in w) return x !== w.ne; if("in" in w) return (w.in || []).includes(x); return true; };
+function keySuffix(f, v){  // "（E, Capo 3）" for formats with transpose / capo
+  const key = ST.info && ST.info.song.key; if(!key || !f.options.some(o => o.type === "transpose")) return "";
+  return `（${transposeKey(key, v.transpose || 0)}${v.capo ? `, Capo ${v.capo}` : ""}）`;
+}
+
+/* ============================================================ library + song */
+function renderSongSel(){
+  const sel = $("#songSel");
+  if(!ST.lib.length){ sel.innerHTML = '<option value="">（曲庫是空的）</option>'; sel.disabled = true; return; }
+  sel.disabled = false;
+  sel.innerHTML = '<option value="">選一首歌…</option>' + ST.lib.map(e =>
+    `<option value="${esc(e.slug)}">${esc(e.title)}${e.timeline ? "" : "（未分析）"}</option>`).join("");
+  sel.value = ST.slug || "";
+}
+$("#songSel").addEventListener("change", e => { if(e.target.value) loadSong(e.target.value); });
+
+async function loadSong(slug, wantFmt){
+  const changed = slug !== ST.slug;
+  ST.slug = slug;
+  if(changed){ ST.vals = {}; ST.pack = []; ST.pv = null; clearMsgs(); $("#dlJob").hidden = true; $("#zipJob").hidden = true; }
+  const url = "export.html?slug=" + encodeURIComponent(slug) + (wantFmt ? "&fmt=" + encodeURIComponent(wantFmt) : "");
+  if(location.search !== url.slice(11)) history.replaceState(null, "", url);
+  $("#songSel").value = slug;
+  try{ ST.info = await api(apiBase()); }
+  catch(e){ if(ST.slug === slug){ $("#songErr").textContent = "讀不到這首歌：" + e.message; $("#cols").hidden = true; $("#songBox").hidden = true; } return; }
+  if(ST.slug !== slug) return;
+  $("#songErr").textContent = "";
+  const wf = wantFmt && fmtById(wantFmt);
+  if(wf){ ST.tab = wf.group; if(wf.available) ST.sel[wf.group] = wf.id; }
+  if(!groupOf(ST.tab)) ST.tab = ST.info.groups[0].id;
+  renderSong(); renderTabs(); renderFormats(); renderPack();
+  $("#cols").hidden = false;
+}
+async function reloadInfo(){  // after title / timeline changes: keep the selection and options
+  try{ ST.info = await api(apiBase()); }catch(e){ $("#songErr").textContent = e.message; return; }
+  renderSong(); renderTabs(); renderFormats(); renderPack();
+}
+function renderSong(){
+  const s = ST.info.song;
+  $("#songBox").hidden = false;
+  const ti = $("#titleIn");
+  if(document.activeElement !== ti) ti.value = s.title;
+  ti.placeholder = s.video_title;
+  $("#titleReset").hidden = !s.display_title;
+  $("#songMeta").innerHTML = (s.duration ? `<span class="lab">${esc(fmtDur(s.duration))}</span>` : "") +
+    `<span class="badge${s.has_timeline ? " on" : " warn"}">${s.has_timeline ? "已分析 ✓" : "未分析"}</span>` +
+    `<span class="badge${s.has_lyrics ? " on" : ""}">${s.has_lyrics ? "有歌詞 ✓" : "無歌詞"}</span>` +
+    (s.key ? `<span class="badge">Key ${esc(s.key)}</span>` : "");
+  let src;
+  if(!s.has_timeline) src = "尚未分析（樂譜與有時間的歌詞格式要分析後才能匯出）";
+  else if(s.timeline_source === "uploaded") src = `<b>修正過的 timeline.json</b>（${esc(s.timeline_date || "")} 換上；原分析結果已備份）`;
+  else src = `<b>曲庫分析結果</b>（${esc(s.analysis_date || s.timeline_date || "")}）`;
+  $("#srcText").innerHTML = src;
+  $("#uploadBtn").hidden = !s.has_timeline;
+  $("#restoreBtn").hidden = s.timeline_source !== "uploaded";
+  const q = s.timeline ? `?audio=${encodeURIComponent(s.audio)}&timeline=${encodeURIComponent(s.timeline)}` : "";
+  $("#navPlayer").href = "player.html" + q; $("#navShow").href = "show.html" + q;
+  $("#goWs").href = "index.html#song=" + encodeURIComponent(s.slug);
+  document.title = `${s.title} — 匯出`;
+}
+function clearMsgs(){ ["#songErr","#songMsg","#dlMsg","#dlErr","#zipMsg","#zipErr"].forEach(id => $(id).textContent = ""); $("#retryRow").hidden = true; }
+
+/* title */
+async function saveTitle(t){
+  $("#songMsg").textContent = ""; $("#songErr").textContent = "";
+  try{
+    ST.info.song = await api(`/api/song/${encodeURIComponent(ST.slug)}/title`, {title: t});
+    $("#songMsg").textContent = t ? "已改歌名（只影響匯出的檔名與檔案裡的標題）。" : "已改回影片標題。";
+    await reloadInfo();
+  }catch(e){ $("#songErr").textContent = "改歌名失敗：" + e.message; }
+}
+$("#titleIn").addEventListener("change", e => { const t = e.target.value.trim(); if(ST.info && t !== ST.info.song.title) saveTitle(t === ST.info.song.video_title ? "" : t); });
+$("#titleIn").addEventListener("keydown", e => { if(e.key === "Enter") e.target.blur(); });
+$("#titleReset").addEventListener("click", () => saveTitle(""));
+
+/* corrected timeline.json */
+$("#uploadBtn").addEventListener("click", () => { $("#tlFile").value = ""; $("#tlFile").click(); });
+$("#tlFile").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0]; if(!file) return;
+  $("#songMsg").textContent = ""; $("#songErr").textContent = "";
+  let tl;
+  try{ tl = JSON.parse(await file.text()); }catch(_){ $("#songErr").textContent = `「${file.name}」不是 JSON 檔：請選播放器「匯出 timeline.json」存下的檔案。`; return; }
+  try{
+    await api(`/api/song/${encodeURIComponent(ST.slug)}/timeline`, {timeline: tl});
+    $("#songMsg").textContent = `已換上「${file.name}」：之後的匯出都用修正過的和弦（原分析結果已備份，可按「還原分析結果」）。`;
+    ST.pack = []; await reloadInfo();
+  }catch(err){ $("#songErr").textContent = "沒有換上：" + err.message; }
+});
+$("#restoreBtn").addEventListener("click", async () => {
+  if(!confirm("要改回分析結果嗎？（上傳的修正版會被取代）")) return;
+  $("#songMsg").textContent = ""; $("#songErr").textContent = "";
+  try{ await api(`/api/song/${encodeURIComponent(ST.slug)}/timeline`, {restore: true}); $("#songMsg").textContent = "已還原成分析結果。"; ST.pack = []; await reloadInfo(); }
+  catch(e){ $("#songErr").textContent = "還原失敗：" + e.message; }
+});
+
+/* ============================================================ tabs + formats */
+function renderTabs(){
+  $("#tabs").innerHTML = ST.info.groups.map(g => {
+    const n = ST.info.formats.filter(f => f.group === g.id && f.available).length;
+    return `<button class="tab${g.id === ST.tab ? " cur" : ""}" role="tab" aria-selected="${g.id === ST.tab}" data-g="${esc(g.id)}">${esc(g.label)}<span class="n">${n}</span></button>`;
+  }).join("");
+  $("#tabs").querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
+    ST.tab = b.dataset.g; store.set("tab", ST.tab); renderTabs(); renderFormats();
+  }));
+}
+function fmtRow(f, sel){
+  const badge = f.available ? "" : `<span class="badge${f.reason_kind === "analysis" ? " warn" : ""}" title="${esc(f.reason || "")}">${esc(
+    f.reason_kind === "component" ? "需要安裝元件" : f.reason_kind === "analysis" ? "需要分析" : (f.reason || "無法使用"))}</span>`;
+  return `<label class="fmt${sel ? " sel" : ""}${f.available ? "" : " off"}" data-f="${esc(f.id)}">` +
+    `<input type="radio" name="fmt" value="${esc(f.id)}"${sel ? " checked" : ""}${f.available ? "" : " disabled"}>` +
+    `<span class="fl">${esc(f.label)}</span><span class="fd">${esc(f.desc)}</span>${badge}</label>` +
+    (!f.available && f.install ? `<div class="inst">${esc(f.reason)}：<code>${esc(f.install)}</code></div>` : "");
+}
+function renderFormats(){
+  const fmts = ST.info.formats.filter(f => f.group === ST.tab);
+  if(!cur()){
+    const pick = fmts.find(f => f.available && !f.advanced) || fmts.find(f => f.available);
+    if(pick) ST.sel[ST.tab] = pick.id;
+  }
+  const c = cur(), main = fmts.filter(f => !f.advanced), adv = fmts.filter(f => f.advanced);
+  $("#fmtList").innerHTML = main.length ? main.map(f => fmtRow(f, c && c.id === f.id)).join("") : (adv.length ? "" : '<div class="emptyTab">這一類目前還沒有格式。</div>');
+  $("#advBox").hidden = !adv.length;
+  $("#advList").innerHTML = adv.map(f => fmtRow(f, c && c.id === f.id)).join("");
+  if(c && c.advanced) $("#advBox").open = true;
+  const needA = fmts.filter(f => !f.available && f.reason_kind === "analysis");
+  $("#lockBox").hidden = !needA.length;
+  $("#lockText").textContent = needA.length === fmts.length ? "分析完成後才能匯出這一類。" : "其他格式要分析完成後才能匯出。";
+  document.querySelectorAll('#optPanel input[name="fmt"]').forEach(r => r.addEventListener("change", () => {
+    ST.sel[ST.tab] = r.value; store.set("sel", ST.sel); ST.pv = null; renderFormats();
+  }));
+  renderOptions();
+  schedulePreview(0);
+}
+
+/* ============================================================ options */
+function control(o, i, v, key){
+  const id = "o_" + o.id, val = v[o.id];
+  const lab = `<label class="ol" for="${id}">${esc(o.label)}</label>`;
+  const choices = o.choices || [];
+  if(o.type === "bool")
+    return `<div class="oc" style="grid-column:1/-1"><label class="chk"><input type="checkbox" id="${id}" data-oi="${i}"${val ? " checked" : ""}> ${esc(o.label)}</label></div>`;
+  if((o.type === "choice" || (o.type === "int" && choices.length)) && choices.length <= 4)
+    return `<span class="ol">${esc(o.label)}</span><div class="oc"><div class="seg" role="radiogroup" aria-label="${esc(o.label)}">` + choices.map((c, k) =>
+      `<label class="${c.disabled ? "dis" : ""}" title="${esc(c.disabled || "")}"><input type="radio" name="${id}" data-oi="${i}" data-ci="${k}"` +
+      `${c.value === val ? " checked" : ""}${c.disabled ? " disabled" : ""}><span>${esc(c.label)}</span></label>`).join("") + `</div></div>`;
+  if(o.type === "choice" || (o.type === "int" && choices.length))
+    return lab + `<div class="oc"><select id="${id}" data-oi="${i}">` + choices.map((c, k) =>
+      `<option data-ci="${k}"${c.value === val ? " selected" : ""}${c.disabled ? " disabled" : ""}>${esc(c.label)}</option>`).join("") + `</select></div>`;
+  if(o.type === "transpose"){
+    const ns = []; for(let n = Math.max(o.min, -5); n <= Math.min(o.max, 6); n++) ns.push(n);
+    if(!ns.includes(val)) ns.push(val);
+    return lab + `<div class="oc"><select id="${id}" data-oi="${i}">` + ns.sort((a, b) => a - b).map(n => {
+      const k = key ? transposeKey(key, n) : "";
+      const t = n === 0 ? (k ? `${k}（原調）` : "原調") : `${k}${k ? "（" : ""}${n > 0 ? "+" : "−"}${Math.abs(n)}${k ? "）" : ""}`;
+      return `<option value="${n}"${n === val ? " selected" : ""}>${esc(t)}</option>`; }).join("") + `</select></div>`;
+  }
+  if(o.type === "capo"){
+    const ak = key ? transposeKey(key, v.transpose || 0) : "", opts = [];
+    for(let k = o.min; k <= o.max; k++) opts.push(`<option value="${k}"${k === val ? " selected" : ""}>${esc(k === 0 ? "無" : ak ? `${k} → 指型 ${transposeKey(ak, -k)}` : String(k))}</option>`);
+    return lab + `<div class="oc"><select id="${id}" data-oi="${i}">${opts.join("")}</select></div>`;
+  }
+  if(o.type === "int")
+    return lab + `<div class="oc"><input type="number" id="${id}" data-oi="${i}" value="${esc(val)}"${o.min != null ? ` min="${o.min}"` : ""}${o.max != null ? ` max="${o.max}"` : ""}></div>`;
+  return lab + `<div class="oc"><input type="text" id="${id}" data-oi="${i}" value="${esc(val)}" maxlength="${o.maxlen || 200}" placeholder="${esc(o.help ? "" : o.label)}"></div>`;
+}
+function renderOptions(){
+  const f = cur(), box = $("#optForm");
+  if(!f){ box.innerHTML = ""; updateActions(); return; }
+  const v = vals(f), key = ST.info.song.key;
+  let h = "", sec;
+  f.options.forEach((o, i) => {
+    if(o.section !== sec){ if(sec !== undefined) h += "</div>"; sec = o.section; h += `<div class="optSec">${sec ? `<h4>${esc(sec)}</h4>` : ""}`; }
+    h += `<div class="opt${o.type === "bool" ? " wide" : ""}" data-row="${i}"${shown(o, v) ? "" : " hidden"}>${control(o, i, v, key)}` +
+      (o.help ? `<div class="oh">${esc(o.help)}</div>` : "") + `</div>`;
+  });
+  if(sec !== undefined) h += "</div>";
+  box.innerHTML = f.options.length ? h : '<div class="note">這個格式沒有選項。</div>';
+  box.querySelectorAll("[data-oi]").forEach(el => {
+    el.addEventListener("change", () => onControl(f, el));
+    if(el.type === "text") el.addEventListener("input", () => onControl(f, el, true));
+  });
+  updateActions();
+}
+function onControl(f, el, typing){
+  const o = f.options[+el.dataset.oi]; let val;
+  if(o.type === "bool") val = el.checked;
+  else if(el.dataset.ci != null) val = o.choices[+el.dataset.ci].value;
+  else if(el.tagName === "SELECT"){ const op = el.selectedOptions[0]; val = op.dataset.ci != null ? o.choices[+op.dataset.ci].value : parseInt(op.value, 10); }
+  else if(o.type === "text") val = el.value.slice(0, o.maxlen || 200);
+  else { val = parseInt(el.value, 10); if(!Number.isInteger(val)) return; val = Math.min(o.max ?? val, Math.max(o.min ?? val, val)); }
+  setVal(f, o, val);
+  if(!typing && (o.type === "transpose" || f.options.some(x => x.when && x.when.id === o.id))) renderOptions();
+  schedulePreview();
+}
+function updateActions(){
+  const f = cur(), busy = !!ST.dlBusy;
+  const label = f ? (f.mode === "job" ? `產生並下載 ${f.label}` : `下載 ${f.label}`) : "下載";
+  $("#dlBtn").textContent = label; $("#mobDl").textContent = label;
+  $("#dlBtn").disabled = $("#mobDl").disabled = !f || busy;
+  $("#addBtn").disabled = $("#mobAdd").disabled = !f || !f.zip;
+  const name = f ? (ST.pv && ST.pv.format === f.id ? ST.pv.filename : f.filename) : "";
+  $("#fname").textContent = name ? "檔名：" + name : "";
+  const fb = f && ST.pv && ST.pv.format === f.id && ST.pv.fallback;
+  $("#fbLink").hidden = !fb;
+  if(fb){ $("#fbLink").innerHTML = `<a href="${esc(fb.url)}" target="_blank" rel="noopener">${esc(fb.label)}</a>${fb.note ? ` <span class="lab">${esc(fb.note)}</span>` : ""}`; }
+}
+
+/* ============================================================ preview */
+function schedulePreview(ms = 300){ clearTimeout(ST.pvTimer); ST.pvTimer = setTimeout(loadPreview, ms); }
+async function loadPreview(){
+  const f = cur(), seq = ++ST.pvSeq, g = groupOf(ST.tab);
+  if(!f){
+    $("#pvTitle").textContent = (g ? g.label : "") + " · 預覽"; $("#pvSpin").hidden = true;
+    $("#pvBody").innerHTML = `<div class="pvNone">${ST.info.formats.some(x => x.group === ST.tab) ? "這一類目前沒有可以匯出的格式（見左邊的說明）。" : "這一類目前還沒有格式。"}</div>`;
+    return;
+  }
+  $("#pvSpin").hidden = false;
+  try{
+    const p = await api(`${apiBase()}/${f.id}/preview${qs(f)}`);
+    if(seq !== ST.pvSeq) return;
+    ST.pv = p; renderPreview(f, p); updateActions();
+  }catch(e){
+    if(seq !== ST.pvSeq) return;
+    $("#pvTitle").textContent = `${f.group_label} · ${f.label}`;
+    $("#pvBody").innerHTML = `<div class="pvErr">預覽失敗：${esc(e.message)}</div>`;
+  }finally{ if(seq === ST.pvSeq) $("#pvSpin").hidden = true; }
+}
+function renderPreview(f, p){
+  $("#pvTitle").textContent = `${f.group_label} · ${f.label}${p.info ? " · " + p.info : ""}`;
+  $("#pvTitle").title = $("#pvTitle").textContent;
+  const box = $("#pvBody");
+  if(p.type === "text"){
+    let pre = box.querySelector("pre#pvText");
+    if(!pre){ box.innerHTML = '<pre id="pvText"></pre><div class="pvNote" id="pvTrunc" hidden>（太長，只顯示前面一部分；下載的檔案是完整的）</div>'; pre = box.querySelector("pre"); }
+    pre.textContent = p.text; box.querySelector("#pvTrunc").hidden = !p.truncated;
+  } else if(p.type === "iframe"){
+    let fr = box.querySelector("iframe");
+    if(!fr){ box.innerHTML = '<iframe sandbox="" referrerpolicy="no-referrer" title="預覽"></iframe>'; fr = box.querySelector("iframe"); }
+    fr.srcdoc = p.html;
+  } else if(p.type === "audio"){
+    const a = box.querySelector("audio");
+    if(!a || a.getAttribute("src") !== p.url){ box.innerHTML = `<audio controls preload="metadata" src="${esc(p.url)}"></audio><div class="pvNote">${esc(f.desc)}</div>`; }
+  } else if(p.type === "image"){
+    const im = box.querySelector("img");
+    if(!im || im.getAttribute("src") !== p.url) box.innerHTML = `<img alt="預覽" src="${esc(p.url)}">`;
+  } else if(p.type === "slides"){
+    const theme = p.theme === "white" ? " white" : "";
+    box.innerHTML = `<div class="slides">${(p.slides || []).map(s => `<div class="slide${theme}">${s.label ? `<span class="sl">${esc(s.label)}</span>` : ""}` +
+      (s.lines || []).map(l => `<div>${esc(l)}</div>`).join("") + `</div>`).join("")}</div>` +
+      `<div class="pvNote">共 ${esc(p.total)} 頁${p.total > (p.slides || []).length ? `，顯示前 ${(p.slides || []).length} 頁` : ""}（示意，實際字型與大小以檔案為準）</div>`;
+  } else {
+    box.innerHTML = `<div class="pvNone">${esc(p.text || "這個格式沒有預覽。")}<br><span class="lab">${esc(f.desc)}</span></div>`;
+  }
+}
+$("#pvRefresh").addEventListener("click", () => schedulePreview(0));
+$("#pvToggle").addEventListener("click", () => {
+  ST.pvOpen = !ST.pvOpen; $("#pvPanel").classList.toggle("open", ST.pvOpen);
+  $("#pvToggle").textContent = ST.pvOpen ? "收起預覽" : "看預覽";
+});
+
+/* ============================================================ download */
+function cdName(h){
+  if(!h) return "";
+  const m = h.match(/filename\*=UTF-8''([^;]+)/i);
+  if(m){ try{ return decodeURIComponent(m[1]); }catch(e){} }
+  const n = h.match(/filename="([^"]*)"/i); return n ? n[1] : "";
+}
+function saveBlob(blob, name){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function fetchUrl(url){  // a finished job's file: the browser saves it under the server's file name
+  const a = document.createElement("a"); a.href = url; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+}
+function doneMsg(el, name, url){
+  el.textContent = `已下載：${name}（在瀏覽器的「下載」資料夾）`;
+  if(url){ const a = document.createElement("a"); a.href = url; a.download = ""; a.textContent = "再下載一次"; el.appendChild(a); }
+}
+function showErr(el, msg){ el.textContent = msg; }
+async function download(){
+  const f = cur(); if(!f) return;
+  $("#dlMsg").textContent = ""; $("#dlErr").textContent = ""; $("#retryRow").hidden = true;
+  ST.lastAction = {kind: "fmt", id: f.id};
+  if(f.mode === "job") return startJob(f);
+  ST.dlBusy = true; updateActions(); $("#dlBtn").textContent = $("#mobDl").textContent = "準備中…";
+  try{
+    const r = await fetch(`${apiBase()}/${f.id}${qs(f)}`, {cache:"no-store"});
+    if(!r.ok){ let j = null; try{ j = await r.json(); }catch(e){} throw new Error((j && j.error) || `HTTP ${r.status}`); }
+    const blob = await r.blob(), name = cdName(r.headers.get("Content-Disposition")) || f.filename;
+    saveBlob(blob, name); doneMsg($("#dlMsg"), name);
+  }catch(e){ showErr($("#dlErr"), "下載失敗：" + e.message); $("#retryRow").hidden = false; }
+  finally{ ST.dlBusy = false; updateActions(); }
+}
+$("#dlBtn").addEventListener("click", download);
+$("#mobDl").addEventListener("click", download);
+$("#retryBtn").addEventListener("click", () => { $("#retryRow").hidden = true; if(ST.lastAction && ST.lastAction.kind === "zip") startZip(); else download(); });
+
+function watchJob(id, box, label, onEnd){
+  const bar = box.querySelector(".prog"), st = box.querySelector(".jobst"), log = box.querySelector(".log"),
+    msg = box.querySelector(".jmsg"), cancel = box.querySelector(".cancel");
+  box.hidden = false; box.querySelector(".jl").textContent = label; msg.textContent = ""; log.textContent = "";
+  bar.classList.remove("err", "ok"); bar.querySelector("i").style.width = "0";
+  cancel.hidden = false; cancel.disabled = false;
+  cancel.onclick = async () => { cancel.disabled = true; try{ await api(`/api/jobs/${id}/cancel`, {}); }catch(e){} };
+  let fails = 0;
+  const tick = async () => {
+    let v;
+    try{ v = await api("/api/jobs/" + id); fails = 0; }
+    catch(e){ st.textContent = "連線中斷"; if(++fails > 20){ cancel.hidden = true; onEnd({status:"error", error:"和伺服器的連線中斷（伺服器被關掉了？）"}); return; } setTimeout(tick, 800); return; }
+    bar.querySelector("i").style.width = (100 * (v.status === "done" ? 1 : v.progress || 0)).toFixed(1) + "%";
+    bar.classList.toggle("err", v.status === "error" || v.status === "cancelled"); bar.classList.toggle("ok", v.status === "done");
+    st.textContent = {queued:"排隊中…", running:Math.round(100 * (v.progress || 0)) + "%", done:"完成", error:"失敗", cancelled:"已取消"}[v.status] || v.status;
+    const lines = v.log || []; log.textContent = lines.join("\n"); msg.textContent = lines.length ? lines[lines.length - 1] : "";
+    if(v.status === "done" || v.status === "error" || v.status === "cancelled"){ cancel.hidden = true;
+      if(v.status === "error") box.querySelector("details").open = true; onEnd(v); return; }
+    setTimeout(tick, 600);
+  };
+  tick();
+}
+async function startJob(f){
+  try{
+    const {job} = await api(`${apiBase()}/${f.id}`, {options: vals(f)});
+    ST.dlBusy = true; updateActions();
+    watchJob(job, $("#dlJob"), `產生中：${f.group_label} ${f.label}`, v => {
+      ST.dlBusy = false; updateActions();
+      if(v.status === "done" && v.result){ fetchUrl(v.result.url); doneMsg($("#dlMsg"), v.result.filename, v.result.url); }
+      else if(v.status === "cancelled") $("#dlMsg").textContent = "已取消。";
+      else { showErr($("#dlErr"), "產生失敗：" + (v.error || "") + "（記錄見上方）"); $("#retryRow").hidden = false; }
+    });
+  }catch(e){ showErr($("#dlErr"), "沒辦法開始產生：" + e.message); $("#retryRow").hidden = false; ST.dlBusy = false; updateActions(); }
+}
+
+/* ============================================================ package (ZIP) */
+function packKey(it){ return it.format + "|" + JSON.stringify(Object.keys(it.options).sort().map(k => [k, it.options[k]])); }
+function addPack(f, options, quiet){
+  const it = {format: f.id, options: Object.assign({}, options), label: `${f.group_label} ${f.label}${keySuffix(f, options)}`};
+  if(ST.pack.some(x => packKey(x) === packKey(it))){ if(!quiet) $("#zipMsg").textContent = "這個檔案已在打包清單中。"; return false; }
+  const max = ST.info.zip_max || 20;
+  if(ST.pack.length >= max){ $("#zipErr").textContent = `一次最多打包 ${max} 個檔案。`; return false; }
+  ST.pack.push(it); if(!quiet) $("#zipMsg").textContent = `已加入：${it.label}`;
+  renderPack(); return true;
+}
+function renderPack(){
+  const presets = (ST.info && ST.info.presets) || [], n = ST.pack.length;
+  $("#pack").hidden = !ST.info || (!n && !presets.length);
+  $("#packCount").textContent = n ? `${n} 個檔案` : "";
+  $("#chips").innerHTML = n ? ST.pack.map((it, i) => `<span class="chip" title="${esc(it.label)}"><span class="ct">${esc(it.label)}</span><button data-i="${i}" title="從清單移除" aria-label="移除">✕</button></span>`).join("")
+    : '<span class="lab">選好格式後按「＋ 加入打包清單」，可以一次下載好幾個檔案（ZIP）。</span>';
+  $("#chips").querySelectorAll("button[data-i]").forEach(b => b.addEventListener("click", () => { ST.pack.splice(+b.dataset.i, 1); $("#zipMsg").textContent = ""; renderPack(); }));
+  $("#zipBtn").textContent = n ? `下載 ZIP（${n} 個檔）` : "下載 ZIP"; $("#zipBtn").disabled = !n || !!ST.zipBusy;
+  const row = $("#presetRow"); row.hidden = !presets.length;
+  row.innerHTML = '<span class="lab">常用組合：</span>' + presets.map((p, i) =>
+    `<button data-p="${i}"${p.available ? "" : " disabled"} title="${esc(p.available ? p.desc : p.reason)}">${esc(p.label)}：${esc(p.desc)}</button>`).join("");
+  row.querySelectorAll("button[data-p]").forEach(b => b.addEventListener("click", () => {
+    const p = presets[+b.dataset.p]; let added = 0;
+    for(const it of p.items){ const f = fmtById(it.format); if(f && f.available && addPack(f, Object.assign({}, vals(f), it.options), true)) added++; }
+    $("#zipErr").textContent = ""; $("#zipMsg").textContent = added ? `已加入「${p.label}」的 ${added} 個檔案。` : "這些檔案都已在清單中。";
+  }));
+}
+$("#addBtn").addEventListener("click", () => { const f = cur(); if(f){ $("#zipErr").textContent = ""; addPack(f, vals(f)); } });
+$("#mobAdd").addEventListener("click", () => $("#addBtn").click());
+async function startZip(){
+  if(!ST.pack.length) return;
+  $("#zipMsg").textContent = ""; $("#zipErr").textContent = ""; ST.lastAction = {kind: "zip"};
+  try{
+    const {job} = await api(`${apiBase()}/zip`, {items: ST.pack.map(it => ({format: it.format, options: it.options}))});
+    ST.zipBusy = true; renderPack();
+    watchJob(job, $("#zipJob"), `打包 ${ST.pack.length} 個檔案`, v => {
+      ST.zipBusy = false; renderPack();
+      if(v.status === "done" && v.result){ fetchUrl(v.result.url); doneMsg($("#zipMsg"), v.result.filename, v.result.url); }
+      else if(v.status === "cancelled") $("#zipMsg").textContent = "已取消。";
+      else $("#zipErr").textContent = "打包失敗：" + (v.error || "");
+    });
+  }catch(e){ $("#zipErr").textContent = "沒辦法打包：" + e.message; ST.zipBusy = false; renderPack(); }
+}
+$("#zipBtn").addEventListener("click", startZip);
+
+/* ============================================================ boot */
+(async function boot(){
+  if(location.protocol === "file:"){ serverDown("目前是直接開啟檔案（file://），不是透過伺服器"); return; }
+  const q = new URLSearchParams(location.search), slug = q.get("slug");
+  try{ ST.lib = await api("/api/library"); }
+  catch(e){ serverDown(e.message); return; }
+  renderSongSel();
+  if(!ST.lib.length){ $("#emptyBox").hidden = false; return; }
+  if(slug && ST.lib.some(e => e.slug === slug)) await loadSong(slug, q.get("fmt"));
+  else if(slug) $("#songErr").textContent = "曲庫中沒有這首歌，請從上面的清單選一首。";
+})();
+</script>
+</body>
+</html>

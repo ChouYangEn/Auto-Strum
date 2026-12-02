@@ -77,6 +77,15 @@ details.tut > summary::before{content:"▸";color:var(--hl);transition:transform
 details.tut[open] > summary::before{transform:rotate(90deg)}
 details.tut > summary .lab{font-weight:400}
 .tutBody{margin-top:12px;display:grid;gap:8px}
+.quick{background:var(--panel2);border:1px solid #4a3c22;border-radius:10px;padding:12px 14px;display:grid;gap:10px}
+.quick h3{margin:0;font-size:15px}
+ol.q4{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;counter-reset:q}
+ol.q4 li{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;color:#d6d2cb;line-height:1.5}
+ol.q4 li::before{counter-increment:q;content:counter(q) ". ";color:var(--hl);font-weight:800}
+ol.q4 li b{color:var(--fg)}
+ul.feat{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--dim)}
+ul.feat li::before{content:"✓ ";color:var(--ok);font-weight:700}
+ul.feat li b{color:var(--fg)}
 details.ts{background:var(--panel2);border:1px solid var(--line);border-radius:10px}
 details.ts > summary{cursor:pointer;padding:9px 12px;font-weight:600;list-style:none;display:flex;gap:8px;align-items:baseline}
 details.ts > summary::-webkit-details-marker{display:none}
@@ -201,6 +210,7 @@ a.t:hover{text-decoration:underline}
 
 @media (max-width:820px){
   .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  ol.q4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .flow li::after{display:none}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -217,6 +227,7 @@ a.t:hover{text-decoration:underline}
   #preview img{width:100%}
   #lib{grid-template-columns:minmax(0,1fr)}
   .row .grow{min-width:0;flex-basis:100%}
+  ol.q4{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 </head>
@@ -250,7 +261,7 @@ a.t:hover{text-decoration:underline}
       <li><div class="ft">歌詞</div><div class="fs">照演唱順序，一句一行</div></li>
       <li><div class="ft">分析</div><div class="fs">拍點、和弦、逐字時間</div></li>
       <li class="opt"><div class="ft">對答案 <span class="lab">選用</span></div><div class="fs">貼參考和弦，算準確率</div></li>
-      <li><div class="ft">練習／放映</div><div class="fs">播放器、歌譜、投影</div></li>
+      <li><div class="ft">練習／放映／匯出</div><div class="fs">播放器、歌譜、投影、匯出檔案</div></li>
     </ol>
     <div class="row">
       <button class="primary" id="newSongBtn">＋ 新增歌曲</button>
@@ -262,6 +273,22 @@ a.t:hover{text-decoration:underline}
     <details class="tut" id="tut">
       <summary>使用教學 <span class="lab">（點開看完整步驟）</span></summary>
       <div class="tutBody">
+
+        <div class="quick" id="t-quick">
+          <h3>四個步驟</h3>
+          <ol class="q4">
+            <li><b>貼連結</b>：貼上 YouTube 網址，自動下載成 mp3</li>
+            <li><b>貼歌詞</b>：直接貼影片說明裡的歌詞，自動整理成演唱順序</li>
+            <li><b>按分析</b>：自動抓拍點、偵測和弦，歌詞逐字對齊到歌聲上</li>
+            <li><b>開始彈</b>：逐字變色的卡拉OK、和弦圖、跟著真實拍點亮起的刷法，還能放映給會眾看</li>
+          </ol>
+          <ul class="feat">
+            <li><b>免費</b>（教會、團契、個人都能用）</li>
+            <li><b>0 AI token 費用</b>（AI 模型都在你的電腦上跑，歌曲不上傳、不需要 API key）</li>
+            <li><b>跟著原曲走</b>（拍點和刷法照真實錄音的節奏）</li>
+            <li><b>錯了自己改</b>（點一下就能改和弦，改完匯出）</li>
+          </ul>
+        </div>
 
         <details class="ts" id="t-start"><summary><span class="n">1</span>啟動 AutoStrum</summary><div class="tsb">
           <ol>
@@ -347,11 +374,21 @@ a.t:hover{text-decoration:underline}
             <li>在播放器點大字和弦，或開「✎ 編輯和弦」後點任一小節。</li>
             <li>輸入 <code>G</code>（整小節）、<code>G D</code>（前後半小節）、<code>G . D .</code>（每拍一個，<code>.</code> = 延續）。</li>
             <li>按 <b>匯出 timeline.json</b>（永遠存原調）或 <b>匯出 .mst</b>（套用目前移調與 Capo）。檔案會存到瀏覽器的「下載」資料夾。</li>
-            <li>要讓首頁、歌譜／放映也用修正後的版本：把匯出的 timeline.json 改名成 <code>&lt;slug&gt;.timeline.json</code>，覆蓋 <code>library/&lt;slug&gt;/</code> 裡的同名檔。<b>注意</b>：之後再按「重新分析」會蓋掉手動修改，請先備份。</li>
+            <li>要讓歌譜、匯出也用修正後的和弦：到 <b>匯出</b> 頁按 <b>改用修正過的 timeline.json…</b>，選剛剛匯出的檔案。原本的分析結果會自動備份，隨時可以按「還原分析結果」。<b>注意</b>：之後再按「重新分析」會蓋掉手動修改。</li>
           </ol>
         </div></details>
 
-        <details class="ts" id="t-files"><summary><span class="n">9</span>檔案放在哪裡</summary><div class="tsb">
+        <details class="ts" id="t-export"><summary><span class="n">9</span>匯出（歌譜、歌詞、音檔）</summary><div class="tsb">
+          <p>按曲庫卡片或工作區步驟 5 的 <b>匯出</b>：上方選歌、改歌名（檔名與標題用），左邊分<b>樂譜</b>、<b>音樂／影片</b>、<b>歌詞</b>三類選格式與選項，右邊即時預覽。</p>
+          <ul>
+            <li>歌詞檔是給教會既有的放映軟體（OpenLP、FreeShow、ProPresenter、PowerPoint）匯入用；AutoStrum 本身不做放映排程。</li>
+            <li>有 Capo 時和弦預設寫<b>指型</b>（照著按就對），也可以改成實際音。</li>
+            <li>想一次帶走好幾種檔案：按 <b>＋ 加入打包清單</b>，最後 <b>下載 ZIP</b>。</li>
+            <li>還沒分析的歌只能匯出 MP3 原曲與（有歌詞檔時的）純文字歌詞。</li>
+          </ul>
+        </div></details>
+
+        <details class="ts" id="t-files"><summary><span class="n">10</span>檔案放在哪裡</summary><div class="tsb">
           <p>每首歌一個資料夾：<code>library/&lt;slug&gt;/</code>（slug = YouTube 影片 id），在 AutoStrum 資料夾裡。</p>
           <table class="keys">
             <tr><td><code>&lt;slug&gt;.mp3</code></td><td>下載的音檔</td></tr>
@@ -362,11 +399,12 @@ a.t:hover{text-decoration:underline}
             <tr><td><code>&lt;slug&gt;.reference.json</code></td><td>參考解答（整理後）</td></tr>
             <tr><td><code>&lt;slug&gt;.compare.json</code></td><td>比對報告</td></tr>
             <tr><td><code>&lt;slug&gt;_work/</code></td><td>中間檔（分離出的人聲等），可刪，刪了下次分析會重算</td></tr>
+            <tr><td><code>&lt;slug&gt;_export/</code></td><td>匯出頁產生過的檔案（快取），可刪</td></tr>
           </table>
           <p>要刪除一首歌：關掉伺服器後直接刪掉它的資料夾。</p>
         </div></details>
 
-        <details class="ts" id="t-trouble"><summary><span class="n">10</span>疑難排解</summary><div class="tsb">
+        <details class="ts" id="t-trouble"><summary><span class="n">11</span>疑難排解</summary><div class="tsb">
           <ul>
             <li><b>下載失敗</b>（YouTube 常改版）：關掉伺服器，在 AutoStrum 資料夾開命令列執行<br><code>.venv\Scripts\python -m pip install -U yt-dlp</code>，再重開 <code>start.bat</code>。需要登入、年齡限制、會員限定的影片無法下載。</li>
             <li><b>第一次分析很久</b>：正在下載約 4.5 GB 的模型（看黑色視窗或記錄），只有第一次。</li>
@@ -374,6 +412,7 @@ a.t:hover{text-decoration:underline}
             <li><b>頁面顯示「請用 start.bat 啟動」</b>：你直接開了 html 檔，或伺服器視窗被關掉了，重新雙擊 <code>start.bat</code>。</li>
             <li><b>歌詞時間對不上</b>：多半是歌詞順序和實際演唱不同、漏了重複的副歌，修正後重新分析。</li>
             <li><b>和弦不對</b>：自動辨識約 8 成正確，請在播放器修改後匯出（見第 8 點）。</li>
+            <li><b>匯出頁某個格式顯示「需要安裝元件」</b>：照它旁邊的指令安裝後重開 <code>start.bat</code>。</li>
             <li><b>分析失敗</b>：看步驟 3 的記錄最後幾行；也可以在黑色視窗看到完整訊息。</li>
           </ul>
         </div></details>
@@ -469,14 +508,15 @@ a.t:hover{text-decoration:underline}
 
       <!-- step 5 -->
       <li class="step" id="s5">
-        <div class="stepHead"><span class="num"><span>5</span></span><h3>練習／放映</h3><span class="st"></span></div>
+        <div class="stepHead"><span class="num"><span>5</span></span><h3>練習／放映／匯出</h3><span class="st"></span></div>
         <fieldset>
           <div class="lockMsg">分析完成後就能開啟（步驟 3）。</div>
           <div class="go5">
             <a class="btn go" id="goPlayer" href="#">🎸 開啟播放器</a>
             <a class="btn primary" id="goShow" href="#">📜 歌譜／放映</a>
+            <a class="btn" id="goExport" href="#">⤓ 匯出</a>
           </div>
-          <p class="note">播放器：跟著原曲刷、改和弦。歌譜／放映：看整首歌譜、按 <kbd>P</kbd> 投影，簡報筆可翻頁。</p>
+          <p class="note">播放器：跟著原曲刷、改和弦。歌譜／放映：看整首歌譜、按 <kbd>P</kbd> 投影，簡報筆可翻頁。匯出：歌譜、歌詞（給放映軟體）、音檔。</p>
         </fieldset>
       </li>
     </ol>
@@ -501,6 +541,7 @@ const fmt = t => { if(t == null || isNaN(t)) return "?"; t = Math.round(t); cons
   return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(s).padStart(2,"0"); };
 const pct = x => x == null || isNaN(x) ? "–" : Math.round(100 * x) + "%";
 const q = (page, e) => `${page}?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
+const exportUrl = e => "export.html?slug=" + encodeURIComponent(e.slug);
 const httpUrl = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";  // never javascript:/data: in href/src
 const accClass = a => a >= 0.8 ? "good" : a >= 0.6 ? "mid" : "low";
 
@@ -562,6 +603,7 @@ function card(e){
     <div class="cardBtns">
       <a class="btn go${ok ? "" : " off"}" data-act="player" href="${ok ? esc(q("player.html", e)) : "#"}"${ok ? "" : ' aria-disabled="true" tabindex="-1"'}>開啟播放器</a>
       <a class="btn${ok ? "" : " off"}" data-act="show" href="${ok ? esc(q("show.html", e)) : "#"}"${ok ? "" : ' aria-disabled="true" tabindex="-1"'}>歌譜／放映</a>
+      <a class="btn" data-act="export" href="${esc(exportUrl(e))}" title="${ok ? "匯出歌譜、歌詞、音檔" : "還沒分析：可以先匯出 MP3 原曲"}">匯出</a>
       <button data-act="ws">${ok ? "工作區" : "工作區（繼續）"}</button>
     </div>
   </div>`;
@@ -623,9 +665,9 @@ function renderSteps(){
   $("#descBtn").disabled = !has || busy("prep");
   $("#refBtn").disabled = !tl;
   $("#cmpBtn").hidden = !(tl && s.has_reference);
-  for(const [id, page] of [["#goPlayer","player.html"],["#goShow","show.html"]]){
+  for(const [id, page] of [["#goPlayer","player.html"],["#goShow","show.html"],["#goExport",""]]){
     const a = $(id);
-    if(tl){ a.href = q(page, s); a.classList.remove("off"); a.removeAttribute("aria-disabled"); }
+    if(tl){ a.href = page ? q(page, s) : exportUrl(s); a.classList.remove("off"); a.removeAttribute("aria-disabled"); }
     else { a.href = "#"; a.classList.add("off"); a.setAttribute("aria-disabled","true"); }
   }
 }

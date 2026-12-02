@@ -314,7 +314,7 @@ try:
             time.sleep(0.1)
 
     # ---- headers
-    for page in ("/", "/index.html", "/player.html", "/show.html", "/download.html"):
+    for page in ("/", "/index.html", "/player.html", "/show.html", "/download.html", "/export.html"):
         st, h, body = req("GET", page)
         html = body.decode("utf-8")
         scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
@@ -530,6 +530,11 @@ try:
             js("document.querySelector('#lib .item[data-slug=song1] .pick').click()")
             check("download page: saved lyrics read from /library/song1/song1.lyrics.txt",
                   wait("document.querySelector('#lyrics').value === arguments[0]", 5, LYRICS))
+            drv.get(BASE + "/export.html?slug=song1")
+            check("export page: formats + preview under the CSP", wait("document.querySelector('#pvText') && document.querySelector('#pvText').textContent.includes('你好世界')", 10))
+            drv.get(BASE + "/export.html?slug=xss")
+            check("export page: hostile title shown as text", wait("!!ST.info", 10) and not pwned()
+                  and js("return document.querySelectorAll('img').length") == 0)
             normal_logs = csp_logs(drv.get_log("browser"))
             check("normal flow: no CSP violations", not normal_logs, "; ".join(normal_logs)[:300])
 
