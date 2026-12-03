@@ -8,22 +8,31 @@ Pipeline
      line is constrained to a (generous) time window derived from step 2.
   4. Token end times extended by vocal activity; low-confidence lines are linearly
      interpolated from neighbouring lines and flagged ``uncertain``.
-Chinese: one CJK character = one token. Latin script: one word = one token.
+Chinese / Japanese / Korean: one character (syllable) = one token. Other scripts (Latin, Cyrillic, Greek,
+Arabic ...): one word = one token. Languages and their alignment models: autostrum/languages.py.
 """
 from __future__ import annotations
 
 import math
 import os
 import re
+import unicodedata
 from difflib import SequenceMatcher
 from functools import lru_cache
 
 import numpy as np
 
+from . import languages
+
 FRAME = 0.02  # wav2vec2 frame hop (320 samples @ 16 kHz)
 
 CJK = r"[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]"
-WORD = r"[A-Za-z0-9À-ɏ'’]+(?:-[A-Za-z0-9À-ɏ'’]+)*"
+# letters of a word: Latin (+ Vietnamese, combining marks), Greek, Cyrillic, Armenian, Hebrew, Arabic, Indic,
+# Thai, Georgian; punctuation of those scripts (Greek ;, Hebrew maqaf, Arabic comma, danda ...) is left out
+_LETTERS = ("A-Za-z0-9À-ÖØ-öø-ɏ\u0300-\u036fḀ-ỿ\u0370-\u037d\u037f-\u0386\u0388-\u03ffἀ-῿Ѐ-ԯԱ-և"
+            "\u05b0-\u05bd\u05bf-\u05f4\u0610-\u061a\u0620-\u065f\u066e-\u06d3\u06d5-\u06ffݐ-ݿࢠ-ࣿﭐ-﷽ﹰ-ﻼ"
+            "\u0900-\u0963\u0966-\u0dff\u0e00-\u0e7fႠ-ჿ'’")
+WORD = f"[{_LETTERS}]+(?:-[{_LETTERS}]+)*"
 UNIT_RE = re.compile(f"{CJK}|{WORD}")
 CJK_RE = re.compile(CJK)
 SECTION_RE = re.compile(r"^\s*[\[【]\s*([^\]】]+?)\s*[\]】]\s*$")
@@ -64,16 +73,8 @@ def parse_lyrics(text: str):
 
 
 def detect_language(lines) -> str:
-    txt = "".join(l["line"] for l in lines)
-    cjk = len(CJK_RE.findall(txt))
-    latin = len(re.findall(r"[A-Za-z]", txt))
-    if cjk == 0:
-        return "en"
-    if re.search(r"[぀-ヿ]", txt):
-        return "ja"
-    if re.search(r"[가-힯]", txt):
-        return "ko"
-    return "zh" if cjk >= latin / 4 else "en"
+    """Language of the lyrics from their characters (autostrum.languages.detect)."""
+    return languages.detect("\n".join(l["line"] for l in lines))
 
 
 # ------------------------------------------------------------------ normalisation
@@ -91,7 +92,21 @@ def _t2s():
 def norm_unit(u: str, lang: str) -> str:
     if CJK_RE.fullmatch(u):
         return _t2s()(u)[:1] if lang == "zh" else u
-    return u.lower().replace("’", "'")
+    return unicodedata.normalize("NFC", u).lower().replace("’", "'")
+
+
+def word_breaks(text: str, spans) -> list[bool]:
+    """For units found at spans [(start, end)] of text: True where a unit starts a new word (whitespace
+    or punctuation before it, or either side is not CJK). Korean syllables of one word are not split."""
+    out = []
+    for k, (a, _) in enumerate(spans):
+        if k == 0:
+            out.append(False)
+            continue
+        between = text[spans[k - 1][1]:a]
+        prev, cur = text[spans[k - 1][0]:spans[k - 1][1]], text[a:spans[k][1]]
+        out.append(bool(between.strip() or between) or not (CJK_RE.fullmatch(prev) and CJK_RE.fullmatch(cur)))
+    return out
 
 
 @lru_cache(maxsize=20000)
@@ -120,6 +135,10 @@ class AlignModel:
     def __init__(self, lang: str, device: str, model_name: str | None = None, log=print):
         import torch
 
+        if model_name is None:
+            # a permissively licensed model per language (languages.ALIGN_MODELS); ValueError if there is none
+            model_name = languages.align_model(lang)
+
         # The HF wav2vec2 models (zh, ja) have only pytorch_model.bin on their main branch.
         # When transformers 4.x loads such a .bin online it also starts a background
         # "auto_conversion" thread that downloads the safetensors bot's PR copy
@@ -141,11 +160,7 @@ class AlignModel:
         except Exception as e:  # noqa: BLE001 - fall back to plain transformers
             from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
-            name = model_name or {
-                "zh": "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn",
-                "en": "jonatasgrosman/wav2vec2-large-xlsr-53-english",
-                "ja": "jonatasgrosman/wav2vec2-large-xlsr-53-japanese",
-            }.get(lang, "jonatasgrosman/wav2vec2-large-xlsr-53-english")
+            name = model_name or "jonatasgrosman/wav2vec2-large-xlsr-53-english"  # en only (Apache-2.0)
             log(f"  whisperx align model unavailable ({e}); using transformers {name}")
             proc = Wav2Vec2Processor.from_pretrained(name)
             self.model = Wav2Vec2ForCTC.from_pretrained(name).to(device)
@@ -205,7 +220,13 @@ class AlignModel:
     def unit_ids(self, unit: str, lang: str):
         """Model label ids for one lyric unit; [-1] (wildcard) if nothing is in the vocabulary."""
         u = norm_unit(unit, lang)
-        ids = [self.dictionary[c] for c in u if c in self.dictionary]
+        ids = []
+        for c in u:
+            if c in self.dictionary:
+                ids.append(self.dictionary[c])
+                continue
+            # not in the vocabulary: its decomposition (é -> e + accent, a Hangul syllable -> jamo) often is
+            ids.extend(self.dictionary[d] for d in unicodedata.normalize("NFD", c) if d in self.dictionary)
         return ids or [-1]
 
 
@@ -275,18 +296,33 @@ def ctc_viterbi(logp: np.ndarray, seq, blank: int, lo=None, hi=None, star_penalt
     return res
 
 
-def _build_sequence(model: AlignModel, token_units, lang):
-    """token_units: list of unit strings (one per token). -> (seq ids, seq->token map)."""
+def _build_sequence(model: AlignModel, token_units, lang, breaks=None):
+    """token_units: list of unit strings (one per token); breaks[k]: a word boundary before token k
+    (default: before every token). -> (seq ids, seq->token map)."""
     seq, owner = [], []
     use_sep = model.sep is not None and lang not in ("zh", "ja")
     for k, u in enumerate(token_units):
-        if use_sep and k > 0:
+        if use_sep and k > 0 and (breaks is None or breaks[k]):
             seq.append(model.sep)
             owner.append(-1)
         for i in model.unit_ids(u, lang):
             seq.append(i)
             owner.append(k)
     return seq, owner
+
+
+def token_breaks(flat) -> list[bool]:
+    """flat: [(line, token, display, unit)] -> word boundary before each token: a new line, something after
+    the previous token's unit (space, punctuation), or a non-CJK side (words of other scripts)."""
+    out = []
+    for k, (li, _, _, u) in enumerate(flat):
+        if k == 0 or flat[k - 1][0] != li:
+            out.append(True)
+            continue
+        pd, pu = flat[k - 1][2], flat[k - 1][3]
+        tail = pd[pd.find(pu) + len(pu):] if pu in pd else ""
+        out.append(bool(tail) or not (CJK_RE.fullmatch(pu) and CJK_RE.fullmatch(u)))
+    return out
 
 
 def _token_spans(res, owner, n_tokens):
@@ -344,12 +380,13 @@ def asr_token_times(segs, model: AlignModel, logp, lang):
     out = []
     T = logp.shape[0]
     for sg in segs:
-        units = [m.group(0) for m in UNIT_RE.finditer(sg["text"])]
+        ms = list(UNIT_RE.finditer(sg["text"]))
+        units = [m.group(0) for m in ms]
         if not units:
             continue
         a = max(0, int((sg["start"] - 0.5) / FRAME))
         b = min(T, int((sg["end"] + 0.5) / FRAME))
-        seq, owner = _build_sequence(model, units, lang)
+        seq, owner = _build_sequence(model, units, lang, word_breaks(sg["text"], [m.span() for m in ms]))
         res = ctc_viterbi(logp[a:b], seq, model.blank)
         if res is None:  # fall back to linear spread
             for i, u in enumerate(units):
@@ -480,6 +517,7 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
             flat.append((li, ti, disp, unit))
     units = [u for _, _, _, u in flat]
     line_of = np.array([f[0] for f in flat])
+    breaks = token_breaks(flat)
     nlines = len(lines)
 
     # ---- rough line windows from ASR
@@ -533,7 +571,7 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
     def align_pass(active_lines):
         """Constrained global CTC alignment of the tokens of active_lines only."""
         toks = [k for k in range(n_tok) if line_of[k] in active_lines]
-        seq, own = _build_sequence(model, [units[k] for k in toks], lang)
+        seq, own = _build_sequence(model, [units[k] for k in toks], lang, [breaks[k] for k in toks])
         res = None
         for pad_mult in (1, 3, None):
             if pad_mult is None:

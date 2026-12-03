@@ -1,8 +1,9 @@
 """Turn raw lyrics (e.g. a YouTube description) into an AutoStrum lyrics.txt in SUNG order.
 
 1. extract_language(): keep only the lines of one language from multilingual text
-   (zh / ko / en lines interleaved, credits, links ...), grouped into stanzas by blank lines
-   (or by existing [Section] headers).
+   (zh / ko / en ... lines interleaved, credits, links ...), grouped into stanzas by blank lines
+   (or by existing [Section] headers). Lines are told apart by script (autostrum.languages.line_script);
+   two languages of the same script (e.g. Spanish lyrics + English translation) by stop words.
 2. arrange_stanzas(): descriptions list each stanza once, but songs repeat them. The vocals are
    transcribed with Whisper and every stanza is located in the transcript by pinyin-aware local
    alignment, scanning left to right -> the real order, including repeats and partially sung
@@ -17,39 +18,42 @@ from pathlib import Path
 
 import numpy as np
 
+from . import languages
 from .align import CJK_RE, SECTION_RE, UNIT_RE, norm_unit, unit_similarity
 
-HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
-HANGUL = re.compile(r"[가-힯ᄀ-ᇿ㄰-㆏]")
-KANA = re.compile(r"[぀-ヿ]")
-LATIN = re.compile(r"[A-Za-z]")
 JUNK = re.compile(r"https?://|www\.|@\w|#\w|[：:]|^[\-–—=*_~]+$|^[【\[(（].*[】\])）]$")
 
 
 def _line_lang(line: str) -> str | None:
-    han, hangul, kana, latin = (len(r.findall(line)) for r in (HAN, HANGUL, KANA, LATIN))
-    if hangul:
-        return "ko"
-    if kana:
-        return "ja"
-    if han and latin <= han * 0.3:
-        return "zh"
-    if latin and not han:
-        return "en"
-    return None
+    """Script class of one line: "zh" / "ja" / "ko" / "latin" / "cyrillic" / ... (None: no letters)."""
+    return languages.line_script(line)
+
+
+def _keep_line(line: str, lang: str, script: str) -> bool:
+    if _line_lang(line) != script:
+        return False
+    if script == "latin" and len(re.findall(r"[^\W\d_]+", line)) >= 3:
+        other = languages.latin_language(line, min_hits=2)  # a translation line in another Latin language
+        return other in (None, lang)
+    return True
 
 
 def extract_language(text: str, lang: str = "auto"):
-    """-> (lang, [{"name": str|None, "lines": [str]}]) stanzas of the chosen language."""
+    """-> (lang, [{"name": str|None, "lines": [str]}]) stanzas of the chosen language.
+    lang "auto": Chinese when there are >= 3 Chinese lines (as before), else the most common script, and
+    the language of those lines (autostrum.languages.detect)."""
     raw_lines = [l.strip() for l in text.replace("\r", "").split("\n")]
     if lang == "auto":
-        counts = {}
+        counts, by_script = {}, {}
         for l in raw_lines:
             if l and not SECTION_RE.match(l) and not JUNK.search(l):
                 lg = _line_lang(l)
                 if lg:
                     counts[lg] = counts.get(lg, 0) + 1
-        lang = "zh" if counts.get("zh", 0) >= 3 else max(counts, key=counts.get) if counts else "zh"
+                    by_script.setdefault(lg, []).append(l)
+        script = "zh" if counts.get("zh", 0) >= 3 else max(counts, key=counts.get) if counts else "zh"
+        lang = script if script in ("zh", "ja", "ko") else languages.detect("\n".join(by_script[script]))
+    script = languages.script_of(lang)
     stanzas, cur, name = [], [], None
 
     def flush():
@@ -67,7 +71,7 @@ def extract_language(text: str, lang: str = "auto"):
             flush()
             name = m.group(1).strip()
             continue
-        if JUNK.search(l) or _line_lang(l) != lang:
+        if JUNK.search(l) or not _keep_line(l, lang, script):
             continue
         cur.append(re.sub(r"\s+", " ", l))
     flush()

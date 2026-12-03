@@ -172,7 +172,10 @@ def main(argv=None):
                     help="A3 input: stems = htdemucs_6s guitar+piano+other (chord tones) and bass (bass "
                          "note), builtin backend only; without usable 6s stems (--strum-analysis off, no "
                          "guitar) it falls back to mix = htdemucs no_vocals (the only source before)")
-    ap.add_argument("--lang", default="auto", help="auto | zh | en | ja ...")
+    ap.add_argument("--lang", default="auto",
+                    help="lyrics language: auto (from the lyrics' characters) or a code of autostrum/languages.py "
+                         "(zh en ja ko es fr de it pt nl ru pl ...); languages without a permissively licensed "
+                         "alignment model are refused")
     ap.add_argument("--asr-model", default="large-v3", help="Whisper model for rough positioning")
     ap.add_argument("--no-asr", action="store_true", help="skip ASR; pure global forced alignment")
     ap.add_argument("--asr-prompt", action="store_true", help="give Whisper the lyrics as initial prompt")
@@ -202,6 +205,17 @@ def main(argv=None):
     title = args.title or stem
     lyrics_text = args.lyrics.read_text(encoding="utf-8-sig")
     timings = {}
+    # refuse a language that cannot be aligned now, not after minutes of separation
+    from autostrum import languages
+    from autostrum.align import detect_language, parse_lyrics as _parse
+
+    lang = args.lang if args.lang != "auto" else detect_language(_parse(lyrics_text))
+    try:
+        languages.align_model(lang)
+    except ValueError as e:
+        if _parse(lyrics_text):
+            print(f"error: {e}", file=sys.stderr, flush=True)
+            return 2
     log(f"AutoStrum {__version__} | device={device} | {audio.name}")
 
     y, sr = load_audio(audio, sr=None, mono=True)
