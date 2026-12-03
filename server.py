@@ -10,9 +10,10 @@ Binds to 127.0.0.1 only. Standard library + yt-dlp / imageio-ffmpeg (imported la
 when a download is requested). The library folder comes from autostrum/paths.py (development:
 ./library; installed: Documents\\AutoStrum\\library; --library / AUTOSTRUM_LIBRARY override it):
 
-    library/<slug>/<slug>.mp3          slug = YouTube video id
+    library/<slug>/<slug>.mp3          slug = YouTube video id, or local_<10 hex> for an imported local file
     library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"
-                                        [,"display_title"]}
+                                        [,"display_title"]}; local files: "source":"local","filename","tag_title",
+                                        "tag_artist","youtube_match" (description = the file's embedded lyrics)
     library/<slug>/<slug>.lyrics.txt   written by /api/analyze
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
     library/<slug>/<slug>.timeline.orig.json  the analysis result, kept when a corrected timeline was uploaded
@@ -23,12 +24,17 @@ when a download is requested). The library folder comes from autostrum/paths.py 
 API:
     POST /api/info      {"url"}            -> {"title","duration","thumbnail","uploader","video_id"}
     POST /api/download  {"url"}            -> {"job": id}
-    POST /api/analyze   {"slug","lyrics"}  -> {"job": id}
-    POST /api/lyrics/prepare {"slug","raw"} -> {"job": id}   job result = arranged lyrics text (not saved)
+    POST /api/upload    (raw bytes, Content-Type: application/octet-stream, X-Filename: <percent-encoded name>)
+                                           -> {"job": id, "slug"}   a local mp3 / mp4 ... -> library/local_<hash>/
+    POST /api/identify  {"slug"[,"query"]} -> {"query","source","acoustid","candidates"}  YouTube original of a local file
+    POST /api/analyze   {"slug","lyrics"[,"lang"]}  -> {"job": id}
+    POST /api/lyrics/prepare {"slug","raw"[,"lang"]} -> {"job": id}   job result = arranged lyrics text (not saved)
     POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
     GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
     GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags (+ YouTube description, fetched if ?fetch=1)
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
+    GET  /api/languages                    -> [{"code","name"}] lyrics languages that can be aligned (languages.py)
+    GET  /api/limits                       -> {"max_upload","max_duration"}  checked by the page before an upload
     GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
                                                "has_reference","accuracy" (majmin),"accuracy_exact",...}]
     POST /api/song/<slug>/timeline {"timeline"} | {"restore": true}  use a corrected timeline.json (the
@@ -49,7 +55,8 @@ Security (a single-user / LAN tool; see docs/api.md):
       player and sheet pages only, for the pitch shifter's WebAssembly), X-Frame-Options,
       nosniff, Referrer-Policy; error messages are generic, details go to the server's stderr
     - POST needs Content-Type: application/json, a plain Content-Length <= 1 MB, a same-origin Origin;
-      connections that stall for --timeout seconds are closed
+      connections that stall for --timeout seconds are closed. /api/upload is the one binary POST:
+      application/octet-stream (never a CORS-simple type), Content-Length <= --max-upload, one at a time
     - downloads: single YouTube videos only (youtube extractor), no live streams, --max-duration /
       --max-filesize limits, at most --max-queue jobs; finished jobs are dropped after --job-ttl seconds
 """
@@ -76,7 +83,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from autostrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
-from autostrum import paths
+from autostrum import languages, paths
 
 ROOT = Path(__file__).resolve().parent
 LIBRARY = paths.library_dir()  # ./library unless installed / AUTOSTRUM_LIBRARY / --library
@@ -85,6 +92,7 @@ ANALYZE = ROOT / "analyze.py"
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+LOCAL_PREFIX = "local_"  # slug of an imported local file: local_ + 10 hex of its sha1 (never 11 chars like a video id)
 MAX_BODY = 1 << 20  # 1 MB is plenty for lyrics
 UPLOAD_MAX = 8 << 20  # an uploaded timeline.json (POST /api/song/<slug>/timeline) may be bigger
 
@@ -93,6 +101,7 @@ LIMITS = {
     "timeout": 30,                # s: a connection idle / stalled this long is closed (slowloris)
     "max_duration": 15 * 60,      # s: longest video that may be downloaded
     "max_filesize": 100 << 20,    # bytes: largest download
+    "max_upload": 1 << 30,        # bytes: largest local file that may be imported (POST /api/upload)
     "max_queue": 8,               # queued + running jobs (all kinds) at most
     "job_ttl": 3600,              # s: finished jobs are forgotten after this
     "max_connections": 64,        # open connections (= handler threads) at most
@@ -167,7 +176,8 @@ JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 DOWNLOAD_SEM = threading.Semaphore(2)  # parallel downloads (--max-downloads)
 ANALYZE_SEM = threading.Semaphore(1)   # one GPU analysis at a time
-INFO_SEM = threading.BoundedSemaphore(4)  # concurrent /api/info look-ups
+INFO_SEM = threading.BoundedSemaphore(4)  # concurrent /api/info and /api/identify look-ups
+UPLOAD_SEM = threading.BoundedSemaphore(1)  # one local-file upload streaming in at a time
 
 
 def prune_jobs(now: float | None = None):
@@ -420,6 +430,96 @@ def download_job(url: str):
     return fn
 
 
+# ------------------------------------------------------------------ local files (mp3 / mp4 ...)
+
+def upload_name(raw) -> str:
+    """The file name sent in X-Filename (percent-encoded UTF-8) -> a plain base name (only shown and used for
+    the title / extension; the stored file is always library/<slug>/<slug>.mp3)."""
+    name = unquote(raw or "", errors="replace")
+    name = re.split(r"[\\/]", name)[-1]
+    name = re.sub(r"[\x00-\x1f\x7f<>:\"|?*]", "", name).strip().strip(".")
+    if len(name) > 200:
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[:190] + dot + ext[-9:]) if dot else name[:200]
+    return name
+
+
+def write_meta(d: Path, meta: dict):
+    tmp = d / ".meta.json.tmp"
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, d / "meta.json")
+
+
+def identify_song(slug: str, query: str | None = None, log=None) -> dict:
+    """Search YouTube for the original of a local file; the result is kept in meta.json "youtube_match"."""
+    from autostrum import identify
+
+    d = song_dir(slug)
+    meta = read_meta(d)
+    res = identify.identify(d / f"{slug}.mp3", meta, query=query, log=log or server_log)
+    meta = read_meta(d)  # re-read: the search took a while
+    meta["youtube_match"] = res
+    write_meta(d, meta)
+    return res
+
+
+def import_job(slug: str, src: Path, filename: str):
+    """Background part of POST /api/upload: probe, convert to mp3, write meta.json, then look for the
+    YouTube original (best effort: offline or nothing found just leaves the local file to analyse)."""
+    def fn(job):
+        from autostrum import media_import as MI
+
+        d = LIBRARY / slug
+        mp3 = d / f"{slug}.mp3"
+        try:
+            if mp3.exists() and mp3.stat().st_size > 0 and read_meta(d).get("source") == "local":
+                job_log(job, "這個檔案已經在曲庫中，略過轉檔")
+            else:
+                ff = ffmpeg_exe()
+                job["progress"] = 0.05
+                job_log(job, f"讀取檔案：{filename}")
+                info = MI.probe(src, ff)
+                if not info["has_audio"]:
+                    raise JobError("這個檔案裡沒有聲音")
+                dur = info["duration"]
+                if dur is not None and dur > LIMITS["max_duration"]:
+                    raise JobError(f"檔案太長（{_fmt_dur(dur)}）；上限是 {_fmt_dur(LIMITS['max_duration'])}"
+                                   "（啟動伺服器時可用 --max-duration 調整）")
+                job["progress"] = 0.15
+                job_log(job, "轉成 mp3 …" if src.suffix.lower() != ".mp3" else "整理 mp3（不重新壓縮）…")
+                d.mkdir(parents=True, exist_ok=True)
+                MI.to_mp3(src, mp3, ff, log=lambda m: job_log(job, m))
+                dur = MI.probe(mp3, ff).get("duration") or dur
+                tags = info["tags"]
+                title, artist = MI.title_from(tags, filename)
+                meta = {"slug": slug, "title": title, "url": None, "video_id": None, "duration": dur,
+                        "uploader": artist, "source": "local", "filename": filename,
+                        "downloaded_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "description": tags.get("lyrics", "")}
+                if tags.get("title"):
+                    meta["tag_title"] = tags["title"]
+                if tags.get("artist"):
+                    meta["tag_artist"] = tags["artist"]
+                write_meta(d, meta)
+                job_log(job, f"完成：{title}（{_fmt_dur(dur) if dur else '?'}）" +
+                        ("；檔案內嵌歌詞，可在步驟 2「帶入」" if tags.get("lyrics") else ""))
+        finally:
+            src.unlink(missing_ok=True)
+        job["slug"] = slug
+        job["progress"] = 0.8
+        job_log(job, "在 YouTube 找原曲 …")
+        try:
+            res = identify_song(slug, log=lambda m: job_log(job, m))
+            n = len(res["candidates"])
+            job_log(job, f"找到 {n} 個可能的版本（搜尋「{res['query']}」）" if n else
+                    f"YouTube 上沒有找到（搜尋「{res['query']}」）；直接用你的檔案繼續即可")
+        except Exception as e:  # noqa: BLE001 - offline / yt-dlp problems must not fail the import
+            server_log(f"identify {slug}: {e!r}")
+            job_log(job, f"沒辦法搜尋 YouTube（{public_error(e)}）；直接用你的檔案繼續即可")
+
+    return fn
+
+
 # ------------------------------------------------------------------ analysis
 
 STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done:", 0.98)]
@@ -455,11 +555,11 @@ def run_proc(job: dict, cmd: list, on_line) -> int:
     return proc.wait()
 
 
-def analyze_job(slug: str, title: str | None):
+def analyze_job(slug: str, title: str | None, lang: str = "auto"):
     def fn(job):
         d = LIBRARY / slug
         cmd = [sys.executable, "-u", str(ANALYZE), str(d / f"{slug}.mp3"), str(d / f"{slug}.lyrics.txt"),
-               "--out-dir", str(d)]
+               "--out-dir", str(d), f"--lang={lang}"]
         if title:
             cmd.append(f"--title={title}")  # "--title", "-x" would make argparse read "-x" as an option
         job_log(job, "執行 analyze.py …")
@@ -484,7 +584,7 @@ def analyze_job(slug: str, title: str | None):
 PREPARE = ROOT / "tools" / "prepare_lyrics.py"
 
 
-def lyrics_prep_job(slug: str, raw: str):
+def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
     def fn(job):
         d = LIBRARY / slug
         work = d / f"{slug}_work"  # same work dir as analyze.py: stems + asr.json are shared
@@ -492,9 +592,10 @@ def lyrics_prep_job(slug: str, raw: str):
         raw_p, out_p = work / f"_prep_{job['id']}.raw.txt", work / f"_prep_{job['id']}.out.txt"
         raw_p.write_text(raw, encoding="utf-8")
         cmd = [sys.executable, "-u", str(PREPARE), str(d / f"{slug}.mp3"), str(raw_p), "-o", str(out_p),
-               "--work-dir", str(work)]
+               "--work-dir", str(work), f"--lang={lang}"]
         job["progress"] = 0.02
-        job_log(job, "整理歌詞：擷取中文歌詞行，並用語音辨識排出實際演唱順序 …")
+        which = "自動判斷語言" if lang == "auto" else languages.name(lang)
+        job_log(job, f"整理歌詞（{which}）：擷取歌詞行，並用語音辨識排出實際演唱順序 …")
         st = {"stage": "sep", "done": False}
 
         def on_line(line):
@@ -718,6 +819,16 @@ def job_busy(slug: str, kinds=("analyze", "lyrics")) -> bool:
                    for j in JOBS.values())
 
 
+def body_lang(body: dict) -> str:
+    """The "lang" of an analyze / lyrics request: "auto" (default) or a code of autostrum/languages.py."""
+    lang = body.get("lang", "auto")
+    if lang in (None, ""):
+        return "auto"
+    if not isinstance(lang, str) or not languages.valid(lang):
+        raise ValueError("不支援這個語言")
+    return lang
+
+
 def active_jobs(slug: str) -> list[dict]:
     """Queued/running jobs of a song, so a reloaded page can resume showing their progress."""
     with JOBS_LOCK:
@@ -794,6 +905,9 @@ def reference_view(d: Path, slug: str) -> dict | None:
 def fetch_description(d: Path, meta: dict) -> str:
     url = meta.get("url")
     if not url:
+        if meta.get("source") == "local":
+            raise ValueError("本機檔案沒有影片說明，檔案裡也沒有內嵌歌詞；請自己貼上歌詞，"
+                             "或在步驟 1 改用找到的 YouTube 原曲")
         raise ValueError("這首歌沒有 YouTube 網址，無法取得影片說明")
     info = fetch_info(validate_url(url))
     meta["description"] = info.get("description") or ""
@@ -862,6 +976,7 @@ def library_list() -> list[dict]:
         out.append({
             "slug": slug, "title": m.get("title") or slug, "duration": m.get("duration"),
             "uploader": m.get("uploader"), "url": m.get("url"), "downloaded_at": m.get("downloaded_at"),
+            "source": m.get("source") or "youtube",
             "audio": f"/library/{slug}/{slug}.mp3",
             "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
             "has_lyrics": (d / f"{slug}.lyrics.txt").exists(),
@@ -958,7 +1073,7 @@ def page_csp(page: Path) -> str:
 
 # ------------------------------------------------------------------ HTTP
 
-POST_ROUTES = ("/api/info", "/api/download", "/api/analyze", "/api/lyrics/prepare", "/api/reference")
+POST_ROUTES = ("/api/info", "/api/download", "/api/analyze", "/api/lyrics/prepare", "/api/reference", "/api/identify")
 # export routes capture any segment; slug / format are then validated (malformed -> 400, see _song / _exporter)
 POST_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})/([^/]{1,200})")
 POST_SONG_RE = re.compile(r"/api/song/([A-Za-z0-9_-]{1,64})/(timeline|title)")
@@ -1104,6 +1219,10 @@ class Handler(BaseHTTPRequestHandler):
         path, query = self._target()
         if path == "/api/library":
             return self._json(library_list())
+        if path == "/api/languages":
+            return self._json(languages.choices())
+        if path == "/api/limits":  # the home page checks a local file against these before uploading it
+            return self._json({"max_upload": LIMITS["max_upload"], "max_duration": LIMITS["max_duration"]})
         m = re.fullmatch(r"/api/song/([A-Za-z0-9_-]{1,64})", path)
         if m:
             fetch = parse_qs(query).get("fetch") == ["1"]
@@ -1254,6 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or not self._origin_ok():
             raise HttpError(403, "forbidden origin")
         path = self._target()[0]
+        if path == "/api/upload":
+            return self._upload()
         m_exp, m_song, m_cancel = POST_EXPORT_RE.fullmatch(path), POST_SONG_RE.fullmatch(path), POST_CANCEL_RE.fullmatch(path)
         if path not in POST_ROUTES and not (m_exp or m_song or m_cancel):
             raise HttpError(404, "unknown endpoint")
@@ -1306,10 +1427,18 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("請先貼上歌詞")
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
+                lang = body_lang(body)
+                meta = read_meta(d)
+                if meta and meta.get("lang", "auto") != lang:  # the workspace's language picker remembers it
+                    if lang == "auto":
+                        meta.pop("lang", None)
+                    else:
+                        meta["lang"] = lang
+                    write_meta(d, meta)
                 text = lyrics.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
                 (d / f"{slug}.lyrics.txt").write_text(text, encoding="utf-8")
                 job = new_job("analyze", slug)
-                run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title")))
+                run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title"), lang))
                 return self._json({"job": job["id"]})
             if path == "/api/lyrics/prepare":
                 slug, raw = body.get("slug"), body.get("raw")
@@ -1318,11 +1447,35 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if not isinstance(raw, str) or not raw.strip():
                     raise ValueError("請先貼上（或從影片說明帶入）原始歌詞")
+                lang = body_lang(body)
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
                 job = new_job("lyrics", slug)
-                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw))  # shares the GPU slot
+                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw, lang))  # shares the GPU slot
                 return self._json({"job": job["id"]})
+            if path == "/api/identify":
+                slug = body.get("slug")
+                d = song_dir(slug)
+                if not (d / f"{slug}.mp3").exists():
+                    return self._err(404, "曲庫中沒有這首歌")
+                if read_meta(d).get("source") != "local":
+                    raise ValueError("只有本機匯入的檔案需要找 YouTube 原曲")
+                query = body.get("query")
+                if query is not None:
+                    from autostrum.identify import clean_query
+
+                    query = clean_query(query)
+                    if not query:
+                        raise ValueError("請輸入要搜尋的歌名")
+                if not INFO_SEM.acquire(blocking=False):
+                    raise HttpError(429, "同時查詢太多，請稍後再試")
+                try:
+                    return self._json(identify_song(slug, query))
+                except Exception as e:  # noqa: BLE001
+                    server_log(f"/api/identify {slug}: {e!r}")
+                    raise HttpError(502, f"沒辦法搜尋 YouTube：{public_error(e)}（離線也沒關係，直接用你的檔案繼續）") from None
+                finally:
+                    INFO_SEM.release()
             if path == "/api/reference":
                 slug, raw = body.get("slug"), body.get("raw")
                 d = song_dir(slug)
@@ -1346,6 +1499,65 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self._err(400, public_error(e))
         return self._err(404, "unknown endpoint")
+
+    def _upload(self):
+        """POST /api/upload: a local audio / video file as the raw request body (streamed to disk, never held in
+        memory) -> library/local_<sha1>/ via import_job. The same file imported twice is the same song."""
+        if self.headers.get("Transfer-Encoding"):
+            raise HttpError(501, "不支援 Transfer-Encoding；請送 Content-Length")
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/octet-stream":
+            raise HttpError(415, "Content-Type 必須是 application/octet-stream")
+        lens = self.headers.get_all("Content-Length") or []
+        if not lens:
+            raise HttpError(411, "缺少 Content-Length")
+        if len(lens) > 1 or not re.fullmatch(r"[0-9]{1,12}", lens[0].strip()):
+            raise HttpError(400, "Content-Length 不正確")
+        n = int(lens[0])
+        if n > LIMITS["max_upload"]:
+            raise HttpError(413, f"檔案太大；上限是 {LIMITS['max_upload'] >> 20} MB（啟動伺服器時可用 --max-upload 調整）")
+        if n == 0:
+            raise HttpError(400, "檔案是空的")
+        from autostrum.media_import import MEDIA_EXT
+
+        name = upload_name(self.headers.get("X-Filename"))
+        ext = Path(name).suffix.lower()
+        if not name or ext not in MEDIA_EXT:
+            raise HttpError(400, "只接受音訊或影片檔（" + "、".join(e[1:] for e in MEDIA_EXT) + "）")
+        if not UPLOAD_SEM.acquire(blocking=False):
+            raise HttpError(429, "已經有一個檔案在上傳中，請等它完成")
+        tmp_dir = LIBRARY / ".uploads"  # a dot name is never a slug: not listed, not served
+        tmp = tmp_dir / (secrets.token_hex(8) + ext)
+        try:
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            h, left = hashlib.sha1(), n
+            with open(tmp, "wb") as f:
+                while left > 0:
+                    chunk = self.rfile.read(min(1 << 20, left))  # the socket timeout ends a stalled upload
+                    if not chunk:
+                        break
+                    h.update(chunk)
+                    f.write(chunk)
+                    left -= len(chunk)
+            self._body_done = left == 0
+            if left:
+                self.close_connection = True
+                raise HttpError(400, "檔案沒有傳完整")
+            slug = LOCAL_PREFIX + h.hexdigest()[:10]
+            with JOBS_LOCK:  # the same file already importing: follow that job
+                dup = next((j for j in JOBS.values() if j["kind"] == "import" and j["slug"] == slug
+                            and j["status"] in ("queued", "running")), None)
+            if dup:
+                tmp.unlink(missing_ok=True)
+                return self._json({"job": dup["id"], "slug": slug})
+            job = new_job("import", slug)
+            run_job(job, DOWNLOAD_SEM, import_job(slug, tmp, name))
+            tmp = None  # the job owns (and deletes) the file now
+            return self._json({"job": job["id"], "slug": slug})
+        finally:
+            UPLOAD_SEM.release()
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     # ---- static files (whitelist) with Range support
     def _static(self, path: str):
@@ -1480,6 +1692,8 @@ def main(argv=None):
                     help="longest video that may be downloaded, in seconds (default %(default)s = 15 min)")
     ap.add_argument("--max-filesize", type=_positive(int), default=LIMITS["max_filesize"] >> 20,
                     help="largest download, in MB (default %(default)s)")
+    ap.add_argument("--max-upload", type=_positive(int), default=LIMITS["max_upload"] >> 20,
+                    help="largest local file that may be imported, in MB (default %(default)s)")
     ap.add_argument("--max-queue", type=_positive(int), default=LIMITS["max_queue"],
                     help="queued + running jobs at most (default %(default)s)")
     ap.add_argument("--max-downloads", type=_positive(int), default=2,
@@ -1488,7 +1702,7 @@ def main(argv=None):
                     help="seconds a finished job's progress/log stays available (default %(default)s)")
     args = ap.parse_args(argv)
     LIMITS.update(timeout=args.timeout, max_duration=args.max_duration, max_filesize=args.max_filesize << 20,
-                  max_queue=args.max_queue, job_ttl=args.job_ttl)
+                  max_upload=args.max_upload << 20, max_queue=args.max_queue, job_ttl=args.job_ttl)
     Handler.timeout = args.timeout
     DOWNLOAD_SEM = threading.Semaphore(args.max_downloads)
     LIBRARY = Path(args.library).resolve()

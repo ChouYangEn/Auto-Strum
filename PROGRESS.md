@@ -29,9 +29,14 @@
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 
 ## 已決定
+
+- 2026-12-03 本機檔案與歌曲辨識：Shazam 沒有給桌面 Python 用的公開 API，非官方 shazamio 有服務條款風險且依賴含 GPL 的 shazamio-core 2.0.0 → 不用；
+  預設用檔案標籤／檔名做 YouTube 搜尋、由使用者挑選（不自動換音檔）；AcoustID 做成選用（環境變數＋使用者自裝 fpcalc，服務只限非商業）。UI 只在步驟 1 加一個按鈕與候選清單、步驟 2 加語言選單。
+- 2026-12-03 多國語言：對齊模型只用寬鬆授權；WhisperX 預設的法德西義（VoxPopuli，CC BY-NC）改用 Apache-2.0 模型，越南（NC）、丹麥（限制授權）、希伯來與克羅埃西亞（無授權）、印地（矛盾）不提供。清單在 `autostrum/languages.py`。
 
 - 2026-12-02 使用者回饋（第三輪需求）：(1) 分析分「簡單」與「吉他刷法」，以一個開關切換，預設簡單；(2) 不確定的刷法與和弦用顏色區分；(3) 研究依人聲抓主旋律、產生簡易鋼琴譜（MusicXML／MIDI／PDF）；(4) **UI 維持簡潔乾淨**是所有新功能的設計原則。
 
@@ -46,6 +51,10 @@
 - 移調／Capo：音檔變調用方式 A（瀏覽器 Signalsmith Stretch，MIT）；有 Capo 時 `.mst` 寫指型。
 
 ## 待使用者回來時確認
+
+- 多國語言與本機匯入（2026-12-03）：雲端環境連不到 Hugging Face 與 YouTube，**非中英文的實際對齊、真的 YouTube 搜尋都沒有實測**（只做了不需模型的單元測試與用假資料的伺服器／瀏覽器測試）。
+  請用一首韓文或西班牙文歌跑一次分析、匯入一個本機 mp3 看候選清單；`python tests/import_test.py --online` 會跑一次真的搜尋。韓文模型的字彙是音節或字母未確認（兩種都已處理）。
+- AcoustID 2027-01-01 起要「使用者金鑰」，程式尚未支援（只影響有自行啟用 AcoustID 的人）。
 
 - 和弦改讀分軌後，hr9ZyP1SElE 有 34% 的拍子和弦改變（沒有參考答案，好壞未知）：請抽聽幾段；若變差可用 `--chord-source mix` 重新分析。
 

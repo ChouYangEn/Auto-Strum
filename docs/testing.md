@@ -27,6 +27,9 @@ python tests/export_lyrics_test.py [--openlyrics-schema DIR]      # 歌詞匯出
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/chords_unit.py             # 和弦來源單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源（約 5 秒，不需模型）
 python analyze.py SONG LYRICS --chord-source mix   # 和弦只讀 no_vocals（舊行為）；與預設 stems 的輸出比和弦用
+python tests/import_test.py             # 本機檔案匯入＋找 YouTube 原曲：ffmetadata、標題、候選排序、AcoustID 解析、真的 server.py 上傳／拒絕／曲庫（YouTube 搜尋用假資料，約 10 秒，不需網路與模型；--online 另跑一次真的搜尋）
+python tests/lang_unit.py               # 多語言：語言判斷、斷詞、詞界、字彙分解、模型授權表、從多語原文擷取一種語言（約 1 秒）
+python tests/import_e2e.py [shot_dir]   # 首頁本機檔案／候選清單／語言選單的瀏覽器測試（Playwright：pip install playwright；--chrome 指定瀏覽器）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重
 ```

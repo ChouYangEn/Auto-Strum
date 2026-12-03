@@ -4,20 +4,24 @@
 
 `server.py` 只用 Python 標準庫、只綁 127.0.0.1。啟動方式與使用說明見 [README 的「YouTube 下載」](../README.md#youtube-下載)。
 
-請求規則：Host 必須是 loopback（127.0.0.1／localhost）；Origin 必須等於本伺服器（含埠）；POST 必須是 `Content-Type: application/json`，Content-Length ≤ 1 MB。安全設計與部署建議見 [security.md](security.md)。
+請求規則：Host 必須是 loopback（127.0.0.1／localhost）；Origin 必須等於本伺服器（含埠）；POST 必須是 `Content-Type: application/json`，Content-Length ≤ 1 MB。唯一的例外是 `POST /api/upload`：`application/octet-stream`（不是 CORS simple request 的類型，別的網站無法不經預檢就送出）、Content-Length ≤ `--max-upload`、同時只收一個上傳。安全設計與部署建議見 [security.md](security.md)。
 
 
 | 端點 | 說明 |
 |---|---|
 | `POST /api/info {"url"}` | 影片標題、長度、縮圖、是否已在曲庫 |
 | `POST /api/download {"url"}` → `{"job"}` | 下載成 mp3；`meta.json` 另存影片說明 `description` |
-| `POST /api/analyze {"slug","lyrics"}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py` |
-| `POST /api/lyrics/prepare {"slug","raw"}` → `{"job"}` | 從多語原文擷取中文歌詞、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py`，共用 `<slug>_work` 的人聲分離與 ASR 快取）；結果在 job 的 `result`，**不會自動存檔** |
+| `POST /api/upload`（檔案本身）→ `{"job","slug"}` | 匯入本機的音訊／影片檔（mp3、mp4、m4a、wav、flac、ogg、opus、aac、wma、m4v、mov、mkv、webm、avi）。Body 是檔案原始位元組，`Content-Type: application/octet-stream`，檔名放在 `X-Filename`（UTF-8 百分比編碼），`Content-Length` ≤ `--max-upload`。串流寫到 `library/.uploads/`，背景工作（`kind: "import"`）用內建 ffmpeg 轉成 `library/local_<sha1 前 10 碼>/<slug>.mp3`（mp3 只重新封裝、不重新壓縮；影片只取聲音），讀取檔案標籤（歌名、歌手、內嵌歌詞 → `description`），再找 YouTube 原曲（見下一列）。同一個檔案再匯入一次是同一首歌；原始檔轉完就刪 |
+| `POST /api/identify {"slug"[,"query"]}` → `{"query","source","acoustid","candidates"}` | 只限本機匯入的歌：在 YouTube 找原曲。沒給 `query` 時依序用 AcoustID（選用）、檔案標籤、檔名組搜尋字；`source` 是 `acoustid`／`tags`／`filename`／`user`。`candidates`：`video_id`、`title`、`uploader`、`duration`、`thumbnail`、`url`、`duration_match`（長度差 ≤ 3 秒或 2%）、`score`、`best`（最多一個）。結果存在 `meta.json` 的 `youtube_match`。不會自動換掉音檔：使用者選了再用 `/api/download` 下載 |
+| `POST /api/analyze {"slug","lyrics"[,"lang"]}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py --lang`；`lang` 是 `auto`（預設）或 `/api/languages` 的代碼，不是 `auto` 時記在 `meta.json` 的 `lang` |
+| `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py`，共用 `<slug>_work` 的人聲分離與 ASR 快取）；結果在 job 的 `result`，**不會自動存檔** |
 | `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（如 Chordify 和弦格 HTML），存 `<slug>.reference.json` |
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
 | `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
-| `GET /api/library` | 曲庫清單（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
+| `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`autostrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
+| `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |
+| `GET /api/library` | 曲庫清單（含 `source`：`youtube` 或 `local`）（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
 分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
 
@@ -45,15 +49,15 @@
 | 403 | Host 或 Origin 不符 |
 | 404 | 不存在，或不在靜態檔白名單內；完成超過 TTL 的 job |
 | 411 | 缺少 Content-Length |
-| 413 | 請求超過 1 MB |
-| 415 | Content-Type 不是 `application/json` |
-| 429 | 工作佇列已滿 |
+| 413 | 請求超過 1 MB（上傳：超過 `--max-upload`，在讀檔案內容前就回應並關閉連線） |
+| 415 | Content-Type 不是 `application/json`（上傳：不是 `application/octet-stream`） |
+| 429 | 工作佇列已滿；已有一個檔案在上傳中 |
 | 501 | 不支援 Transfer-Encoding |
 | 502 | 下載或外部工具失敗 |
 
 ## 靜態檔
 
-只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}` 與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
+`library/.uploads/`（上傳暫存）與 `meta.json` 一律 404。只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}` 與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
 
 ## 限制與參數
 
@@ -62,6 +66,7 @@
 | `--timeout` | 30 秒 | 連線逾時 |
 | `--max-duration` | 900 秒 | 可下載的影片長度上限（`/api/info` 會先回報太長或直播） |
 | `--max-filesize` | 100 MB | 下載檔案大小上限 |
+| `--max-upload` | 1024 MB | 匯入本機檔案的大小上限；長度同樣受 `--max-duration` 限制 |
 | `--max-queue` | 8 | 等待中的工作上限，超過回 429 |
 | `--max-downloads` | 2 | 同時下載數 |
 | `--job-ttl` | 3600 秒 | 完成的 job 保留時間 |

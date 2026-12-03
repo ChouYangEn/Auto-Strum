@@ -8,6 +8,13 @@
 ## [Unreleased]
 
 ### Added
+- 用本機檔案新增歌曲：工作區步驟 1「📁 使用本機檔案」選 mp3、mp4（或 m4a、wav、flac、mov…），上傳到本機伺服器、用內建 ffmpeg 轉成 mp3（mp3 不重新壓縮）放進曲庫；
+  讀檔案的歌名、歌手與內嵌歌詞（步驟 2 可「帶入」）。之後自動用標籤或檔名在 YouTube 找原曲，列出候選（長度相符、最可能），可「改用這個版本」或直接用自己的檔案分析。
+  選用的 AcoustID 聲紋辨識（預設關閉）；不使用 Shazam（沒有公開 API、非官方套件含 GPL 程式碼）。`POST /api/upload`、`POST /api/identify`、`GET /api/limits`、`server.py --max-upload`，
+  `autostrum/media_import.py`、`autostrum/identify.py`
+- 多國語言歌詞：`autostrum/languages.py` 列出能逐字對齊的語言與模型授權（中、英、日、韓、西、法、德、義、葡、荷、俄、波蘭、匈牙利、芬蘭、希臘、阿拉伯、波斯、烏克蘭、捷克、羅馬尼亞、瑞典、挪威、印尼、他加祿、土耳其）；
+  依歌詞文字自動判斷語言（不用模型）；工作區步驟 2 的語言選單（整理歌詞與分析都用，每首歌記住）；「整理歌詞」可從多語說明擷取任一語言（同為拉丁字母的翻譯行用常見字分辨）。`GET /api/languages`
+- 測試：`tests/import_test.py`、`tests/lang_unit.py`、`tests/import_e2e.py`（Playwright）
 - 播放器、歌譜頁標題列「匯出」（從曲庫開啟時帶入目前的音檔 Key／指型／Capo）；播放器「存回曲庫」：存回改過的和弦、原調與段落刷法，
   第一次存時保留原分析結果（可在匯出頁還原），存回後歌譜頁與匯出頁都用修正版，未存就離開會先詢問
 - 刷法留出集 `make_test_song.py --song holdout`、`strum_bench.py --holdout`（調參前寫好、定版後才跑）
@@ -56,6 +63,8 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 法、德、西、義的歌詞對齊改用 Apache-2.0 的 `jonatasgrosman/wav2vec2-large-xlsr-53-*`（WhisperX 預設的 VoxPopuli 模型是 CC BY-NC 4.0）；沒有寬鬆授權模型的語言（越南、丹麥、希伯來、克羅埃西亞、印地、泰）在分離人聲前就停下並說明原因
+- 斷詞支援越南語聲調字母、希臘、西里爾、希伯來、阿拉伯、印度系文字；韓文同一個詞的音節之間不再放詞分隔符號；不在模型字彙裡的字母改用分解後的字母（é → e、한 → 字母）
 - 匯出頁樂譜分頁預設 PDF；存回或上傳的 timeline 會檢查刷法與段落欄位，不合格回 400
 - 和弦辨識改讀 htdemucs_6s 分軌（`--chord-source stems`，預設）：和弦音取自 guitar＋piano＋other、低音取自 bass 分軌（未調任何參數，只換輸入）。
   《主我神》majmin 88.0→89.1%、exact 53.7→59.4%；刷法合成歌與留出集 majmin 81–86%→89–94%。沒有可用吉他分軌或 `--strum-analysis off` 時自動改讀 no_vocals；

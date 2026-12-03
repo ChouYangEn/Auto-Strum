@@ -160,6 +160,17 @@ textarea.ref{min-height:110px;resize:vertical;font-family:var(--mono);font-size:
 #preview .t{font-weight:700;line-height:1.4}
 #preview .s{color:var(--dim);font-size:13px;margin-top:4px}
 .dlDone{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.orFile{margin-top:8px}
+.ytm{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:8px}
+.ytc{display:flex;gap:10px;align-items:center}
+.ytc img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:var(--panel);flex:none}
+.ytc .i{flex:1;min-width:0}
+.ytc .t{font-size:14px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ytc .s{color:var(--dim);font-size:12px}
+.ytc .tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+.ytc .tag.ok{border-color:var(--ok);color:var(--ok)}
+.ytc .tag.hl{border-color:var(--hl);color:var(--hl)}
+select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px}
 
 /* jobs */
 .job{margin-top:10px}
@@ -225,6 +236,7 @@ a.t:hover{text-decoration:underline}
   .step fieldset{padding:0 10px 12px 10px}
   #preview{flex-direction:column;align-items:flex-start}
   #preview img{width:100%}
+  .ytc img{width:72px}
   #lib{grid-template-columns:minmax(0,1fr)}
   .row .grow{min-width:0;flex-basis:100%}
   ol.q4{grid-template-columns:minmax(0,1fr)}
@@ -300,12 +312,15 @@ a.t:hover{text-decoration:underline}
           <p>所有東西都在你的電腦上執行，只綁在 127.0.0.1，不會上傳歌曲。</p>
         </div></details>
 
-        <details class="ts" id="t-add"><summary><span class="n">2</span>新增歌曲（YouTube 網址）</summary><div class="tsb">
+        <details class="ts" id="t-add"><summary><span class="n">2</span>新增歌曲（YouTube 網址或本機檔案）</summary><div class="tsb">
           <ol>
             <li>按上方的 <b>＋ 新增歌曲</b>，開啟「工作區」。</li>
             <li>在步驟 1 貼上 YouTube 單一影片網址（youtube.com、youtu.be、music.youtube.com；不支援播放清單）。</li>
             <li>可先按 <b>預覽</b> 看標題、縮圖、長度，再按 <b>下載 mp3</b>。完成後歌曲會出現在下方曲庫，工作區自動進到步驟 2。</li>
           </ol>
+          <p><b>已經有 mp3／mp4？</b>按 <b>📁 使用本機檔案</b> 選檔（mp3、mp4、m4a、wav、flac、mov… 影片只取聲音），會轉成 mp3 放進曲庫。
+            接著會用檔案的歌名標籤或檔名在 YouTube 找原曲，列出幾個可能的版本：找到就可以「改用這個版本」（另外下載一份，之後能從影片說明帶入歌詞）；
+            找不到或不想換，直接用你的檔案繼續步驟 2 就好。檔案裡內嵌的歌詞也能在步驟 2 帶入。</p>
           <p class="lab">請只下載你有權使用的內容（自己的作品、已授權或個人練習合理使用範圍）。</p>
         </div></details>
 
@@ -318,7 +333,8 @@ a.t:hover{text-decoration:underline}
 一起唱這首歌</pre>
           <ul>
             <li><b>從影片說明帶入</b>：把 YouTube 影片說明的原文整段貼進來（常常是中、韓、英多語混在一起，順序也不一定是演唱順序）。</li>
-            <li><b>整理歌詞</b>：自動挑出中文歌詞行，再用語音辨識聽歌，把段落排成實際演唱順序（重複的副歌會重複）。GPU 約 30 秒左右，CPU 會久一些。</li>
+            <li><b>整理歌詞</b>：自動挑出同一種語言的歌詞行（有中文就挑中文，可用旁邊的「語言」指定，例如韓文、英文、西班牙文），再用語音辨識聽歌，把段落排成實際演唱順序（重複的副歌會重複）。GPU 約 30 秒左右，CPU 會久一些。</li>
+            <li><b>語言</b>：預設「自動判斷」。支援中文、英文、日文、韓文與多種歐洲／其他語言（清單見語言選單）；判斷錯了就手動選，分析也會用這個語言。</li>
             <li>整理完<b>一定要看一遍</b>：結果只放在文字框裡，還沒存檔；有錯直接改，覺得不對可按「復原」。</li>
           </ul>
         </div></details>
@@ -436,7 +452,7 @@ a.t:hover{text-decoration:underline}
     <ol class="steps">
       <!-- step 1 -->
       <li class="step" id="s1">
-        <div class="stepHead"><span class="num"><span>1</span></span><h3>下載<small>YouTube → mp3</small></h3><span class="st"></span></div>
+        <div class="stepHead"><span class="num"><span>1</span></span><h3>下載<small>YouTube 或本機檔案 → mp3</small></h3><span class="st"></span></div>
         <fieldset>
           <div class="lockMsg"></div>
           <div id="s1new">
@@ -448,9 +464,23 @@ a.t:hover{text-decoration:underline}
             <div id="preview"><img id="pvThumb" alt=""><div><div class="t" id="pvTitle"></div><div class="s" id="pvSub"></div></div></div>
             <div class="err" id="urlErr"></div>
             <div class="job" id="dlJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
-            <div class="note">只限單一影片（不下載播放清單）。請只下載你有權使用的內容。</div>
+            <div class="row orFile">
+              <span class="lab">或</span>
+              <button id="fileBtn" title="mp3、mp4、m4a、wav、flac、mov…（影片只取聲音）">📁 使用本機檔案（mp3／mp4）</button>
+              <input type="file" id="fileIn" accept="audio/*,video/*,.mp3,.mp4,.m4a,.wav,.flac,.ogg,.opus,.aac,.wma,.m4v,.mov,.mkv,.webm,.avi" hidden>
+            </div>
+            <div class="err" id="fileErr"></div>
+            <div class="job" id="upJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
+            <div class="note">只限單一影片（不下載播放清單）。請只下載、使用你有權使用的內容。本機檔案只在你的電腦上處理。</div>
           </div>
           <div id="s1done" class="dlDone" hidden></div>
+          <div id="ytm" class="ytm" hidden>
+            <div class="row"><b>YouTube 原曲</b><span class="lab">選用：找到可以改用 YouTube 版本，找不到就直接用你的檔案繼續</span></div>
+            <div class="row"><input id="ytQ" class="grow" type="text" placeholder="歌名 歌手" autocomplete="off" spellcheck="false"><button id="ytSearch">搜尋</button></div>
+            <div id="ytList"></div>
+            <div class="err" id="ytErr"></div>
+            <div class="job" id="ytJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
+          </div>
         </fieldset>
       </li>
 
@@ -462,9 +492,10 @@ a.t:hover{text-decoration:underline}
           <p class="help">照<b>實際演唱順序</b>、<b>一行一句</b>（重複的副歌要重複寫），可加 <code>[Verse]</code>、<code>[Chorus]</code> 段名行。不知道怎麼排？先按「從影片說明帶入」，再按「整理歌詞」自動排好，最後檢查一遍。</p>
           <textarea id="lyrics" class="lyr" spellcheck="false" placeholder="[Verse]&#10;第一句歌詞&#10;第二句歌詞&#10;[Chorus]&#10;…"></textarea>
           <div class="tools">
-            <button id="descBtn" title="把 YouTube 影片說明的原文放進文字框">⤓ 從影片說明帶入</button>
-            <button id="prepBtn" class="primary" title="擷取中文歌詞，用語音辨識排出實際演唱順序">✨ 整理歌詞</button>
+            <button id="descBtn" title="把 YouTube 影片說明的原文（本機檔案：檔案內嵌的歌詞）放進文字框">⤓ 從影片說明帶入</button>
+            <button id="prepBtn" class="primary" title="擷取同一種語言的歌詞，用語音辨識排出實際演唱順序">✨ 整理歌詞</button>
             <button id="undoBtn" hidden>↶ 復原</button>
+            <select id="lang" title="歌詞語言（整理歌詞與分析都用它）"><option value="auto">語言：自動判斷</option></select>
             <span class="sp"></span>
             <span class="count" id="lyrCount"></span>
           </div>
@@ -595,7 +626,7 @@ function card(e){
     <div><div class="ct" title="${esc(e.title)}">${esc(e.title)}</div>
       <div class="cs">${fmt(e.duration)}${e.uploader ? "　" + esc(e.uploader) : ""}</div></div>
     <div class="badges">
-      <span class="badge on">已下載</span>
+      <span class="badge on">${e.source === "local" ? "本機檔案" : "已下載"}</span>
       <span class="badge${e.has_lyrics ? " on" : ""}">${e.has_lyrics ? "有歌詞" : "無歌詞"}</span>
       <span class="badge${ok ? " on" : ""}">${ok ? "已分析" : "未分析"}</span>
       ${e.has_reference ? '<span class="badge on">有解答</span>' : ""}${acc}
@@ -612,7 +643,7 @@ function renderLibrary(){
   const box = $("#lib");
   $("#libCount").textContent = LIB.length ? `${LIB.length} 首` : "";
   box.innerHTML = LIB.map(card).join("") +
-    `<div class="card addCard" id="addCard" role="button" tabindex="0"><b>＋</b>新增歌曲<span class="lab">貼 YouTube 網址</span></div>`;
+    `<div class="card addCard" id="addCard" role="button" tabindex="0"><b>＋</b>新增歌曲<span class="lab">貼 YouTube 網址或選本機檔案</span></div>`;
   box.querySelectorAll('[data-act="ws"]').forEach(b => b.onclick = () => openWorkspace(b.closest(".card").dataset.slug));
   $("#addCard").onclick = () => openWorkspace(null);
   $("#addCard").onkeydown = ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openWorkspace(null); } };
@@ -676,9 +707,9 @@ function renderHead(){
   const s = W.song;
   if(!s){
     $("#wsTitle").textContent = "新增歌曲";
-    $("#wsSub").textContent = "從步驟 1 貼上 YouTube 網址開始。";
+    $("#wsSub").textContent = "從步驟 1 貼上 YouTube 網址，或選一個本機的 mp3／mp4 開始。";
     $("#wsAudio").hidden = true; $("#wsAudio").removeAttribute("src");
-    $("#s1new").hidden = false; $("#s1done").hidden = true;
+    $("#s1new").hidden = false; $("#s1done").hidden = true; $("#ytm").hidden = true;
     return;
   }
   $("#wsTitle").textContent = s.title || s.slug;
@@ -689,10 +720,48 @@ function renderHead(){
   if(au.dataset.src !== s.audio){ au.src = s.audio; au.dataset.src = s.audio; }
   au.hidden = false;
   $("#s1new").hidden = true; $("#s1done").hidden = false;
-  $("#s1done").innerHTML = `<span>已下載 <code>${esc(s.slug)}.mp3</code></span><span class="lab">${fmt(s.duration)}</span>` +
-    `<button id="anotherBtn">＋ 下載另一首</button>`;
+  const local = s.source === "local";
+  $("#s1done").innerHTML = (local ? `<span>已匯入本機檔案 <code>${esc(s.filename || s.slug + ".mp3")}</code></span>`
+                                  : `<span>已下載 <code>${esc(s.slug)}.mp3</code></span>`) +
+    `<span class="lab">${fmt(s.duration)}</span><button id="anotherBtn">＋ 新增另一首</button>`;
   $("#anotherBtn").onclick = () => openWorkspace(null);
+  $("#ytm").hidden = !local;
+  if(local) renderMatch(s.youtube_match);
 }
+/* ---- local file: YouTube candidates (meta.json youtube_match) */
+function renderMatch(m){
+  if(!m){ $("#ytList").innerHTML = '<div class="lab">還沒搜尋。輸入歌名後按「搜尋」。</div>'; return; }
+  if(document.activeElement !== $("#ytQ")) $("#ytQ").value = m.query || "";
+  const c = m.candidates || [];
+  const src = {acoustid:"AcoustID 聲紋辨識", tags:"檔案的歌名標籤", filename:"檔名", user:"你輸入的文字"}[m.source] || "";
+  $("#ytList").innerHTML = (c.length ? c.map((x, i) => `<div class="ytc">
+      <img alt="" src="${esc(httpUrl(x.thumbnail))}">
+      <div class="i"><div class="t" title="${esc(x.title)}">${esc(x.title)}</div>
+        <div class="s">${esc(x.uploader || "")}${x.uploader ? "　" : ""}${fmt(x.duration)}${x.duration_match ? '<span class="tag ok">長度相符</span>' : ""}${x.best ? '<span class="tag hl">最可能</span>' : ""}
+          　<a href="${esc(httpUrl(x.url))}" target="_blank" rel="noopener">YouTube</a></div></div>
+      <button data-i="${i}">改用這個版本</button></div>`).join("")
+    : '<div class="lab">YouTube 上沒有找到相符的影片。可以改關鍵字再搜尋，或直接用你的檔案繼續步驟 2。</div>') +
+    (src ? `<div class="note">依${esc(src)}搜尋「${esc(m.query || "")}」。改用 YouTube 版本會另外下載一份成為新的歌曲（你的檔案仍留在曲庫）。</div>` : "");
+  $("#ytList").querySelectorAll("button[data-i]").forEach(b => b.onclick = () => {
+    const x = c[+b.dataset.i];
+    if(!confirm(`改用 YouTube 版本「${x.title}」？\n會下載這支影片的聲音成為新的歌曲，之後在那首歌繼續（你的檔案仍留在曲庫）。`)) return;
+    startDownload(x.url, $("#ytJob"), $("#ytErr"), b);
+  });
+}
+$("#ytSearch").onclick = async () => {
+  if(!W.slug) return;
+  const slug = W.slug, query = $("#ytQ").value.trim(); $("#ytErr").textContent = "";
+  if(!query){ $("#ytErr").textContent = "請輸入要搜尋的歌名"; return; }
+  $("#ytSearch").disabled = true; $("#ytSearch").textContent = "搜尋中…";
+  try{
+    const m = await api("/api/identify", {slug, query});
+    if(W.slug !== slug) return;
+    if(W.song) W.song.youtube_match = m;
+    renderMatch(m);
+  }catch(e){ if(W.slug === slug) $("#ytErr").textContent = e.message; }
+  finally{ $("#ytSearch").disabled = false; $("#ytSearch").textContent = "搜尋"; }
+};
+$("#ytQ").addEventListener("keydown", e => { if(e.key === "Enter") $("#ytSearch").click(); });
 
 async function refreshSong(){
   if(!W.slug){ W.song = null; renderHead(); renderSteps(); return; }
@@ -712,8 +781,8 @@ async function refreshSong(){
 function resetWorkspaceUI(){
   for(const n of Object.keys(W.jobs)){ try{ W.jobs[n](); }catch(_){} }
   W.jobs = {}; W.prevLyrics = null;
-  ["#dlJob","#prepJob","#anJob"].forEach(id => $(id).hidden = true);
-  ["#urlErr","#lyrErr","#lyrMsg","#anErr","#refErr"].forEach(id => $(id).textContent = "");
+  ["#dlJob","#upJob","#ytJob","#prepJob","#anJob"].forEach(id => $(id).hidden = true);
+  ["#urlErr","#fileErr","#ytErr","#lyrErr","#lyrMsg","#anErr","#refErr"].forEach(id => $(id).textContent = "");
   $("#undoBtn").hidden = true;
   $("#refSum").hidden = true; $("#report").hidden = true; $("#refRaw").value = "";
   $("#preview").style.display = "none";
@@ -727,7 +796,7 @@ async function openWorkspace(slug, {scroll = true} = {}){
   $("#ws").hidden = false;
   const h = slug ? "#song=" + encodeURIComponent(slug) : "#new";
   if(location.hash !== h) history.replaceState(null, "", h);
-  if(changed){ $("#lyrics").value = ""; lyrCount(); }
+  if(changed){ $("#lyrics").value = ""; lyrCount(); setLang("auto"); }
   renderHead(); renderSteps(); markSelected();
   if(scroll) $("#ws").scrollIntoView({behavior:"smooth", block:"start"});
   if(!slug){ setTimeout(() => $("#url").focus(), 300); return; }
@@ -735,6 +804,7 @@ async function openWorkspace(slug, {scroll = true} = {}){
   if(!s || W.slug !== slug) return;
   if(changed){
     $("#lyrics").value = s.lyrics || ""; lyrCount();
+    setLang(s.lang || "auto");
     if(s.reference) renderRefSummary(s.reference);
     if(s.timeline && s.has_reference) loadCompare();
     resumeJobs(s);
@@ -760,6 +830,7 @@ function resumeJobs(s){
   for(const j of s.jobs || []){
     if(j.kind === "analyze") watchAnalyze(j.id);
     else if(j.kind === "lyrics") watchPrep(j.id);
+    else if(j.kind === "download" || j.kind === "import") watchStep1(j.id, $("#ytJob"), $("#ytErr"), null);
   }
 }
 
@@ -776,20 +847,57 @@ $("#previewBtn").onclick = async () => {
   }catch(e){ $("#urlErr").textContent = e.message; }
   finally{ $("#previewBtn").disabled = false; $("#previewBtn").textContent = "預覽"; }
 };
-$("#dlBtn").onclick = async () => {
+/* a download or local-file import job: progress in box, errors in err; when done open the new song */
+function watchStep1(job, box, err, btn){
+  W.jobs.dl = pollJob(job, box, async v => {
+    delete W.jobs.dl; if(btn) btn.disabled = false;
+    if(v.status === "error"){
+      err.textContent = (v.kind === "import" ? "匯入失敗：" + (v.error || "")
+        : "下載失敗：" + (v.error || "") + "（YouTube 改版時請更新 yt-dlp，見教學「疑難排解」）"); renderSteps(); return;
+    }
+    await loadLibrary();
+    if(v.slug){ $("#url").value = ""; $("#preview").style.display = "none"; await openWorkspace(v.slug, {scroll:false}); }
+  });
+  renderSteps();
+}
+async function startDownload(url, box, err, btn){
+  err.textContent = "";
+  if(btn) btn.disabled = true;
+  try{ const {job} = await api("/api/download", {url}); watchStep1(job, box, err, btn); }
+  catch(e){ err.textContent = e.message; if(btn) btn.disabled = false; }
+}
+$("#dlBtn").onclick = () => {
   const url = $("#url").value.trim(); $("#urlErr").textContent = "";
   if(!url){ $("#urlErr").textContent = "請貼上 YouTube 網址"; return; }
-  $("#dlBtn").disabled = true;
-  try{
-    const {job} = await api("/api/download", {url});
-    W.jobs.dl = pollJob(job, $("#dlJob"), async v => {
-      delete W.jobs.dl; $("#dlBtn").disabled = false;
-      if(v.status === "error"){ $("#urlErr").textContent = "下載失敗：" + (v.error || "") + "（YouTube 改版時請更新 yt-dlp，見教學「疑難排解」）"; renderSteps(); return; }
-      await loadLibrary();
-      if(v.slug){ $("#url").value = ""; $("#preview").style.display = "none"; await openWorkspace(v.slug, {scroll:false}); }
-    });
-    renderSteps();
-  }catch(e){ $("#urlErr").textContent = e.message; $("#dlBtn").disabled = false; }
+  startDownload(url, $("#dlJob"), $("#urlErr"), $("#dlBtn"));
+};
+/* local file: stream it to /api/upload (XHR for the upload progress), then follow the import job */
+$("#fileBtn").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = () => {
+  const f = $("#fileIn").files[0]; $("#fileIn").value = "";
+  if(!f) return;
+  const box = $("#upJob"), err = $("#fileErr"), btn = $("#fileBtn");
+  err.textContent = "";
+  if(LIMITS.max_upload && f.size > LIMITS.max_upload){
+    err.textContent = `檔案太大（${(f.size / 1048576).toFixed(0)} MB）；上限是 ${Math.round(LIMITS.max_upload / 1048576)} MB（啟動伺服器時可用 --max-upload 調整）`; return;
+  }
+  btn.disabled = true;
+  box.hidden = false; box.querySelector(".log").textContent = `上傳 ${f.name}（${(f.size / 1048576).toFixed(1)} MB）…`;
+  const bar = box.querySelector(".prog"); bar.classList.remove("err", "ok", "indet");
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/upload");
+  x.setRequestHeader("Content-Type", "application/octet-stream");
+  x.setRequestHeader("X-Filename", encodeURIComponent(f.name));
+  x.upload.onprogress = e => { if(e.lengthComputable){ bar.querySelector("i").style.width = (100 * e.loaded / e.total).toFixed(1) + "%";
+    box.querySelector(".jobst").textContent = "上傳 " + Math.round(100 * e.loaded / e.total) + "%"; } };
+  x.onerror = () => { err.textContent = "上傳失敗（和伺服器的連線中斷？）"; bar.classList.add("err"); btn.disabled = false; };
+  x.onload = () => {
+    let j = null; try{ j = JSON.parse(x.responseText); }catch(_){}
+    if(x.status !== 200 || !j || !j.job){ err.textContent = (j && j.error) || `上傳失敗（HTTP ${x.status}）`; bar.classList.add("err"); btn.disabled = false; return; }
+    bar.querySelector("i").style.width = "0%";
+    watchStep1(j.job, box, err, btn);
+  };
+  x.send(f);
 };
 $("#url").addEventListener("keydown", e => { if(e.key === "Enter") $("#dlBtn").click(); });
 
@@ -816,7 +924,8 @@ $("#descBtn").onclick = async () => {
     const d = (s.description || "").trim();
     if(!d){ $("#lyrErr").textContent = s.description_error ? "讀不到影片說明：" + s.description_error : "這支影片的說明是空的，請自己貼上歌詞。"; return; }
     if($("#lyrics").value.trim() && !confirm("要用影片說明取代目前文字框的內容嗎？（之後可按「復原」）")) return;
-    replaceLyrics(d, "已帶入影片說明的原文。下一步按「✨ 整理歌詞」挑出中文歌詞並排成演唱順序。");
+    replaceLyrics(d, s.source === "local" ? "已帶入檔案內嵌的歌詞。請檢查順序；需要的話按「✨ 整理歌詞」排成演唱順序。"
+                                          : "已帶入影片說明的原文。下一步按「✨ 整理歌詞」挑出歌詞並排成演唱順序（語言可在右邊選）。");
   }catch(e){ $("#lyrErr").textContent = e.message; }
   finally{ $("#descBtn").textContent = label; renderSteps(); }
 };
@@ -838,7 +947,7 @@ $("#prepBtn").onclick = async () => {
   const raw = $("#lyrics").value;
   $("#lyrErr").textContent = ""; $("#lyrMsg").textContent = "";
   if(!raw.trim()){ $("#lyrErr").textContent = "文字框是空的：先貼上原始歌詞，或按「從影片說明帶入」。"; return; }
-  try{ const {job} = await api("/api/lyrics/prepare", {slug: W.slug, raw}); watchPrep(job); }
+  try{ const {job} = await api("/api/lyrics/prepare", {slug: W.slug, raw, lang: $("#lang").value}); watchPrep(job); }
   catch(e){ $("#lyrErr").textContent = e.message; }
 };
 
@@ -861,7 +970,7 @@ $("#anBtn").onclick = async () => {
   const lyrics = $("#lyrics").value; $("#anErr").textContent = "";
   if(!lyrics.trim()){ $("#anErr").textContent = "請先在步驟 2 填好歌詞"; return; }
   $("#anBtn").disabled = true;
-  try{ const {job} = await api("/api/analyze", {slug: W.slug, lyrics}); W.song.has_lyrics = true; watchAnalyze(job); }
+  try{ const {job} = await api("/api/analyze", {slug: W.slug, lyrics, lang: $("#lang").value}); W.song.has_lyrics = true; W.song.lang = $("#lang").value; watchAnalyze(job); }
   catch(e){ $("#anErr").textContent = e.message; renderSteps(); }
 };
 
@@ -939,6 +1048,25 @@ $("#refBtn").onclick = async () => {
 };
 $("#cmpBtn").onclick = loadCompare;
 
+/* ---- lyrics language (GET /api/languages) */
+function setLang(code){
+  const sel = $("#lang");
+  if(![...sel.options].some(o => o.value === code)) sel.add(new Option(code, code));
+  sel.value = code;
+}
+let LIMITS = {};
+async function loadLimits(){ try{ LIMITS = await api("/api/limits"); }catch(_){} }
+async function loadLanguages(){
+  try{
+    const list = await api("/api/languages"), sel = $("#lang"), cur = sel.value;
+    for(const l of list){
+      const o = [...sel.options].find(o => o.value === l.code), label = `${l.name}（${l.code}）`;
+      if(o) o.text = label; else sel.add(new Option(label, l.code));
+    }
+    sel.value = cur;
+  }catch(_){}
+}
+
 /* ---------------------------------------------------------------- boot */
 function serverDown(why){
   $("#noServer").hidden = false;
@@ -956,6 +1084,7 @@ function routeHash(){
 if(location.protocol === "file:"){
   serverDown("目前是直接開啟檔案（file://），不是透過伺服器");
 } else {
+  loadLanguages(); loadLimits();
   loadLibrary().then(ok => { if(ok) routeHash(); });
   window.addEventListener("hashchange", routeHash);
 }
