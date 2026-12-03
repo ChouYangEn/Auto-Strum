@@ -9,13 +9,14 @@
 
 | 威脅 | 防護 |
 |---|---|
-| 別的網站在背景呼叫本機 API（CSRF、DNS rebinding） | Host 必須是 loopback、Origin 必須等於本伺服器（含埠）、POST 只收 `application/json` |
+| 別的網站在背景呼叫本機 API（CSRF、DNS rebinding） | Host 必須是 loopback、Origin 必須等於本伺服器（含埠）、POST 只收 `application/json`；本機檔案上傳只收 `application/octet-stream`（兩者都不是表單能送出的類型，跨站要先過預檢，伺服器不回應預檢） |
+| 本機檔案上傳（`/api/upload`） | 大小上限 `--max-upload`（超過時不讀內容就回 413）、同時一個、副檔名白名單；串流寫到 `library/.uploads/`（不在白名單、不會被列出），存檔名用內容雜湊、不用使用者給的檔名；轉檔用內建 ffmpeg 子行程（參數列表、不經 shell），只取第一條音軌、移除檔案標籤；長度受 `--max-duration` 限制；原始檔轉完即刪（`tests/import_test.py` 驗證） |
 | 惡意 timeline／曲庫資料注入網頁（XSS） | 所有欄位插入 DOM 前跳脫、數值欄位先驗證；`?timeline=`／`?audio=` 只接受同源；CSP 只放行已知的 inline script |
 | 觀眾視窗被別的網站操控 | 只接受同源、且來自配對視窗的訊息；頁面不可被跨站 iframe 嵌入 |
 | 讀取不該公開的檔案 | 靜態檔白名單：只有五個頁面、曲庫的 mp3／timeline／歌詞，以及 `vendor/signalsmith-stretch/` 的兩個檔（完全比對，資料夾與 `VERSION.txt` 一律 404） |
 | 第三方程式碼（音檔變調的 WASM，[transpose-capo.md](transpose-capo.md)） | 固定版本放在 repo 內（MIT，sha256 記在 `VERSION.txt`，測試會核對）、同源載入、不用 CDN；CSP 的 `script-src` 只在播放器與歌譜頁多一個 `'wasm-unsafe-eval'`（允許編譯 WebAssembly，不允許 `eval()`），沒有 `'unsafe-eval'`、`'unsafe-inline'`、`blob:`；worklet 模組指向同源檔案（套件預設的 `blob:` 網址會被 CSP 擋下） |
 | 路徑穿越、命令注入 | slug 白名單；子行程以參數列表呼叫、不經 shell |
-| 資源耗盡 | 請求大小、連線逾時、連線數、工作佇列、影片長度與大小都有上限 |
+| 資源耗盡 | 請求大小、連線逾時、連線數、工作佇列、影片長度與大小、上傳大小都有上限 |
 | 錯誤訊息洩漏本機路徑 | 前端只看到一般性訊息，細節只寫伺服器 log |
 
 ## 能不能架成網站？

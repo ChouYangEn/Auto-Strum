@@ -18,6 +18,8 @@
 
 - **第一次執行**從 Hugging Face / torch hub / JKU 伺服器下載模型權重（見下方「模型下載」），之後可離線。
 - **YouTube 下載**（`server.py` 透過 yt-dlp）。
+- **匯入本機檔案後找 YouTube 原曲**：用檔案的歌名標籤或檔名做一次 YouTube 搜尋（yt-dlp 的搜尋，只送出搜尋文字，不送出音檔）。離線時跳過，直接用本機檔案分析。
+- **選用的 AcoustID 聲紋辨識**（預設關閉）：設定 `AUTOSTRUM_ACOUSTID_KEY` 並安裝 Chromaprint 的 `fpcalc` 才會啟用，送出的是聲紋（fingerprint），不是音檔。見 [licensing.md](licensing.md#歌曲辨識找-youtube-原曲)。
 - `pip install` 安裝套件時。
 
 ## 運作方式
@@ -88,7 +90,21 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
 | faster-whisper large-v3 | 2.9 GB | `~/.cache/huggingface/hub` |
 | wav2vec2-large-xlsr-53-chinese-zh-cn（中文對齊） | 1.2 GB | `~/.cache/huggingface/hub` |
 | WAV2VEC2_ASR_BASE_960H（英文對齊） | 360 MB | `~/.cache/torch/hub` |
+| 其他語言的對齊模型（用到才下載，一個語言一個） | 0.4–1.2 GB | `~/.cache/huggingface/hub`；清單見下方「歌詞語言」 |
 | silero VAD | 2 MB | `~/.cache/torch/hub` |
+
+### 歌詞語言
+
+`autostrum/languages.py` 是唯一來源：哪些語言能做逐字對齊、各用哪個 wav2vec2 模型、模型權重的授權。
+
+- **自動判斷**（`--lang auto`，工作區語言選單的預設）只看歌詞文字、不用模型：有漢字／假名／韓文就是中／日／韓（和以前一樣）；
+  西里爾、希臘、阿拉伯等文字看字母；拉丁字母的語言用常見短字（the／el／le／der…）與特殊字母（ñ、ß、ã…）判斷，判斷不出來就當英文。判斷錯了在工作區選語言即可。
+- **只用寬鬆授權的對齊模型**：WhisperX 對法／德／西／義預設用 torchaudio 的 VoxPopuli 模型（CC BY-NC 4.0，只限非商業），AutoStrum 改用 Apache-2.0 的 `jonatasgrosman/wav2vec2-large-xlsr-53-*`；
+  找不到寬鬆授權模型的語言（越南語 CC BY-NC、丹麥語 FTSpeech 限制授權、希伯來語與克羅埃西亞語查不到授權、印地語授權資訊矛盾、泰語沒有模型）不提供，`analyze.py` 會在分離人聲之前就停下並說明原因。完整表格見 [licensing.md](licensing.md#語音模型)。
+- **斷詞**：中日韓一個字（韓文一個音節）一個 token；其他文字一個單字一個 token（含越南語聲調字母、希臘文、西里爾文、希伯來文、阿拉伯文）。
+  對齊序列只在真正的詞界放 CTC 的詞分隔符號（韓文同一個詞的音節之間不放）；字母不在模型字彙裡時改用它的分解（é → e、한 → ㅎㅏㄴ），不再整個字當萬用字元。
+- 語音辨識（只用來找每句大概的位置）是 Whisper large-v3（MIT），涵蓋上面所有語言。
+- 已知限制：阿拉伯文、希伯來文等由右往左的文字，播放器與歌譜頁的版面沒有特別處理。
 
 Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能報 `WinError 1314`（無法建立 symlink）；程式會自動重試一次，檔案其實已經下載好。也可以開啟開發人員模式避免這個警告。
 

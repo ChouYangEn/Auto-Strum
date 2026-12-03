@@ -48,7 +48,7 @@ pip install -r requirements.txt
 
 1. 照上面「安裝」建好 `.venv`（只要一次）。
 2. **雙擊 `start.bat`**：黑色視窗是伺服器記錄（別關，`Ctrl+C` 結束），瀏覽器會自動開 `http://127.0.0.1:8765/` 首頁。
-3. 照首頁的「使用教學」做：**＋ 新增歌曲** → 工作區五個步驟（下載 → 歌詞〔可「從影片說明帶入」再「整理歌詞」〕→ 分析 → 選用：貼參考解答看準確率 → 開啟播放器／歌譜放映）。曲庫卡片可直接開播放器、歌譜／放映或回到工作區。
+3. 照首頁的「使用教學」做：**＋ 新增歌曲** → 工作區五個步驟（下載 YouTube，或用本機的 mp3／mp4 → 歌詞〔可「從影片說明帶入」再「整理歌詞」〕→ 分析 → 選用：貼參考解答看準確率 → 開啟播放器／歌譜放映）。曲庫卡片可直接開播放器、歌譜／放映或回到工作區。
 
 以下是命令列與各頁面的細節。
 
@@ -62,7 +62,7 @@ python analyze.py song.mp3 lyrics.txt
 #   --title "歌名"
 #   --strum D-DU-UDU --capo 0     寫進 .mst header 與 timeline
 #   --no-chords            先不做和弦（最小可用版：A1→A2→A4）
-#   --lang zh|en|ja        預設依歌詞自動判斷
+#   --lang zh|en|ja|ko|es|fr|de|…   預設依歌詞文字自動判斷（支援的語言與授權見 docs/licensing.md#語音模型）
 #   --asr-model large-v3   用來找句子位置的 Whisper 模型（可改 medium 省時間）
 #   --no-asr               不跑 ASR，直接整首 forced alignment
 #   --min-confidence 0.25  行信心（0–1）低於此值 → 內插並標 uncertain
@@ -112,7 +112,10 @@ python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000
 ```
 
 1. 貼上單一影片網址（youtube.com / youtu.be / music.youtube.com；不下載播放清單），可先「預覽」標題、縮圖、長度，再按「下載 mp3」（有進度條）。
-2. 下載完成後貼歌詞（格式同上面的 `lyrics.txt`），按「分析」：伺服器在背景執行 `analyze.py`，即時顯示 log。
+   **已經有檔案**：按「📁 使用本機檔案」選 mp3、mp4（或 m4a、wav、flac、mov…，影片只取聲音），會轉成 mp3 放進曲庫（`library/local_<雜湊>/`，`--max-upload` 預設 1 GB）。
+   接著用檔案的歌名標籤或檔名在 YouTube 找原曲，列出幾個候選（長度相符、最可能）：要的話按「改用這個版本」下載 YouTube 版；找不到或不想換，直接用你的檔案分析。檔案內嵌的歌詞可在步驟 2「帶入」。
+   不用 Shazam（沒有可用的公開 API）；可選用 AcoustID 聲紋辨識（預設關閉，見 [docs/licensing.md](docs/licensing.md#歌曲辨識找-youtube-原曲)）。
+2. 下載完成後貼歌詞（格式同上面的 `lyrics.txt`），按「分析」：伺服器在背景執行 `analyze.py`，即時顯示 log。歌詞語言預設自動判斷，也可以在步驟 2 的語言選單指定（中、英、日、韓、西、法、德、義、葡、俄…）。
 3. 完成後按「在播放器開啟」→ `player.html?audio=…&timeline=…`，不用再拖檔案。
 
 檔案放在 `library/<影片 id>/`（已加入 `.gitignore`）：`<id>.mp3`、`meta.json`（標題、網址、長度、上傳者、下載時間、影片說明）、`<id>.lyrics.txt`，分析輸出 `<id>.timeline.json / .lrc / .ass / .mst`，以及選用的 `<id>.reference.json`、`<id>.compare.json`。下方「曲庫」列出所有已下載的歌。
