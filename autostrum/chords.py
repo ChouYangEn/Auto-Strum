@@ -64,6 +64,31 @@ QPRIOR = {"": 0.0, "m": 0.0, "7": 0.0, "maj7": -0.005, "m7": 0.0, "sus4": -0.10,
 SLASH_PRIOR = -0.05
 BASS_W = 0.15       # weight of the bass-register evidence for the chord's bass note
 SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
+# --chord-complexity (analyze.py): "full" = the recogniser above exactly as tuned on the reference
+# song (every chord tone may be the bass, 7ths free, SWITCH_PEN). "simple" (default) = a lead sheet a
+# band can read: SIMPLE replaces the slash prior, adds priors against 7ths / sus over the triad, a
+# larger switching penalty (a frame is ~93 ms), then re-decodes with a bonus for chords diatonic to
+# the local key (sliding window, so a modulation keeps its own key) and for the chords the song
+# already uses often; snap_to_bars only splits a bar when each half's chord clearly holds its half.
+# Measured with tests/chord_bench.py (docs/architecture.md).
+COMPLEXITIES = ("simple", "full")
+SIMPLE = {
+    "switch_pen": 3.0,       # Viterbi penalty per chord change (full: SWITCH_PEN)
+    "slash3_prior": -0.05,   # replaces SLASH_PRIOR for a major triad over its 3rd (D/F#, G/B) ...
+    "slash_prior": -0.12,    # ... and any other slash chord: the bass must clearly beat the root
+    "seventh_prior": -0.06,  # dominant 7: kept when the 7th is clearly there
+    "third7_prior": -0.10,   # maj7 / m7: their 7th is the 3rd harmonic of the chord's 3rd, which the
+                             # transcription leaves partly in place (A -> Amaj7, Em -> Em7)
+    "sus_prior": -0.03,      # on top of QPRIOR
+    "key_bonus": 0.12,       # added to chords inside the local key (every tone and the bass)
+    "key_win": 40.0,         # seconds, the local key window (~16 bars at 96 BPM)
+    "leading_tone": 0,       # 1: a minor key's scale also holds its leading tone (major V)
+    "vocab_bonus": 0.12,     # song vocabulary: chord families (root + maj / min) the previous pass used ...
+    "vocab_var_bonus": 0.12, # ... and the exact chords it used, ...
+    "vocab_share": 0.03,     # ... full bonus from this share of the sounding frames on
+    "passes": 3,             # re-decoding passes: key prior, then key + vocabulary (x2)
+    "split_cover": 0.6,      # snap: a half-bar change needs this share of its half
+}
 # --chord-source stems (htdemucs_6s, see separate.separate_stems): the chord tones are read from
 # the sum of HARM_STEMS (everything but drums, vocals and bass), the bass note from BASS_STEM
 HARM_STEMS = ("guitar", "piano", "other")
@@ -125,7 +150,7 @@ def _stem_activations(stems, sr, hop, log=print):
     return notes, Ht, Hb
 
 
-def _builtin(path, duration, log, stems=None):
+def _builtin(path, duration, log, stems=None, complexity="simple"):
     import librosa
 
     sr, hop = 22050, 2048
@@ -136,54 +161,37 @@ def _builtin(path, duration, log, stems=None):
         Ht = Hb = H
     else:
         notes, Ht, Hb = _stem_activations(stems, sr, hop, log)
-    return _recognise(notes, Ht, Hb, sr, hop, duration)
+    return _recognise(notes, Ht, Hb, sr, hop, duration, complexity=complexity)
 
 
-def _recognise(notes, Ht, Hb, sr, hop, duration):
-    """Note activations (treble source Ht, bass source Hb; the same array for the mix) ->
-    treble / bass chroma -> template scores -> Viterbi -> [(start, end, label)]."""
-    import librosa
-    from scipy.ndimage import median_filter
-
-    pc = notes % 12
-    tw = np.where((notes >= 48) & (notes <= 84), 1.0, 0.0)  # treble C3..C6
-    bw = np.clip(1.0 - np.abs(notes - 40) / 14.0, 0, 1)      # bass, centred on E2
-    treble = np.stack([(Ht * tw[:, None])[pc == k].sum(0) for k in range(12)])
-    bass = np.stack([(Hb * bw[:, None])[pc == k].sum(0) for k in range(12)])
-    treble = median_filter(treble, size=(1, 5))
-    bass = median_filter(bass, size=(1, 5))
-    energy = treble.sum(0) + bass.sum(0)
-    t_frames = librosa.frames_to_time(np.arange(Ht.shape[1]), sr=sr, hop_length=hop)
-
-    # states: every root x quality, in root position and with each other chord tone in the bass
-    labels, temps, prior, bass_pc = [], [], [], []
-    qprior = QPRIOR
+def _states():
+    """Chord states: every root x quality, in root position and with each other chord tone in the
+    bass. Returns (labels, templates (S, 12), quality, root pc, bass pc per state, slash flags,
+    pitch-class sets (S, 12) incl. the bass)."""
+    labels, temps, quals, roots, bass_pc, slash, pcs = [], [], [], [], [], [], []
     for q, ivs in QUALITIES.items():
         for r in range(12):
             v = np.zeros(12)
-            for i, iv in enumerate(ivs):
+            for iv in ivs:
                 v[(r + iv) % 12] = 1.0
-            v -= v.mean()
+            mask = v > 0
+            v = v - v.mean()
             v /= np.linalg.norm(v)
             for bi, biv in enumerate(ivs):
                 b = (r + biv) % 12
                 temps.append(v)
                 labels.append(chord_name(r, q, None if bi == 0 else b))
-                prior.append(qprior[q] + (0.0 if bi == 0 else SLASH_PRIOR))
+                quals.append(q)
+                roots.append(r)
                 bass_pc.append(b)
-    T = np.array(temps)
-    X = treble - treble.mean(0, keepdims=True)
-    X = X / (np.linalg.norm(X, axis=0, keepdims=True) + 1e-9)
-    bn = bass / (bass.max(0, keepdims=True) + 1e-9)
-    em = T @ X + np.array(prior)[:, None] + BASS_W * bn[np.array(bass_pc)]
-    ref = np.median(energy[energy > 0]) if np.any(energy > 0) else 1.0
-    silent = energy < 0.05 * ref
-    em = np.vstack([em, np.where(silent, 2.0, -0.3)[None]])
-    labels.append("N")
+                slash.append(bi != 0)
+                pcs.append(mask)
+    return labels, np.array(temps), quals, np.array(roots), np.array(bass_pc), np.array(slash), np.array(pcs)
 
-    # Viterbi with a flat switching penalty
+
+def _viterbi(em, pen):
+    """Best state path through em (S, F) with a flat penalty pen for every change of state."""
     S, F = em.shape
-    pen = SWITCH_PEN
     delta = em[:, 0].copy()
     back = np.zeros((F, S), dtype=np.int32)
     ar = np.arange(S)
@@ -197,7 +205,75 @@ def _recognise(notes, Ht, Hb, sr, hop, duration):
     path[-1] = int(np.argmax(delta))
     for f in range(F - 1, 0, -1):
         path[f - 1] = back[f, path[f]]
+    return path
 
+
+def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
+    """Note activations (treble source Ht, bass source Hb; the same array for the mix) ->
+    treble / bass chroma -> template scores -> Viterbi -> [(start, end, label)].
+    complexity: "full" = the recogniser as tuned on the reference song (CHANGELOG); "simple" =
+    the SIMPLE priors, a longer minimum chord and a local-key prior (see SIMPLE)."""
+    import librosa
+    from scipy.ndimage import median_filter
+
+    if complexity not in COMPLEXITIES:
+        raise ValueError(f"chord complexity {complexity!r} not in {COMPLEXITIES}")
+    simple = complexity == "simple"
+    pc = notes % 12
+    tw = np.where((notes >= 48) & (notes <= 84), 1.0, 0.0)  # treble C3..C6
+    bw = np.clip(1.0 - np.abs(notes - 40) / 14.0, 0, 1)      # bass, centred on E2
+    treble = np.stack([(Ht * tw[:, None])[pc == k].sum(0) for k in range(12)])
+    bass = np.stack([(Hb * bw[:, None])[pc == k].sum(0) for k in range(12)])
+    treble = median_filter(treble, size=(1, 5))
+    bass = median_filter(bass, size=(1, 5))
+    energy = treble.sum(0) + bass.sum(0)
+    t_frames = librosa.frames_to_time(np.arange(Ht.shape[1]), sr=sr, hop_length=hop)
+
+    labels, T, quals, roots, bass_pc, slash, pcs = _states()
+    prior = np.array([QPRIOR[q] for q in quals]) + np.where(slash, SLASH_PRIOR, 0.0)
+    if simple:
+        prior += np.array([SIMPLE["seventh_prior"] if q == "7" else
+                           SIMPLE["third7_prior"] if q in ("maj7", "m7") else
+                           SIMPLE["sus_prior"] if q in ("sus4", "sus2") else 0.0 for q in quals])
+        # major triad over its 3rd (D/F#, G/B: walking bass lines) vs any other bass note
+        inv3 = np.array([q == "" for q in quals]) & (bass_pc == np.array(
+            [(r + QUALITIES[q][1]) % 12 for r, q in zip(roots, quals)]))
+        prior += np.where(slash, np.where(inv3, SIMPLE["slash3_prior"], SIMPLE["slash_prior"]) - SLASH_PRIOR, 0.0)
+    X = treble - treble.mean(0, keepdims=True)
+    X = X / (np.linalg.norm(X, axis=0, keepdims=True) + 1e-9)
+    bn = bass / (bass.max(0, keepdims=True) + 1e-9)
+    em = T @ X + prior[:, None] + BASS_W * bn[bass_pc]
+    ref = np.median(energy[energy > 0]) if np.any(energy > 0) else 1.0
+    silent = energy < 0.05 * ref
+    em = np.vstack([em, np.where(silent, 2.0, -0.3)[None]])
+    labels = labels + ["N"]
+
+    if not simple:
+        path = _viterbi(em, SWITCH_PEN)
+    else:
+        pen = SIMPLE["switch_pen"]
+        path = _viterbi(em, pen)
+        win = max(1, int(round(SIMPLE["key_win"] * sr / hop)))
+        sounding = ~silent
+        # chord family = root + major / minor (sus counts as major): the vocabulary prior keeps the
+        # song's chords, the variant (7th, slash, sus) is left to the evidence and the priors above
+        family = np.array([r + 12 * (q in ("m", "m7")) for r, q in zip(roots, quals)])
+        for it in range(int(SIMPLE["passes"])):
+            extra = np.zeros_like(em)
+            if SIMPLE["key_bonus"]:
+                extra += SIMPLE["key_bonus"] * _local_diatonic(path, pcs, bass_pc, win)
+            if it == 0 and SIMPLE["passes"] > 1:  # the vocabulary is counted on a key-aware pass
+                path = _viterbi(em + extra, pen)
+                continue
+            share = np.bincount(path[sounding], minlength=len(labels)) / max(1, sounding.sum())
+            fam_share = np.bincount(family, weights=share[:-1], minlength=24)[family]
+            vs = SIMPLE["vocab_share"]
+            vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, fam_share / vs) + (
+                SIMPLE["vocab_var_bonus"] * np.minimum(1.0, share[:-1] / vs))
+            extra += np.append(vb, SIMPLE["vocab_bonus"] + SIMPLE["vocab_var_bonus"])[:, None]
+            path = _viterbi(em + extra, pen)
+
+    F = len(path)
     segs, start = [], 0
     for f in range(1, F + 1):
         if f == F or path[f] != path[start]:
@@ -208,10 +284,64 @@ def _recognise(notes, Ht, Hb, sr, hop, duration):
     return segs
 
 
+# Krumhansl-Kessler profiles (as chordutil.estimate_key), z-scored, for the local key of "simple"
+_KK = np.array([[6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
+                [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]])
+_MAJOR_SCALE = (0, 2, 4, 5, 7, 9, 11)
+
+
+def local_keys(hist, win):
+    """Pitch-class weights per frame (F, 12) -> local key per frame over a centred window of win
+    frames: (tonic pc array, minor flag array). Krumhansl correlation like chordutil.estimate_key,
+    but over a sliding window so a modulation moves the key with it."""
+    F = hist.shape[0]
+    cs = np.vstack([np.zeros((1, 12)), np.cumsum(hist, axis=0)])
+    lo = np.clip(np.arange(F) - win // 2, 0, F)
+    hi = np.clip(np.arange(F) + win - win // 2, 0, F)
+    h = cs[hi] - cs[lo]
+    h = h - h.mean(1, keepdims=True)
+    h /= np.linalg.norm(h, axis=1, keepdims=True) + 1e-9
+    profs = []
+    for m in range(2):
+        for t in range(12):
+            p = np.roll(_KK[m], t)
+            p = p - p.mean()
+            profs.append(p / np.linalg.norm(p))
+    k = np.argmax(h @ np.array(profs).T, axis=1)  # (F,) in 0..23
+    return k % 12, k >= 12
+
+
+def scale_mask(tonic, minor):
+    """12-bool mask of the key's diatonic notes: the major scale; natural minor plus its leading
+    tone (the major V of a minor key)."""
+    m = np.zeros(12, bool)
+    root = (tonic + 3) % 12 if minor else tonic
+    for iv in _MAJOR_SCALE:
+        m[(root + iv) % 12] = True
+    if minor and SIMPLE["leading_tone"]:
+        m[(tonic + 11) % 12] = True
+    return m
+
+
+def _local_diatonic(path, pcs, bass_pc, win):
+    """(S+1, F) 1.0 where state s is diatonic in the local key of frame f (every chord tone and
+    the bass in the scale); the N state counts as diatonic so it keeps its place. The local key
+    comes from the first-pass chord path (chord tones weighted like estimate_key)."""
+    S = len(pcs)
+    w = pcs.astype(float)
+    w[np.arange(S), bass_pc] += 0.5
+    wN = np.vstack([w, np.zeros((1, 12))])
+    tonic, minor = local_keys(wN[path], win)
+    masks = np.array([scale_mask(t, m) for m in (False, True) for t in range(12)])  # (24, 12)
+    inside = np.all(~pcs[None] | masks[:, None, :], axis=2).astype(float)       # (24, S)
+    inside = np.hstack([inside, np.ones((24, 1))])
+    return inside[tonic + 12 * minor].T
+
+
 BACKENDS = {"chordino": _chordino, "madmom": _madmom, "autochord": _autochord, "builtin": _builtin}
 
 
-def detect_chords(path, duration, backend="auto", log=print, stems=None):
+def detect_chords(path, duration, backend="auto", log=print, stems=None, complexity="simple"):
     """path: the mix (no_vocals.wav). stems: None, or {name: wav path} with CHORD_STEMS for
     --chord-source stems, which only the builtin backend reads (the others get path).
     Returns (segments, backend name); the source was the stems iff stems and name == "builtin"."""
@@ -219,8 +349,8 @@ def detect_chords(path, duration, backend="auto", log=print, stems=None):
     last = None
     for name in order:
         try:
-            if name == "builtin" and stems is not None:
-                segs = _builtin(path, duration, log, stems=stems)
+            if name == "builtin":
+                segs = _builtin(path, duration, log, stems=stems, complexity=complexity)
             else:
                 segs = BACKENDS[name](path, duration, log)
             if not segs:
@@ -235,19 +365,27 @@ def detect_chords(path, duration, backend="auto", log=print, stems=None):
 
 
 # ------------------------------------------------------------------ snapping
-def _majority(segs, a, b):
+def _coverage(segs, a, b):
+    """{label: seconds of [a, b] it covers}."""
     acc = defaultdict(float)
     for s, e, lab in segs:
         ov = min(e, b) - max(s, a)
         if ov > 0:
             acc[lab] += ov
+    return acc
+
+
+def _majority(segs, a, b):
+    acc = _coverage(segs, a, b)
     if not acc:
         return "N"
     return max(acc.items(), key=lambda kv: kv[1])[0]
 
 
-def snap_to_bars(segs, bars):
-    """Per half bar take the chord with the longest coverage; merge if the bar is uniform."""
+def snap_to_bars(segs, bars, complexity="simple"):
+    """Per half bar take the chord with the longest coverage; merge if the bar is uniform.
+    complexity "simple": a bar is split only when each half's chord covers at least
+    SIMPLE["split_cover"] of its half; otherwise the whole bar gets its majority chord."""
     for bar in bars:
         b = bar["beats"]
         n = len(b)
@@ -256,6 +394,12 @@ def snap_to_bars(segs, bars):
         else:
             parts = [(0, b[0], bar["end"])]
         labs = [(at, _majority(segs, s, e)) for at, s, e in parts]
+        if complexity == "simple" and len(parts) == 2 and labs[0][1] != labs[1][1]:
+            weak = False
+            for (at, s, e), (_, lab) in zip(parts, labs):
+                weak |= _coverage(segs, s, e).get(lab, 0.0) < SIMPLE["split_cover"] * (e - s)
+            if weak:
+                labs = [(0, _majority(segs, b[0], bar["end"]))]
         changes = [{"at_beat": labs[0][0], "chord": labs[0][1]}]
         for at, lab in labs[1:]:
             if lab != changes[-1]["chord"]:
