@@ -340,18 +340,21 @@ def _token_spans(res, owner, n_tokens):
 
 # ------------------------------------------------------------------ ASR (rough positions)
 def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, log=print):
-    import whisperx
+    """Whisper transcription of the vocals -> [{"start", "end", "text"[, "words": [{"word","start","end"}]]}].
 
+    faster-whisper directly, with its built-in Silero VAD (bundled ONNX weights: nothing is fetched from the
+    network once the Whisper weights are cached). WhisperX's own ASR path was used before; its VAD step
+    downloads the Silero repository from GitHub on every run and, when that stalls, the alignment silently
+    went on without any ASR windows. Falls back to whisperx when faster-whisper is missing."""
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        return _run_asr_whisperx(audio16k, lang, device, model_name, prompt, log)
     compute = "float16" if device == "cuda" else "int8"
-    opts = {"initial_prompt": prompt} if prompt else None
+    log(f"  ASR: faster-whisper {model_name} ({device}, {compute})")
 
     def load():
-        try:
-            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
-                                       asr_options=opts, vad_method="silero")
-        except TypeError:  # older whisperx without vad_method
-            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
-                                       asr_options=opts)
+        return WhisperModel(model_name, device=device, compute_type=compute)
 
     try:
         asr = load()
@@ -360,18 +363,48 @@ def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, log=prin
         # creation (WinError 1314) even though the files arrived; a second load works.
         log(f"  ASR model load failed once ({str(e)[:120]}); retrying")
         asr = load()
-    res = asr.transcribe(audio16k, batch_size=8, language=lang)
-    segs = [s for s in res.get("segments", []) if s.get("text", "").strip()]
-    del asr
     try:
-        import gc
+        segs_iter, _ = asr.transcribe(
+            np.ascontiguousarray(audio16k, dtype=np.float32), language=lang, beam_size=5,
+            vad_filter=True, vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 300},
+            condition_on_previous_text=False,  # a sung repeat must not be "corrected" into the previous text
+            initial_prompt=prompt, word_timestamps=True)
+        segs = []
+        for sg in segs_iter:
+            text = (sg.text or "").strip()
+            if not text:
+                continue
+            words = [{"word": w.word, "start": float(w.start), "end": float(w.end)} for w in (sg.words or [])]
+            segs.append({"start": float(sg.start), "end": float(sg.end), "text": text, "words": words})
+    finally:
+        del asr
+        try:
+            import gc
 
-        import torch
+            import torch
 
-        gc.collect()
-        torch.cuda.empty_cache()
-    except Exception:  # noqa: BLE001
-        pass
+            gc.collect()
+            torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
+    return segs
+
+
+def _run_asr_whisperx(audio16k, lang, device, model_name, prompt, log):
+    import whisperx
+
+    compute = "float16" if device == "cuda" else "int8"
+    opts = {"initial_prompt": prompt} if prompt else None
+    log(f"  ASR: whisperx {model_name} ({device})")
+    try:
+        asr = whisperx.load_model(model_name, device, compute_type=compute, language=lang, asr_options=opts,
+                                  vad_method="silero")
+    except TypeError:  # older whisperx without vad_method
+        asr = whisperx.load_model(model_name, device, compute_type=compute, language=lang, asr_options=opts)
+    res = asr.transcribe(audio16k, batch_size=8, language=lang)
+    segs = [{"start": float(s["start"]), "end": float(s["end"]), "text": s["text"].strip(), "words": []}
+            for s in res.get("segments", []) if s.get("text", "").strip()]
+    del asr
     return segs
 
 
