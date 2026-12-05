@@ -33,10 +33,11 @@
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |
 | 播放器簡化和弦（與歌譜頁同規則） | `feat/player-practice` | （已移除） | Opus 5.5 high | 已合併（f777089） | 2026-12-05 | |
-| 歌詞管線：ASR 改 faster-whisper、原始歌詞自動整理成演唱順序、五首真歌重跑 | `core/lyrics-pipeline` | `../Auto-Strum-lyrics` | Fable 5.1 high | 進行中 | 2026-12-06 | |
-| 歌詞整理單元測試（五首真歌說明＋合成逐字稿） | `test/lyrics-prep` | `../Auto-Strum-tests` | Opus 5.5 high | 待合併（67f9569，等管線修 7 項） | 2026-12-05 | |
-| 工作區：分析後顯示整理結果與略過的行 | `feat/workspace-lyrics` | `../Auto-Strum-workspace` | Opus 5.5 high | 待合併（313471d，依賴管線的 --title） | 2026-12-05 | |
-| 和弦過碎：減少無謂換和弦與 slash／七和弦 | `hotfix/chord-churn` | `../Auto-Strum-chords` | Opus 5.5 high | 進行中 | 2026-12-06 | |
+| 歌詞管線：ASR 改 faster-whisper、原始歌詞自動整理成演唱順序、五首真歌重跑 | `core/lyrics-pipeline` | （已移除） | Fable 5.1 high | 已合併（3dc5e31） | 2026-12-06 | |
+| 歌詞整理單元測試（五首真歌說明＋合成逐字稿） | `test/lyrics-prep` | （已移除） | Opus 5.5 high | 已合併 | 2026-12-06 | |
+| 工作區：分析後顯示整理結果與略過的行 | `feat/workspace-lyrics` | （已移除） | Opus 5.5 high | 已合併（229056b） | 2026-12-06 | |
+| 和弦過碎：減少無謂換和弦與 slash／七和弦 | `hotfix/chord-churn` | （已移除） | Opus 5.5 high | 已合併（e9165cf） | 2026-12-06 | |
+| 拍點折半／雙速度：sEqW0BXLX9A 2/4 → 4/4 | `hotfix/bars-double-tempo` | （已移除） | Opus 5.5 high | 已合併（c8e68f4） | 2026-12-06 | |
 
 ## 已決定
 
