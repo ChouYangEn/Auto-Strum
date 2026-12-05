@@ -189,18 +189,23 @@ def arrange_lyrics_file(lyrics_path: Path, text: str, vocals: Path, work: Path, 
     return arranged, windows
 
 
-def arrangement_windows(text: str, vocals: Path, work: Path, lang: str, device: str, args, title: str):
-    """An already arranged lyrics.txt (--arrange auto, nothing to rewrite): the arrangement is still run on the
-    cached transcript and, when it reproduces the file's lines exactly, its per-line windows are used, so a
-    second analysis aligns like the first. Otherwise None (the ASR text matching finds the windows)."""
+def arrangement_windows(lyrics_path: Path, text: str, vocals: Path, work: Path, lang: str, device: str, args,
+                        title: str):
+    """An already arranged lyrics.txt (--arrange auto, nothing to rewrite): the arrangement is run again on the
+    cached transcript - from the text the user gave (<stem>.raw.txt, kept by arrange_lyrics_file) when it is
+    there, else from the file's distinct stanzas - and, when it reproduces the file's lines exactly, its
+    per-line windows are used, so a second analysis aligns like the first. An edited file (or a different
+    result) gets None: the ASR text matching finds the windows."""
     from autostrum.align import parse_lyrics
     from autostrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr, distinct_blocks_text
 
     try:
         hot = asr_hotwords([l["line"] for l in parse_lyrics(text)])
         segs = cached_asr(vocals, work, lang, device, args.asr_model, hotwords=hot, log=log)
+        raw_path = lyrics_path.with_name(lyrics_path.stem + ".raw" + lyrics_path.suffix)
         # the file lists every repeat; the arrangement starts from each stanza once (as a description does)
-        _, sung, _ = arrange_lyrics(distinct_blocks_text(text), segs, lang, title, log=lambda m: None)
+        source = raw_path.read_text(encoding="utf-8-sig") if raw_path.exists() else distinct_blocks_text(text)
+        _, sung, _ = arrange_lyrics(source, segs, lang, title, log=lambda m: None)
     except Exception as e:  # noqa: BLE001 - the ASR text matching is always there
         log(f"  arrangement unavailable ({type(e).__name__}); ASR text matching")
         return None
@@ -326,7 +331,7 @@ def main(argv=None):
     if arrange:
         lyrics_text, windows = arrange_lyrics_file(args.lyrics, lyrics_text, vocals, work, lang, device, args, title)
     elif args.arrange != "off" and not args.no_asr:
-        windows = arrangement_windows(lyrics_text, vocals, work, lang, device, args, title)
+        windows = arrangement_windows(args.lyrics, lyrics_text, vocals, work, lang, device, args, title)
     lines = parse_lyrics(lyrics_text)
     akey = hashlib.sha1((lyrics_text + f"|{args.lang}|{args.no_asr}|{args.asr_prompt}|{json.dumps(windows)}|"
                          f"{args.asr_model}|{args.min_confidence}|{_code('align')}").encode()).hexdigest()
