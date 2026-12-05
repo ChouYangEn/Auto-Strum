@@ -197,7 +197,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     from autostrum.audio import load_audio, pick_device
-    from autostrum.beats import build_bars, track_beats
+    from autostrum.beats import build_bars, onset_envelope, track_beats
     from autostrum.chordutil import estimate_key, respell
     from autostrum.export import compute_sections, write_ass, write_lrc, write_mst, write_timeline
 
@@ -252,7 +252,20 @@ def main(argv=None):
         beats, downbeats = [float(b) for b in beats], [float(d) for d in downbeats]
         _save(work / "beats.json", {"beats": beats, "downbeats": downbeats, "backend": beat_backend},
               key=args.beat_backend + _code("beats"))
-    bars, ts = build_bars(beats, downbeats, duration)
+    try:  # the tempo-level check of build_bars listens to the accompaniment
+        onset = onset_envelope(rest)
+    except Exception as e:  # noqa: BLE001
+        onset = None
+        log(f"  onset envelope unavailable ({type(e).__name__}): tempo level from the downbeats only")
+    bst = {}
+    bars, ts = build_bars(beats, downbeats, duration, stats=bst, onset=onset)
+    for r in bst.get("tempo_level", []):
+        ev = f"onset 2-beat/1-beat periodicity {r['period_ratio']}, accent kept/dropped {r['accent']}, " \
+             f"downbeats every {r['db_period']} tracked beats, {r['start']:.0f}-{r['end']:.0f} s"
+        if r["halved"]:
+            log(f"  tempo {r['from']:.0f} → {r['to']:.0f} (halved: eighth-note beats; {ev})")
+        else:
+            log(f"  tempo {r['from']:.0f} kept (not halved; {ev})")
     bpms = sorted(b["bpm"] for b in bars if not b.get("pickup"))
     tempo = bpms[len(bpms) // 2] if bpms else 90.0
     log(f"  {len(bars)} bars, {ts}/4, median tempo {tempo:.1f} BPM")
