@@ -72,17 +72,21 @@ SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
 # only splits a bar when the half-bar chord clearly holds its half.
 COMPLEXITIES = ("simple", "full")
 SIMPLE = {
-    "switch_pen": 1.5,       # Viterbi penalty per chord change
-    "slash3_prior": -0.05,   # replaces SLASH_PRIOR for a triad over its 3rd (D/F#) ...
+    "switch_pen": 3.0,       # Viterbi penalty per chord change (full: SWITCH_PEN)
+    "slash3_prior": -0.05,   # replaces SLASH_PRIOR for a major triad over its 3rd (D/F#, G/B) ...
     "slash_prior": -0.12,    # ... and any other slash chord: the bass must clearly beat the root
-    "seventh_prior": -0.03,  # 7 / maj7 / m7: kept when the 7th is clearly there
+    "seventh_prior": -0.06,  # dominant 7: kept when the 7th is clearly there
+    "third7_prior": -0.10,   # maj7 / m7: their 7th is the 3rd harmonic of the chord's 3rd, which the
+                             # transcription leaves partly in place (A -> Amaj7, Em -> Em7)
     "sus_prior": -0.03,      # on top of QPRIOR
-    "key_bonus": 0.04,       # added to chords inside the local key
+    "key_bonus": 0.12,       # added to chords inside the local key (every tone and the bass)
     "key_win": 40.0,         # seconds, the local key window (~16 bars at 96 BPM)
-    "vocab_bonus": 0.04,     # song vocabulary: chords the previous pass used often ...
-    "vocab_share": 0.03,     # ... (full bonus from this share of the sounding frames on)
-    "passes": 2,             # re-decoding passes with the key / vocabulary priors
-    "split_cover": 0.5,      # snap: a half-bar change needs this share of its half
+    "leading_tone": 0,       # 1: a minor key's scale also holds its leading tone (major V)
+    "vocab_bonus": 0.12,     # song vocabulary: chord families (root + maj / min) the previous pass used ...
+    "vocab_var_bonus": 0.12, # ... and the exact chords it used, ...
+    "vocab_share": 0.03,     # ... full bonus from this share of the sounding frames on
+    "passes": 3,             # re-decoding passes: key prior, then key + vocabulary (x2)
+    "split_cover": 0.6,      # snap: a half-bar change needs this share of its half
 }
 # --chord-source stems (htdemucs_6s, see separate.separate_stems): the chord tones are read from
 # the sum of HARM_STEMS (everything but drums, vocals and bass), the bass note from BASS_STEM
@@ -227,10 +231,11 @@ def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
     labels, T, quals, roots, bass_pc, slash, pcs = _states()
     prior = np.array([QPRIOR[q] for q in quals]) + np.where(slash, SLASH_PRIOR, 0.0)
     if simple:
-        prior += np.array([SIMPLE["seventh_prior"] if q in ("7", "maj7", "m7") else
+        prior += np.array([SIMPLE["seventh_prior"] if q == "7" else
+                           SIMPLE["third7_prior"] if q in ("maj7", "m7") else
                            SIMPLE["sus_prior"] if q in ("sus4", "sus2") else 0.0 for q in quals])
-        # first inversion of a triad (D/F#, G/B: walking bass lines) vs any other bass note
-        inv3 = np.array([q in ("", "m") for q in quals]) & (bass_pc == np.array(
+        # major triad over its 3rd (D/F#, G/B: walking bass lines) vs any other bass note
+        inv3 = np.array([q == "" for q in quals]) & (bass_pc == np.array(
             [(r + QUALITIES[q][1]) % 12 for r, q in zip(roots, quals)]))
         prior += np.where(slash, np.where(inv3, SIMPLE["slash3_prior"], SIMPLE["slash_prior"]) - SLASH_PRIOR, 0.0)
     X = treble - treble.mean(0, keepdims=True)
@@ -249,15 +254,21 @@ def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
         path = _viterbi(em, pen)
         win = max(1, int(round(SIMPLE["key_win"] * sr / hop)))
         sounding = ~silent
-        for _ in range(int(SIMPLE["passes"])):
+        # chord family = root + major / minor (sus counts as major): the vocabulary prior keeps the
+        # song's chords, the variant (7th, slash, sus) is left to the evidence and the priors above
+        family = np.array([r + 12 * (q in ("m", "m7")) for r, q in zip(roots, quals)])
+        for it in range(int(SIMPLE["passes"])):
             extra = np.zeros_like(em)
             if SIMPLE["key_bonus"]:
                 extra += SIMPLE["key_bonus"] * _local_diatonic(path, pcs, bass_pc, win)
-            if SIMPLE["vocab_bonus"]:
-                share = np.bincount(path[sounding], minlength=len(labels)) / max(1, sounding.sum())
-                vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, share / SIMPLE["vocab_share"])
-                vb[-1] = SIMPLE["vocab_bonus"]
-                extra += vb[:, None]
+            if it == 0 and SIMPLE["passes"] > 1:  # the vocabulary is counted on a key-aware pass
+                path = _viterbi(em + extra, pen)
+                continue
+            share = np.bincount(path[sounding], minlength=len(labels)) / max(1, sounding.sum())
+            fam_share = np.bincount(family, weights=share[:-1], minlength=24)[family]
+            vs = SIMPLE["vocab_share"]
+            vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, fam_share / vs) +                 SIMPLE["vocab_var_bonus"] * np.minimum(1.0, share[:-1] / vs)
+            extra += np.append(vb, SIMPLE["vocab_bonus"] + SIMPLE["vocab_var_bonus"])[:, None]
             path = _viterbi(em + extra, pen)
 
     F = len(path)
@@ -305,7 +316,7 @@ def scale_mask(tonic, minor):
     root = (tonic + 3) % 12 if minor else tonic
     for iv in _MAJOR_SCALE:
         m[(root + iv) % 12] = True
-    if minor:
+    if minor and SIMPLE["leading_tone"]:
         m[(tonic + 11) % 12] = True
     return m
 
