@@ -290,7 +290,7 @@ a.t:hover{text-decoration:underline}
           <h3>四個步驟</h3>
           <ol class="q4">
             <li><b>貼連結</b>：貼上 YouTube 網址，自動下載成 mp3</li>
-            <li><b>貼歌詞</b>：直接貼影片說明裡的歌詞，自動整理成演唱順序</li>
+            <li><b>貼歌詞</b>：直接貼影片說明的原文就好，分析時會自動挑出歌詞、排成演唱順序</li>
             <li><b>按分析</b>：自動抓拍點、偵測和弦，歌詞逐字對齊到歌聲上</li>
             <li><b>開始彈</b>：逐字變色的卡拉OK、和弦圖、跟著真實拍點亮起的刷法，還能放映給會眾看</li>
           </ol>
@@ -325,7 +325,8 @@ a.t:hover{text-decoration:underline}
         </div></details>
 
         <details class="ts" id="t-lyrics"><summary><span class="n">3</span>準備歌詞</summary><div class="tsb">
-          <p>歌詞要<b>照實際演唱的順序</b>，<b>一行一句</b>；副歌唱了兩次就寫兩次。可以加段名行（選用）：</p>
+          <p><b>最簡單：</b>按「從影片說明帶入」（或自己貼上整段原文），直接到步驟 3 按「分析」。歌詞沒有段名行時，分析會自動挑出歌詞行、用語音辨識排成實際演唱順序，再存檔。</p>
+          <p>想自己排也可以：<b>照實際演唱的順序</b>、<b>一行一句</b>；副歌唱了兩次就寫兩次，再加上段名行：</p>
           <pre>[Verse]
 清晨的風吹過山岡
 陽光灑在小路上
@@ -333,15 +334,16 @@ a.t:hover{text-decoration:underline}
 一起唱這首歌</pre>
           <ul>
             <li><b>從影片說明帶入</b>：把 YouTube 影片說明的原文整段貼進來（常常是中、韓、英多語混在一起，順序也不一定是演唱順序）。</li>
-            <li><b>整理歌詞</b>：自動挑出同一種語言的歌詞行（有中文就挑中文，可用旁邊的「語言」指定，例如韓文、英文、西班牙文），再用語音辨識聽歌，把段落排成實際演唱順序（重複的副歌會重複）。GPU 約 30 秒左右，CPU 會久一些。</li>
+            <li><b>整理歌詞</b>（選用）：想在分析前先確認順序時用。自動挑出同一種語言的歌詞行（有中文就挑中文，可用旁邊的「語言」指定，例如韓文、英文、西班牙文），再用語音辨識聽歌，把段落排成實際演唱順序（重複的副歌會重複）。GPU 約 30 秒左右，CPU 會久一些。</li>
             <li><b>語言</b>：預設「自動判斷」。支援中文、英文、日文、韓文與多種歐洲／其他語言（清單見語言選單）；判斷錯了就手動選，分析也會用這個語言。</li>
-            <li>整理完<b>一定要看一遍</b>：結果只放在文字框裡，還沒存檔；有錯直接改，覺得不對可按「復原」。</li>
+            <li>按「整理歌詞」的結果只放在文字框裡，還沒存檔；有錯直接改，覺得不對可按「復原」。</li>
           </ul>
         </div></details>
 
         <details class="ts" id="t-analyze"><summary><span class="n">4</span>分析</summary><div class="tsb">
           <p>在步驟 3 按 <b>分析</b>：會把文字框的歌詞存成 <code>&lt;slug&gt;.lyrics.txt</code>，然後在背景跑完整分析（人聲分離 → 拍點 → 歌詞對齊 → 和弦），進度與記錄即時顯示。</p>
           <ul>
+            <li>歌詞沒有段名行（例如直接貼影片說明）時，分析會先自動整理：挑出歌詞、排成演唱順序，存成整理後的歌詞，完成後文字框也會換成整理後的版本，並列出演唱順序與錄音裡沒聽到、已略過的行；想看原文可按「復原原文」。</li>
             <li>一首 4 分鐘的歌：<b>GPU 約 35 秒</b>、<b>只有 CPU 約 2.5 分鐘</b>。</li>
             <li><b>第一次分析</b>會自動下載約 <b>4.5 GB</b> 模型，視網速可能要十幾分鐘，之後就不用。</li>
             <li>之後只改歌詞再按「重新分析」，只會重跑歌詞對齊，比較快。</li>
@@ -489,7 +491,7 @@ a.t:hover{text-decoration:underline}
         <div class="stepHead"><span class="num"><span>2</span></span><h3>歌詞</h3><span class="st"></span></div>
         <fieldset>
           <div class="lockMsg">先完成步驟 1（下載）。</div>
-          <p class="help">照<b>實際演唱順序</b>、<b>一行一句</b>（重複的副歌要重複寫），可加 <code>[Verse]</code>、<code>[Chorus]</code> 段名行。不知道怎麼排？先按「從影片說明帶入」，再按「整理歌詞」自動排好，最後檢查一遍。</p>
+          <p class="help">可以直接貼上影片說明的原文（或按「從影片說明帶入」）就去按「分析」：沒有段名行時，分析會自動挑出歌詞、排成演唱順序。想先確認順序就按「整理歌詞」；自己排的話照<b>實際演唱順序</b>、<b>一行一句</b>，加 <code>[Verse]</code>、<code>[Chorus]</code> 段名行。</p>
           <textarea id="lyrics" class="lyr" spellcheck="false" placeholder="[Verse]&#10;第一句歌詞&#10;第二句歌詞&#10;[Chorus]&#10;…"></textarea>
           <div class="tools">
             <button id="descBtn" title="把 YouTube 影片說明的原文（本機檔案：檔案內嵌的歌詞）放進文字框">⤓ 從影片說明帶入</button>
@@ -510,7 +512,7 @@ a.t:hover{text-decoration:underline}
         <div class="stepHead"><span class="num"><span>3</span></span><h3>分析<small>拍點・和弦・逐字時間</small></h3><span class="st"></span></div>
         <fieldset>
           <div class="lockMsg">先完成步驟 1（下載）。</div>
-          <p class="help">用步驟 2 文字框裡的歌詞分析（會存成 lyrics.txt）。4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘；第一次會先下載約 4.5 GB 模型。</p>
+          <p class="help">用步驟 2 文字框裡的歌詞分析（會存成 lyrics.txt；沒有段名行時先自動整理成演唱順序）。4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘；第一次會先下載約 4.5 GB 模型。</p>
           <div class="row">
             <button id="anBtn" class="primary">▶ 分析</button>
             <span class="lab" id="anHint"></span>
@@ -902,17 +904,26 @@ $("#fileIn").onchange = () => {
 $("#url").addEventListener("keydown", e => { if(e.key === "Enter") $("#dlBtn").click(); });
 
 /* ---- step 2: lyrics */
-function replaceLyrics(text, msg){
+function replaceLyrics(text, msg, undoLabel){
   const cur = $("#lyrics").value;
   W.prevLyrics = cur; $("#undoBtn").hidden = !cur.trim();
+  $("#undoBtn").textContent = undoLabel || "↶ 復原";
   $("#lyrics").value = text; lyrCount(); renderSteps();
   $("#lyrMsg").textContent = msg || "";
 }
 $("#undoBtn").onclick = () => {
   if(W.prevLyrics == null) return;
+  const orig = $("#undoBtn").textContent.includes("原文");
   $("#lyrics").value = W.prevLyrics; W.prevLyrics = null; $("#undoBtn").hidden = true;
-  $("#lyrMsg").textContent = "已復原。"; lyrCount(); renderSteps();
+  $("#lyrMsg").textContent = orig ? "已復原原文（還沒存檔；存檔的仍是整理後的歌詞）。" : "已復原。"; lyrCount(); renderSteps();
 };
+// the analysis cleaned + ordered raw lyrics and rewrote <slug>.lyrics.txt (job result {arranged, sung_order, dropped})
+function showArranged(r, saved){
+  if(saved !== $("#lyrics").value) replaceLyrics(saved, "", "↶ 復原原文");
+  const drop = (r.dropped || []).filter(Boolean);
+  $("#lyrMsg").innerHTML = "分析時已自動整理歌詞" + (r.sung_order ? `（演唱順序：${esc(r.sung_order)}）` : "") + "。" +
+    (drop.length ? `沒聽到、已略過：${drop.map(esc).join("／")}` : "");
+}
 $("#descBtn").onclick = async () => {
   if(!W.slug) return;
   const slug = W.slug;
@@ -924,8 +935,8 @@ $("#descBtn").onclick = async () => {
     const d = (s.description || "").trim();
     if(!d){ $("#lyrErr").textContent = s.description_error ? "讀不到影片說明：" + s.description_error : "這支影片的說明是空的，請自己貼上歌詞。"; return; }
     if($("#lyrics").value.trim() && !confirm("要用影片說明取代目前文字框的內容嗎？（之後可按「復原」）")) return;
-    replaceLyrics(d, s.source === "local" ? "已帶入檔案內嵌的歌詞。請檢查順序；需要的話按「✨ 整理歌詞」排成演唱順序。"
-                                          : "已帶入影片說明的原文。下一步按「✨ 整理歌詞」挑出歌詞並排成演唱順序（語言可在右邊選）。");
+    replaceLyrics(d, (s.source === "local" ? "已帶入檔案內嵌的歌詞。" : "已帶入影片說明的原文。") +
+                     "可以直接到步驟 3 按「分析」（會自動排成演唱順序），或先按「✨ 整理歌詞」檢查順序（語言可在右邊選）。");
   }catch(e){ $("#lyrErr").textContent = e.message; }
   finally{ $("#descBtn").textContent = label; renderSteps(); }
 };
@@ -959,7 +970,8 @@ function watchAnalyze(job){
     if(v.status === "error") $("#anErr").textContent = "分析失敗：" + (v.error || "") + "（詳細訊息見上方記錄）";
     await loadLibrary();
     if(W.slug === slug){
-      await refreshSong();
+      const s = await refreshSong();
+      if(v.status === "done" && v.result && v.result.arranged && s && W.slug === slug) showArranged(v.result, s.lyrics || "");
       if(W.song && W.song.timeline && W.song.has_reference) loadCompare();
     }
   });

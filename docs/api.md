@@ -13,11 +13,11 @@
 | `POST /api/download {"url"}` → `{"job"}` | 下載成 mp3；`meta.json` 另存影片說明 `description` |
 | `POST /api/upload`（檔案本身）→ `{"job","slug"}` | 匯入本機的音訊／影片檔（mp3、mp4、m4a、wav、flac、ogg、opus、aac、wma、m4v、mov、mkv、webm、avi）。Body 是檔案原始位元組，`Content-Type: application/octet-stream`，檔名放在 `X-Filename`（UTF-8 百分比編碼），`Content-Length` ≤ `--max-upload`。串流寫到 `library/.uploads/`，背景工作（`kind: "import"`）用內建 ffmpeg 轉成 `library/local_<sha1 前 10 碼>/<slug>.mp3`（mp3 只重新封裝、不重新壓縮；影片只取聲音），讀取檔案標籤（歌名、歌手、內嵌歌詞 → `description`），再找 YouTube 原曲（見下一列）。同一個檔案再匯入一次是同一首歌；原始檔轉完就刪 |
 | `POST /api/identify {"slug"[,"query"]}` → `{"query","source","acoustid","candidates"}` | 只限本機匯入的歌：在 YouTube 找原曲。沒給 `query` 時依序用 AcoustID（選用）、檔案標籤、檔名組搜尋字；`source` 是 `acoustid`／`tags`／`filename`／`user`。`candidates`：`video_id`、`title`、`uploader`、`duration`、`thumbnail`、`url`、`duration_match`（長度差 ≤ 3 秒或 2%）、`score`、`best`（最多一個）。結果存在 `meta.json` 的 `youtube_match`。不會自動換掉音檔：使用者選了再用 `/api/download` 下載 |
-| `POST /api/analyze {"slug","lyrics"[,"lang"]}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py --lang`；`lang` 是 `auto`（預設）或 `/api/languages` 的代碼，不是 `auto` 時記在 `meta.json` 的 `lang` |
-| `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py`，共用 `<slug>_work` 的人聲分離與 ASR 快取）；結果在 job 的 `result`，**不會自動存檔** |
+| `POST /api/analyze {"slug","lyrics"[,"lang"]}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py --lang`；`lang` 是 `auto`（預設）或 `/api/languages` 的代碼，不是 `auto` 時記在 `meta.json` 的 `lang`（同時刪掉舊的 `<slug>.lyrics.raw.txt`）。歌詞沒有 `[段落]` 標題時（例如直接貼上影片說明就按分析），分析會自己擷取歌詞、用語音辨識排成演唱順序，**改寫** `<slug>.lyrics.txt`，原文留在 `<slug>.lyrics.raw.txt`；這時 job 的 `result` 是 `{"arranged": true, "sung_order": "Verse 1 → Chorus → …", "dropped": ["沒聽到的行", …]}`（取自記錄的 `sung order:`、`not heard in the recording (dropped):` 兩行；沒改寫時是 `null`） |
+| `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py`，共用 `<slug>_work` 的人聲分離與 ASR 快取；`meta.json` 的歌名以 `--title=` 傳入）；結果（整理後的歌詞文字）在 job 的 `result`，**不會自動存檔** |
 | `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（如 Chordify 和弦格 HTML），存 `<slug>.reference.json` |
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
-| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
+| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
 | `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`autostrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
 | `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |

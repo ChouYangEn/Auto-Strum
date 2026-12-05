@@ -14,7 +14,8 @@ when a download is requested). The library folder comes from autostrum/paths.py 
     library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"
                                         [,"display_title"]}; local files: "source":"local","filename","tag_title",
                                         "tag_artist","youtube_match" (description = the file's embedded lyrics)
-    library/<slug>/<slug>.lyrics.txt   written by /api/analyze
+    library/<slug>/<slug>.lyrics.txt   written by /api/analyze (analyze.py rewrites it when the lyrics had no
+                                        [Section] headers: cleaned + in sung order; the original -> .lyrics.raw.txt)
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
     library/<slug>/<slug>.timeline.orig.json  the analysis result, kept when a corrected timeline was uploaded
     library/<slug>/<slug>.reference.json  cleaned reference chords (POST /api/reference)
@@ -27,11 +28,13 @@ API:
     POST /api/upload    (raw bytes, Content-Type: application/octet-stream, X-Filename: <percent-encoded name>)
                                            -> {"job": id, "slug"}   a local mp3 / mp4 ... -> library/local_<hash>/
     POST /api/identify  {"slug"[,"query"]} -> {"query","source","acoustid","candidates"}  YouTube original of a local file
-    POST /api/analyze   {"slug","lyrics"[,"lang"]}  -> {"job": id}
+    POST /api/analyze   {"slug","lyrics"[,"lang"]}  -> {"job": id}   job result = null, or
+                                           {"arranged": true,"sung_order","dropped"} if the lyrics were rewritten
     POST /api/lyrics/prepare {"slug","raw"[,"lang"]} -> {"job": id}   job result = arranged lyrics text (not saved)
     POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
     GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
-    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags (+ YouTube description, fetched if ?fetch=1)
+    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags ("lyrics","has_raw_lyrics" ...) (+ YouTube
+                                              description, fetched if ?fetch=1)
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/languages                    -> [{"code","name"}] lyrics languages that can be aligned (languages.py)
     GET  /api/limits                       -> {"max_upload","max_duration"}  checked by the page before an upload
@@ -523,6 +526,26 @@ def import_job(slug: str, src: Path, filename: str):
 # ------------------------------------------------------------------ analysis
 
 STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done:", 0.98)]
+# lines analyze.py / tools/prepare_lyrics.py print when they cleaned and ordered raw lyrics (no [Section]
+# headers) with the ASR: "sung order: Verse 1 → Chorus → ..." and "not heard in the recording (dropped): a | b"
+SUNG_ORDER_RE = re.compile(r"sung order:\s*(.*)")
+DROPPED_RE = re.compile(r"not heard.*?\(dropped\):\s*(.*)")
+
+
+def arranged_result(job: dict, line: str) -> bool:
+    """Keep the "sung order" / "dropped" lines in job["result"] = {"arranged": True, "sung_order": str,
+    "dropped": [str]}. True if the line was one of them."""
+    m = SUNG_ORDER_RE.match(line)
+    d = None if m else DROPPED_RE.match(line)
+    if not (m or d):
+        return False
+    res = job["result"] if isinstance(job.get("result"), dict) else {"arranged": True, "sung_order": "", "dropped": []}
+    if m:
+        res["sung_order"] = m.group(1).strip()
+    else:
+        res["dropped"] = [t.strip() for t in d.group(1).split(" | ") if t.strip()]
+    job["result"] = res
+    return True
 
 
 def run_proc(job: dict, cmd: list, on_line) -> int:
@@ -566,6 +589,7 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto"):
 
         def on_line(part):
             job_log(job, part)
+            arranged_result(job, part)  # raw lyrics were cleaned / ordered and <slug>.lyrics.txt rewritten
             for tag, p in STAGES:
                 if part.startswith(tag):
                     job["progress"] = max(job["progress"], p)
@@ -584,7 +608,7 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto"):
 PREPARE = ROOT / "tools" / "prepare_lyrics.py"
 
 
-def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
+def lyrics_prep_job(slug: str, raw: str, lang: str = "auto", title: str | None = None):
     def fn(job):
         d = LIBRARY / slug
         work = d / f"{slug}_work"  # same work dir as analyze.py: stems + asr.json are shared
@@ -593,6 +617,8 @@ def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
         raw_p.write_text(raw, encoding="utf-8")
         cmd = [sys.executable, "-u", str(PREPARE), str(d / f"{slug}.mp3"), str(raw_p), "-o", str(out_p),
                "--work-dir", str(work), f"--lang={lang}"]
+        if title:
+            cmd.append(f"--title={title}")  # "=" form: a title starting with "-" is not read as an option
         job["progress"] = 0.02
         which = "自動判斷語言" if lang == "auto" else languages.name(lang)
         job_log(job, f"整理歌詞（{which}）：擷取歌詞行，並用語音辨識排出實際演唱順序 …")
@@ -600,14 +626,14 @@ def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
 
         def on_line(line):
             if st["done"]:  # the script echoes the result text after "sung order"; keep the log short
-                if line.startswith("->"):
+                if line.startswith("->") or DROPPED_RE.match(line):
                     job_log(job, line)
                 return
             job_log(job, line)
             if line.startswith("sung order:") or "sung order:" in line[:20]:
                 job["progress"] = max(job["progress"], 0.97)
                 st["done"] = True
-            elif "stanza(s)" in line:
+            elif "lyric lines" in line or "stanza(s)" in line:  # "N lyric lines (zh) after cleaning"
                 job["progress"] = max(job["progress"], 0.03)
             elif "[cache] vocals" in line:
                 st["stage"] = "asr"
@@ -938,6 +964,8 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
         "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
         "has_lyrics": lyr.exists(),
         "lyrics": lyr.read_text(encoding="utf-8") if lyr.exists() else "",
+        # the analysis rewrote the saved lyrics (cleaned + sung order); the pasted original is kept
+        "has_raw_lyrics": (d / f"{slug}.lyrics.raw.txt").exists(),
         "description_error": err,
         "has_reference": (d / f"{slug}.reference.json").exists(),
         "jobs": active_jobs(slug),
@@ -1437,6 +1465,8 @@ class Handler(BaseHTTPRequestHandler):
                     write_meta(d, meta)
                 text = lyrics.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
                 (d / f"{slug}.lyrics.txt").write_text(text, encoding="utf-8")
+                # analyze.py writes a new one if it rewrites these lyrics; an old one would describe other text
+                (d / f"{slug}.lyrics.raw.txt").unlink(missing_ok=True)
                 job = new_job("analyze", slug)
                 run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title"), lang))
                 return self._json({"job": job["id"]})
@@ -1451,7 +1481,7 @@ class Handler(BaseHTTPRequestHandler):
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
                 job = new_job("lyrics", slug)
-                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw, lang))  # shares the GPU slot
+                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw, lang, read_meta(d).get("title")))  # shares the GPU slot
                 return self._json({"job": job["id"]})
             if path == "/api/identify":
                 slug = body.get("slug")
