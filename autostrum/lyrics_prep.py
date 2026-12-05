@@ -194,6 +194,32 @@ def clean_lyrics(text: str, lang: str = "auto", title: str | None = None):
     return lang, out
 
 
+def distinct_blocks_text(text: str) -> str:
+    """An arranged lyrics.txt lists a stanza every time it is sung; this gives the text with every distinct
+    [Section] block once (first occurrence, in order) - the form arrange_lyrics() starts from."""
+    blocks, cur = [], None
+    for raw in text.splitlines():
+        l = raw.strip()
+        if not l:
+            continue
+        if SECTION_RE.match(l):
+            cur = [l]
+            blocks.append(cur)
+            continue
+        if cur is None:
+            cur = []
+            blocks.append(cur)
+        cur.append(l)
+    seen, out = set(), []
+    for b in blocks:
+        key = tuple(b)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append("\n".join(b))
+    return "\n\n".join(out) + "\n"
+
+
 def needs_arrangement(text: str, title: str | None = None) -> bool:
     """analyze.py --arrange auto: True unless the text already is an arranged lyrics.txt, i.e. it has
     [Section] headers and every other line is a lyric line clean_lyrics() keeps (nothing to drop)."""
@@ -249,7 +275,10 @@ HALLUCINATION = re.compile(
     r"优优独播剧场|優優獨播劇場|YoYo\s*Television|字幕|请不吝点赞|請不吝點贊|订阅|訂閱|谢谢观看|謝謝觀看|明镜|明鏡|点点栏目|點點欄目|"
     r"thank you for watching|thanks for watching|subtitles? by|subtitled by|amara\.org|transcri(?:bed|ption) by|"
     r"www\.|https?://|copyright|all rights reserved", re.I)
-NO_SPEECH_MAX = 0.6        # faster-whisper per-segment scores beyond which a segment is not singing
+# Whisper's own silence rule: no-speech probability high AND the text improbable (both, as in Whisper: the
+# no-speech score is per 30 s window and on separated singing it is 0.8-0.98 nearly everywhere, so alone it
+# would throw away whole songs); a compression ratio this high is a repetition loop
+NO_SPEECH_MAX = 0.6
 AVG_LOGPROB_MIN = -1.0
 COMPRESSION_MAX = 2.4
 SMEAR_SECONDS = 8.0        # a segment longer than this with fewer than SMEAR_UNITS_PER_S units/s is a smear
@@ -280,7 +309,7 @@ def clean_segments(segments, lang):
         text = sg.get("text", "")
         if HALLUCINATION.search(text):
             continue
-        if (sg.get("no_speech_prob", 0.0) > NO_SPEECH_MAX or sg.get("avg_logprob", 0.0) < AVG_LOGPROB_MIN
+        if ((sg.get("no_speech_prob", 0.0) > NO_SPEECH_MAX and sg.get("avg_logprob", 0.0) < AVG_LOGPROB_MIN)
                 or sg.get("compression_ratio", 0.0) > COMPRESSION_MAX):
             continue
         n = len(_units(text, lang))
@@ -438,15 +467,20 @@ def _best_chain(cands, lines):
     return chain
 
 
-SECONDS_PER_UNIT = 0.3  # a sung syllable / word takes at least this long: room for unheard lines by time
+SECONDS_PER_UNIT = 0.25  # a sung syllable / word takes at least this long: room for unheard lines by time
+MAX_SECONDS_PER_UNIT = 1.0  # ... and at most about this long: an occurrence spanning more (+ 3 s) is two
+#                             passages glued by a sparse transcript, not one line
 SECOND_PASS_GAP_S = 8.0  # an unclaimed stretch of singing at least this long gets the second, lenient search
 SECOND_PASS_NORM = 0.3   # ... with this normalised score (first pass: 0.45) and 40 % of the units matched
 
 
-def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=None):
+def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=None, vocal_spans=None):
     """lines: [{"line", "section", "stanza"}] (text order); asr_units: normalised ASR unit stream;
     asr_times: the time of each unit (optional: then a gap between two anchored lines also counts as room
-    for the unheard lines between them when it is long enough in seconds, not only in ASR units).
+    for the unheard lines between them when it is long enough in seconds, not only in ASR units);
+    vocal_spans: [(start, end)] of all ASR segments before filtering (optional: the seconds of singing in a
+    gap - also before the first / after the last anchored line - are the room, so a verse Whisper
+    hallucinated over still gets its lines, confined to that singing by bound_fills).
 
     Returns (sung, dropped): sung = [{"line", "section", "stanza", "src": text index,
     "asr": (a_start, a_end) | None}] in the order they are heard (repeats included), dropped = text
@@ -456,6 +490,12 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
     sizes = [len(u) for u in units]
     sim_cache, occ_cache = {}, {}
     cands = []  # (a_start, a_end, value, line_idx, matched)
+    def plausible(s, e, n):
+        """An occurrence's time span is one line's worth, not two passages glued by a sparse transcript."""
+        if asr_times is None:
+            return True
+        return asr_times[min(e, len(asr_times)) - 1] - asr_times[s] <= MAX_SECONDS_PER_UNIT * n + 3.0
+
     for i, lu in enumerate(units):
         n = len(lu)
         if n < 4:
@@ -464,7 +504,7 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
         if key not in occ_cache:
             min_match = max(3, int(np.ceil(0.5 * n)))
             thr = min_norm if n >= 6 else 0.6
-            occ_cache[key] = _occurrences(lu, asr_units, sim_cache, thr, min_match)
+            occ_cache[key] = [o for o in _occurrences(lu, asr_units, sim_cache, thr, min_match) if plausible(o[0], o[1], n)]
         for s, e, sc, mt in occ_cache[key]:
             cands.append((s, e, sc * n, i, mt))
     if not cands:
@@ -497,7 +537,8 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
                 n = sizes[i]
                 for s, e, sc, mt in _occurrences(units[i], asr_units, sim_cache, SECOND_PASS_NORM,
                                                  max(3, math.ceil(0.4 * n)), lo=u0, hi=u1):
-                    c2.append((s, e, sc * n, i, mt))
+                    if plausible(s, e, n):
+                        c2.append((s, e, sc * n, i, mt))
             if c2:
                 c2.sort()
                 extra += _best_chain(c2, lines)
@@ -511,10 +552,17 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
         return sum(sizes[i] for i in idx)
 
     def seconds(u0, u1):
-        """Time between ASR unit u0 (exclusive end) and unit u1, when times are known."""
-        if asr_times is None or u1 >= len(asr_times) or u0 <= 0:
+        """Room in seconds between ASR unit u0 (exclusive end) and unit u1: the seconds of singing there
+        (vocal_spans) when known, else the plain time between the two units; 0 without times."""
+        if asr_times is None:
             return 0.0
-        return max(0.0, asr_times[u1] - asr_times[min(u0, len(asr_times)) - 1])
+        ta = asr_times[min(u0, len(asr_times)) - 1] if u0 > 0 else 0.0
+        tb = asr_times[u1] if u1 < len(asr_times) else float("inf")
+        if vocal_spans is not None:
+            return sum(max(0.0, min(b, tb) - max(a, ta)) for a, b in vocal_spans)
+        if u0 <= 0 or u1 >= len(asr_times):
+            return 0.0
+        return max(0.0, tb - ta)
 
     def fits(idx, gap_units, gap_s):
         """The lines of idx that fit into a gap of gap_units ASR units / gap_s seconds: all of them, else the
@@ -529,13 +577,16 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
     filled = []
     first = seq[0]
     lead = [i for i in range(first["src"]) if lines[i]["stanza"] == lines[first["src"]]["stanza"]]
-    filled += [{"src": i, "asr": None} for i in fits(lead, first["asr"][0], 0.0)]  # the intro is no evidence
+    # before the first anchor only singing counts (vocal_spans), never the length of the intro
+    filled += [{"src": i, "asr": None} for i in fits(lead, first["asr"][0],
+                                                    seconds(0, first["asr"][0]) if vocal_spans else 0.0)]
     for a, b in zip(seq, seq[1:] + [None]):
         filled.append(a)
         ia = a["src"]
         if b is None:
             tail = [i for i in range(ia + 1, n_lines) if lines[i]["stanza"] == lines[ia]["stanza"]]
-            filled += [{"src": i, "asr": None} for i in fits(tail, len(asr_units) - a["asr"][1], 0.0)]
+            filled += [{"src": i, "asr": None} for i in fits(tail, len(asr_units) - a["asr"][1],
+                                                            seconds(a["asr"][1], len(asr_units)) if vocal_spans else 0.0)]
             break
         ib = b["src"]
         gap_units = max(0, b["asr"][0] - a["asr"][1])
@@ -655,7 +706,8 @@ def arrange_lyrics(raw_text: str, asr_segments, lang: str = "auto", title: str |
     if len(clean) < len(asr_segments):
         log(f"  ASR: {len(asr_segments) - len(clean)} of {len(asr_segments)} segments dropped as hallucination / smear")
     units, times = asr_unit_stream(clean, lang)
-    sung, dropped = arrange_lines(lines, units, lang, log=log, asr_times=times)
+    spans = [(float(sg["start"]), float(sg["end"])) for sg in asr_segments]
+    sung, dropped = arrange_lines(lines, units, lang, log=log, asr_times=times, vocal_spans=spans)
     located = bool(sung)
     if not sung:
         log("  could not locate any line in the recording; keeping the given order")

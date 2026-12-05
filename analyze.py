@@ -194,12 +194,13 @@ def arrangement_windows(text: str, vocals: Path, work: Path, lang: str, device: 
     cached transcript and, when it reproduces the file's lines exactly, its per-line windows are used, so a
     second analysis aligns like the first. Otherwise None (the ASR text matching finds the windows)."""
     from autostrum.align import parse_lyrics
-    from autostrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr
+    from autostrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr, distinct_blocks_text
 
     try:
         hot = asr_hotwords([l["line"] for l in parse_lyrics(text)])
         segs = cached_asr(vocals, work, lang, device, args.asr_model, hotwords=hot, log=log)
-        _, sung, _ = arrange_lyrics(text, segs, lang, title, log=lambda m: None)
+        # the file lists every repeat; the arrangement starts from each stanza once (as a description does)
+        _, sung, _ = arrange_lyrics(distinct_blocks_text(text), segs, lang, title, log=lambda m: None)
     except Exception as e:  # noqa: BLE001 - the ASR text matching is always there
         log(f"  arrangement unavailable ({type(e).__name__}); ASR text matching")
         return None
