@@ -644,7 +644,7 @@ try:
         js("send = __send")
         key(Keys.ESCAPE)
         check(f"S-07{sfx} projection has no strum content; message fields unchanged", not leaks
-              and all(k in (["blank", "capo", "chords", "idx", "kara", "lps", "mode", "preview", "theme", "transpose", "type"], ["tl", "type"]) for k in keys)
+              and all(k in (["blank", "capo", "chords", "idx", "kara", "lps", "mode", "preview", "simple", "theme", "transpose", "type", "view"], ["tl", "type"]) for k in keys)
               and ["tl", "type"] in keys, f"{leaks[:2]} {keys[:3]}")
         # S-08
         drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})

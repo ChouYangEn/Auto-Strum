@@ -34,6 +34,8 @@ header .sp{flex:1}
 .val{min-width:2.4em;text-align:center;font-variant-numeric:tabular-nums}
 #transport{display:none;align-items:center;gap:8px;flex:1 1 320px;min-width:240px}
 body.hasAudio #transport{display:flex}
+#speed,#pSpeed{padding:4px 6px;font-variant-numeric:tabular-nums}
+#pSpeed{background:#20242a;border-color:#2c3138;color:#ece8e1}
 #play{width:44px;background:var(--hl);color:#1a1205;border:0;font-size:16px}
 #seek{flex:1;min-width:80px}
 #time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;min-width:86px}
@@ -43,17 +45,26 @@ body.hasAudio #transport{display:flex}
 #capo.on{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
 #songHead .meta .kwarn{color:var(--warn)}
 body.audience header,body.audience #toolbar,body.audience main{display:none}
-main{max-width:1180px;margin:0 auto;padding:18px 20px 60px}
-#songHead{margin:4px 0 18px}
+/* main: head / diagrams / sheet stacked; with diagrams on a wide screen the diagrams move to a sticky right column (--tb = toolbar height, set by JS) */
+main{max-width:1180px;margin:0 auto;padding:18px 20px 60px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "diag" "sheet";column-gap:28px;align-items:start}
+#songHead{grid-area:head;margin:4px 0 18px}
 #songHead h1{margin:0 0 6px;font-size:clamp(24px,4vw,34px);letter-spacing:.02em}
 #songHead .meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--dim);font-size:14px}
 #songHead .meta b{color:var(--fg);font-weight:600}
-#diagrams{display:none;flex-wrap:wrap;gap:4px 10px;margin:0 0 18px;padding:10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+#songHead .meta.note{margin-top:6px;font-size:13px;color:var(--faint)}
+#songHead .meta.note[hidden]{display:none}
+/* narrow: one horizontally scrollable strip above the sheet; compact figures so the lyrics stay on screen */
+#diagrams{grid-area:diag;display:none;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:4px 8px;margin:0 0 18px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);scrollbar-width:thin}
 body.showDiag #diagrams{display:flex}
-#diagrams figure{margin:0;text-align:center;width:84px;color:var(--fg)}
-#diagrams figcaption{font-weight:700;color:var(--hl);font-size:15px}
-#diagrams svg{width:84px;height:auto;display:block}
-#sheet{--fs:22px;font-size:var(--fs)}
+#diagrams figure{margin:0;text-align:center;width:64px;flex:0 0 auto;color:var(--fg)}
+#diagrams figcaption{font-weight:700;color:var(--hl);font-size:13px;line-height:1.2}
+#diagrams svg{width:64px;height:auto;display:block;margin:0 auto}
+@media (min-width:1000px){
+  body.showDiag main{max-width:1500px;grid-template-columns:minmax(0,1fr) 300px;grid-template-areas:"head diag" "sheet diag"}
+  body.showDiag #diagrams{position:sticky;top:calc(var(--tb,56px) + 12px);max-height:calc(100vh - var(--tb,56px) - 24px);overflow:auto;
+    flex-wrap:wrap;align-content:flex-start;justify-content:flex-start;gap:6px 8px;margin:0;padding:10px}
+}
+#sheet{grid-area:sheet;--fs:22px;font-size:var(--fs)}
 #sheet.cols2{column-count:2;column-gap:56px;column-rule:1px solid var(--line)}
 .grp{break-inside:avoid;page-break-inside:avoid;margin:0 0 1.05em;padding-top:.1em}
 .grp h3{margin:0 0 .25em;font-size:max(12px,.6em);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--cool)}
@@ -110,6 +121,15 @@ body.projecting{overflow:hidden}
 #pSec{position:absolute;top:2.6vh;left:3vw;font-size:2.6vh;color:var(--pdim);letter-spacing:.12em;text-transform:uppercase;font-weight:600}
 #pStage{position:absolute;top:8vh;bottom:15vh;left:4vw;right:4vw;display:flex;align-items:center;justify-content:center;text-align:center}
 #proj.nopreview #pStage{bottom:8vh}
+/* practice view: the slide's chord diagrams sit between the stage and the next-line preview */
+#proj.practice #pStage{bottom:30vh}
+#proj.practice.nopreview #pStage{bottom:24vh}
+#pDiag{position:absolute;left:4vw;right:4vw;bottom:12.5vh;height:16vh;display:none;justify-content:center;align-items:flex-end;gap:1.6vw;overflow:hidden}
+#proj.practice #pDiag{display:flex}
+#proj.practice.nopreview #pDiag{bottom:5vh}
+#pDiag figure{margin:0;flex:0 1 auto;min-width:0;text-align:center;color:var(--pfg)}
+#pDiag figcaption{color:var(--pch);font-weight:700;font-size:3.2vh;line-height:1.15;white-space:nowrap}
+#pDiag svg{height:11vh;width:auto;max-width:100%;display:block;margin:0 auto}
 #pSlide{font-weight:700;line-height:1.28;max-width:100%}
 #pSlide.nowrap .pl{white-space:nowrap}
 #pSlide .pl{display:block}
@@ -126,7 +146,7 @@ body.projecting{overflow:hidden}
 #pNext{position:absolute;left:5vw;right:5vw;bottom:4vh;text-align:center;color:var(--pdim);font-size:5vh;line-height:1.3;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 #proj.nopreview #pNext{display:none}
-#proj.blank #pSec,#proj.blank #pStage,#proj.blank #pNext{visibility:hidden}
+#proj.blank #pSec,#proj.blank #pStage,#proj.blank #pNext,#proj.blank #pDiag{visibility:hidden}
 #pWait{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--pdim);font-size:2.4vh}
 body.audience:not(.hasTL) #pWait{display:flex}
 #pCtl{position:absolute;left:0;right:0;bottom:0;background:rgba(22,24,28,.94);border-top:1px solid #2c3138;color:#ece8e1;
@@ -136,6 +156,10 @@ body.audience:not(.hasTL) #pWait{display:flex}
 #pCtl button{background:#20242a;border-color:#2c3138;color:#ece8e1;padding:5px 9px}
 #pCtl button.on{background:#ffb547;color:#1a1205;border-color:#ffb547}
 #pCtl .sp{flex:1}
+#pCtl .seg{display:inline-flex}
+#pCtl .seg button{border-radius:0;margin-left:-1px}
+#pCtl .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+#pCtl .seg button:last-child{border-radius:0 8px 8px 0}
 #pCount{font-variant-numeric:tabular-nums;color:#8b919b;min-width:6.5em;text-align:center}
 #pSecs button{font-size:12px;padding:3px 8px}
 #pSecs button.cur{border-color:#ffb547;color:#ffb547}
@@ -164,11 +188,16 @@ body.audience #pFsHint{display:block}
   @page{margin:14mm}
   html,body{background:#fff!important;color:#000!important}
   header,#toolbar,#welcome,#proj,.toast{display:none!important}
-  main{max-width:none;padding:0}
+  main{max-width:none;padding:0;display:block}
   #songHead h1{color:#000}
   #songHead .meta,#songHead .meta b{color:#333}
+  #songHead .meta.note{color:#555}
+  /* print: the diagrams go back to a wrapped block above the sheet */
+  body.showDiag #diagrams{position:static;max-height:none;overflow:visible;flex-wrap:wrap;margin:0 0 18px;padding:10px}
   #diagrams{background:#fff;border-color:#bbb}
-  #diagrams figure{color:#000}
+  #diagrams figure{color:#000;width:84px}
+  #diagrams svg{width:84px}
+  #diagrams figcaption{font-size:15px}
   #diagrams figcaption{color:#000}
   #sheet.cols2{column-rule-color:#ccc}
   .grp{break-inside:avoid;page-break-inside:avoid}
@@ -195,6 +224,7 @@ body.audience #pFsHint{display:block}
     <button id="play" title="播放 / 暫停 (空白鍵)">▶</button>
     <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="播放位置">
     <span id="time">0:00 / 0:00</span>
+    <select id="speed" aria-label="播放速度" title="播放速度（練習用；音高不變）"><option value="1">1×</option><option value="0.9">0.9×</option><option value="0.8">0.8×</option><option value="0.75">0.75×</option><option value="0.6">0.6×</option><option value="0.5">0.5×</option></select>
   </div>
   <div class="grp-c k"><span class="lab" id="aKeyLab">歌曲 Key</span><button id="aKeyDown" aria-label="降半音" title="降半音">−</button><select id="aKey" aria-label="歌曲 Key"></select><button id="aKeyUp" aria-label="升半音" title="升半音">＋</button></div>
   <div class="grp-c k"><span class="lab">指型</span><select id="shapeKey" aria-label="指型（用哪個調的指法彈）"></select></div>
@@ -203,6 +233,7 @@ body.audience #pFsHint{display:block}
   <div class="grp-c">
     <button id="chordsBtn" class="on">和弦</button>
     <button id="diagBtn">和弦圖</button>
+    <button id="simpleBtn" title="樂團簡化：每小節最多換 2 次和弦、只用基本和弦（不含七和弦、sus、分割和弦）">簡化和弦</button>
     <button id="strumBtn" class="on" title="段名旁顯示這一段的刷法" hidden>刷法</button>
     <button id="colsBtn" title="寬螢幕分兩欄">兩欄</button>
     <button id="printBtn">列印</button>
@@ -211,7 +242,7 @@ body.audience #pFsHint{display:block}
 </div>
 
 <main>
-  <section id="songHead"><h1 id="sTitle">尚未載入</h1><div class="meta" id="sMeta"></div></section>
+  <section id="songHead"><h1 id="sTitle">尚未載入</h1><div class="meta" id="sMeta"></div><div class="meta note" id="sSimple" hidden>簡化和弦：每小節最多換 2 次、只用基本和弦</div></section>
   <div id="diagrams"></div>
   <div id="sheet"></div>
 </main>
@@ -219,6 +250,7 @@ body.audience #pFsHint{display:block}
 <div id="proj" class="t-black">
   <div id="pSec"></div>
   <div id="pStage"><div id="pSlide"></div></div>
+  <div id="pDiag"></div>
   <div id="pNext"></div>
   <div id="pWait">等待操作視窗傳送歌曲…</div>
   <button id="pFsHint">全螢幕（F／雙擊）</button>
@@ -229,8 +261,10 @@ body.audience #pFsHint{display:block}
       <button id="pNextBtn" title="下一頁 (→ / 空白 / PageDown)">▶</button>
       <button id="pMode" title="自動：跟著音檔；手動：用鍵盤或簡報筆換頁">手動</button>
       <button id="pPlay" title="播放 / 暫停">▶ 播放</button>
+      <select id="pSpeed" aria-label="播放速度" title="播放速度（練習用；音高不變）"><option value="1">1×</option><option value="0.9">0.9×</option><option value="0.8">0.8×</option><option value="0.75">0.75×</option><option value="0.6">0.6×</option><option value="0.5">0.5×</option></select>
       <span class="lab">每頁</span><button id="pL1">1 行</button><button id="pL2">2 行</button>
-      <button id="pChords" title="樂團：歌詞上方顯示和弦；會眾：只有歌詞">會眾</button>
+      <span class="seg" title="畫面 (C)：會眾＝只有歌詞；樂團＝歌詞上方顯示和弦；練習＝和弦＋這一頁的和弦圖"><button id="pAudV" title="會眾：只有歌詞">會眾</button><button id="pChords" title="樂團：歌詞上方顯示和弦（再按一次回到會眾）">樂團</button><button id="pPract" title="練習：和弦＋這一頁的和弦圖">練習</button></span>
+      <button id="pSimple" title="樂團簡化：每小節最多換 2 次和弦、只用基本和弦">簡化和弦</button>
       <button id="pKara" title="逐字變色（需音檔、自動模式）">逐字</button>
       <button id="pPrevw" title="下一行預告">預告</button>
       <span class="lab">主題</span><button data-th="black">黑</button><button data-th="dark">深</button><button data-th="light">淺</button>
@@ -254,7 +288,7 @@ body.audience #pFsHint{display:block}
     </div>
     <div class="st" id="loadSt"></div>
     <div id="lib" hidden><h2>曲庫</h2><div id="libList"></div></div>
-    <p style="margin-top:14px">放映時：<kbd>→</kbd><kbd>空白</kbd><kbd>PageDown</kbd> 下一頁　<kbd>←</kbd><kbd>PageUp</kbd> 上一頁　<kbd>B</kbd> 黑幕　<kbd>1</kbd>–<kbd>9</kbd> 跳段落　<kbd>Esc</kbd> 離開</p>
+    <p style="margin-top:14px">放映時：<kbd>→</kbd><kbd>空白</kbd><kbd>PageDown</kbd> 下一頁　<kbd>←</kbd><kbd>PageUp</kbd> 上一頁　<kbd>B</kbd> 黑幕　<kbd>C</kbd> 會眾／樂團／練習　<kbd>1</kbd>–<kbd>9</kbd> 跳段落　<kbd>Esc</kbd> 離開</p>
   </div>
 </div>
 <input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
@@ -392,11 +426,19 @@ const store = {
   set(k, v){ try{ localStorage.setItem("autostrum.show." + k, JSON.stringify(v)); }catch(e){} },
 };
 const audio = new Audio(); audio.preload = "auto";
+audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true;   // speed changes keep the pitch (like player.html)
+const SPEEDS = [1, 0.9, 0.8, 0.75, 0.6, 0.5];
 const S = {transpose:0, capo:0, shapeMode:"follow", shapePc:0, font: store.get("font", innerWidth < 600 ? 19 : 23), cols: store.get("cols", 1),
-  chords: store.get("chords", true), diagrams: store.get("diagrams", false), strum: store.get("strum", true) !== false};
-const P = {idx:0, mode:"manual", theme: store.get("theme", "black"), chords: store.get("pchords", false),
+  chords: store.get("chords", true), diagrams: store.get("diagrams", false), strum: store.get("strum", true) !== false,
+  simple: store.get("simple", false) === true, speed: SPEEDS.includes(store.get("speed", 1)) ? store.get("speed", 1) : 1};
+const VIEWS = ["audience", "band", "practice"];   // projection: lyrics only / chords above the lyrics / chords + the slide's chord diagrams
+const P = {idx:0, mode:"manual", theme: store.get("theme", "black"),
+  view: VIEWS.includes(store.get("pview", null)) ? store.get("pview", null) : (store.get("pchords", false) ? "band" : "audience"),   // pchords: the old boolean
   kara: store.get("kara", true), lps: store.get("lps", 2), preview: store.get("preview", true), blank:false};
+/* P.chords stays readable (tests, older code): true for every view that shows chords */
+Object.defineProperty(P, "chords", {get(){ return this.view !== "audience"; }, set(v){ this.view = v ? "band" : "audience"; }, enumerable: false});
 let TL = null, SHEET = null, SLIDES = [], GROUP_START = [], haveAudio = false, projecting = false;
+let SIMPLE = null;   // simplifyBars(TL.bars), built once per timeline / toggle (TL itself is never changed)
 const LEAD = 0.6;  // a lyric slide appears this many seconds before its first word
 const curKey = () => TL ? transposeKey(TL.key || "C", S.transpose) : "C";
 const dispChord = c => transposeChord(c, S.transpose, curKey());
@@ -554,6 +596,40 @@ function chordEvents(bars){
   }
   return ev;
 }
+/* ==== simplified chords (樂團簡化) ==== a copy of the bars for a band that wants fewer, easier chords:
+   (a) only basic qualities: 7 / maj7 / sus -> major, m7 -> minor, no slash bass;
+   (b) at most two changes per bar: each half of the bar takes the chord that covers most of its beats (ties: the earliest);
+   irregular bars and bars with fewer than 2 beats get one chord (majority). "N" counts like any other value. */
+function simplifyBars(bars, flats){
+  const simp = c => { const p = parseChord(c); return p ? chordName({root: p.root, q: p.q === "m" || p.q === "m7" ? "m" : "", bass: null}, flats) : "N"; };
+  const maj = arr => { const cnt = new Map(); let best = "N", bc = 0;
+    for(const c of arr) cnt.set(c, (cnt.get(c) || 0) + 1);
+    for(const c of arr){ const v = cnt.get(c); if(v > bc){ bc = v; best = c; } } return best; };
+  let carry = "N";   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
+  return (bars || []).map(b => {
+    if(!isPlain(b)) return b;
+    const n = Array.isArray(b.beats) ? b.beats.length : 0, len = Math.max(n, 1);
+    const chs = ((b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat: 0, chord: b.chord ?? "N"}])
+      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord)})).sort((x, y) => x.at - y.at);
+    const seq = []; let k = 0, cur = carry;
+    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; k++; } seq.push(cur); }
+    carry = seq[len - 1];
+    let out;
+    if(b.irregular || n < 2) out = [{at_beat: 0, chord: maj(seq)}];
+    else { const half = Math.ceil(len / 2), a = maj(seq.slice(0, half)), c = maj(seq.slice(half));
+      out = a === c ? [{at_beat: 0, chord: a}] : [{at_beat: 0, chord: a}, {at_beat: half, chord: c}]; }
+    return Object.assign({}, b, {chord_changes: out, chord: out[0].chord});
+  });
+}
+/* the bars everything reads (sheet, diagrams, slides, .mst): the simplified copy when 簡化和弦 is on */
+function curBars(){
+  if(!TL) return [];
+  if(!S.simple) return TL.bars || [];
+  if(!SIMPLE) SIMPLE = simplifyBars(TL.bars, FLAT_KEYS.has(transposeKey(TL.key || "C", 0)));
+  return SIMPLE;
+}
+const viewTL = () => S.simple && TL ? Object.assign({}, TL, {bars: curBars()}) : TL;
+/* ==== end simplified chords ==== */
 /* Returns {lines, groups}. groups mirror exactly where build_mst writes a heading:
    {kind:"inst", label, chords:[[c,t]...]}  Intro / Interlude / Outro chord-only lines
    {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t]]}], tail:[[c,t]], start, end}]} */
@@ -621,7 +697,7 @@ function sheetMst(name = c => c, sheet = SHEET, head = null){
 function buildMst(){
   const n = S.transpose - S.capo, k = shapeKey();
   const m = c => (c == null || c === "" || c === "N") ? c : parseChord(c) ? transposeChord(c, n, k) : "N";
-  const bars = (TL.bars || []).map(b => { const x = Object.assign({}, b); if("chord" in x) x.chord = m(x.chord);
+  const bars = curBars().map(b => { const x = Object.assign({}, b); if("chord" in x) x.chord = m(x.chord);
     if(x.chord_changes && x.chord_changes.length) x.chord_changes = x.chord_changes.map(ch => Object.assign({}, ch, {chord: m(ch.chord)})); return x; });
   return sheetMst(c => c, buildSheet(Object.assign({}, TL, {bars})), [`title: ${TL.title || ""}`, `key: ${S.capo ? shapeKey() : curKey()}`,
     `time: ${TL.time_signature || 4}/4`, `tempo: ${Math.round(TL.tempo || 90)}`, `capo: ${S.capo}`, `strum: ${TL.strum || "D-DU-UDU"}`, ""]);
@@ -810,15 +886,21 @@ function renderHead(){
   if(TL.strum) parts.push(`${TL.strum_analysis ? "預設刷法" : "刷法"} <b style="font-family:ui-monospace,monospace">${esc(TL.strum)}</b>`);
   if(TL.duration) parts.push(`長度 <b>${fmt(TL.duration)}</b>`);
   $("#sMeta").innerHTML = parts.map(p => `<span>${p}</span>`).join("") + (keysWarn() ? `<span class="kwarn">音檔未變調，與歌譜不同調</span>` : "");
+  $("#sSimple").hidden = !S.simple;
   document.title = `${TL.title || "AutoStrum"} — 歌譜`;
 }
-function renderDiagrams(){
-  if(!TL){ $("#diagrams").innerHTML = ""; return; }
+/* one <figure> per distinct displayed chord name (the shape with a capo, else the transposed chord) */
+function diagramsHTML(chords, max = Infinity){
   const seen = new Set(), out = [];
-  chordEvents(TL.bars || []).forEach(([, c]) => { const n = lab(c); if(!seen.has(n) && parseChord(c)){ seen.add(n);
-    out.push(`<figure><figcaption>${esc(n)}</figcaption>${diagramSVG(shapeFor(S.capo ? shapeChord(c) : dispChord(c)))}</figure>`); } });
-  $("#diagrams").innerHTML = out.join("");
+  for(const c of chords){ if(out.length >= max) break; const n = lab(c); if(!seen.has(n) && parseChord(c)){ seen.add(n);
+    out.push(`<figure><figcaption>${esc(n)}</figcaption>${diagramSVG(shapeFor(S.capo ? shapeChord(c) : dispChord(c)))}</figure>`); } }
+  return out.join("");
 }
+function renderDiagrams(){
+  $("#diagrams").innerHTML = TL ? diagramsHTML(chordEvents(curBars()).map(([, c]) => c)) : "";
+}
+/* the toolbar's height (the sticky diagram column starts below it) */
+function tbHeight(){ document.documentElement.style.setProperty("--tb", $("#toolbar").offsetHeight + "px"); }
 function renderSheet(){
   const box = $("#sheet");
   box.style.setProperty("--fs", S.font + "px");
@@ -842,7 +924,7 @@ function renderSheet(){
   if(!SHEET.groups.length) h = `<p class="empty-note">這個 timeline 沒有歌詞也沒有和弦。</p>`;
   box.innerHTML = h;
   $("#strumBtn").hidden = !anySst;   // old timelines: same toolbar as before
-  renderDiagrams(); markLive(); declash(box);
+  renderDiagrams(); tbHeight(); markLive(); declash(box);
 }
 function declash(root){
   root.querySelectorAll(".lyl, .pl").forEach(line => {
@@ -855,13 +937,29 @@ function declash(root){
     }
   });
 }
-window.addEventListener("resize", () => { clearTimeout(declash._t); declash._t = setTimeout(() => declash($("#sheet")), 120); });
+window.addEventListener("resize", () => { clearTimeout(declash._t); declash._t = setTimeout(() => { tbHeight(); declash($("#sheet")); }, 120); });
 function updateSheetChords(){ $$("#sheet .cl").forEach(e => e.textContent = lab(e.dataset.c)); renderHead(); renderDiagrams(); declash($("#sheet")); }
 function markLive(){
   const s = SLIDES[P.idx], set = new Set(s && s.kind === "lyr" ? s.rows.map(r => r.li) : []);
   $$("#sheet .lyl").forEach(e => e.classList.toggle("live", set.has(+e.dataset.li)));
   $$("#sheet .grp.inst").forEach(e => e.classList.toggle("live", !!s && s.kind === "inst" && s.gi === +e.dataset.gi));
+  if(P.idx !== lastLiveIdx){ lastLiveIdx = P.idx; followLive(); }
 }
+/* the sheet follows the recording: when the live row leaves the viewport (or sinks below its lower third) the window scrolls
+   so the row sits around the upper third; a manual scroll (wheel / touch / keys) pauses this for FOLLOW_PAUSE ms */
+const FOLLOW_PAUSE = 4000; let lastLiveIdx = -1, followPausedUntil = 0, followOwnUntil = 0;
+function followLive(){
+  if(AUDIENCE || projecting || P.mode !== "auto" || !haveAudio || audio.paused || performance.now() < followPausedUntil) return;
+  const el = $("#sheet .lyl.live") || $("#sheet .grp.inst.live"); if(!el) return;
+  const r = el.getBoundingClientRect(); if(!r.height) return;
+  const top = $("#toolbar").offsetHeight + 8, vh = innerHeight;
+  if(r.top >= top && r.bottom <= vh * 0.66) return;
+  followOwnUntil = performance.now() + 1500;   // the scroll events this causes are not the user's
+  window.scrollTo({top: Math.max(0, scrollY + r.top - vh / 3), behavior: "smooth"});
+}
+const pauseFollow = () => { followPausedUntil = performance.now() + FOLLOW_PAUSE; };
+["wheel", "touchmove"].forEach(ev => window.addEventListener(ev, pauseFollow, {passive: true}));
+window.addEventListener("scroll", () => { if(performance.now() > followOwnUntil) pauseFollow(); }, {passive: true});
 $("#sheet").addEventListener("click", e => {
   const row = e.target.closest(".row"); if(!row || !TL) return;
   const t = +row.dataset.t;
@@ -898,7 +996,9 @@ function slideText(s){
 function renderSlide(){
   const s = SLIDES[P.idx]; karaWords = [];
   const proj = $("#proj");
-  proj.className = `t-${P.theme}` + (P.blank ? " blank" : "") + (P.preview ? "" : " nopreview") + (karaActive() ? " kara" : "") + (proj.classList.contains("idle") ? " idle" : "");
+  const chords = P.view !== "audience";
+  proj.className = `t-${P.theme}` + (P.blank ? " blank" : "") + (P.preview ? "" : " nopreview") + (karaActive() ? " kara" : "")
+    + (P.view === "practice" ? " practice" : "") + (proj.classList.contains("idle") ? " idle" : "");
   updateCtl();
   markLive();
   if(!projecting || !s) return;
@@ -906,24 +1006,32 @@ function renderSlide(){
   let h = "";
   if(s.kind === "title"){
     h = `<div class="ptitle">${esc(TL ? TL.title || "" : "")}</div>`;
-    if(P.chords && TL) h += `<div class="pmeta">調 ${esc(curKey())}${S.transpose ? `（原調 ${esc(transposeKey(TL.key || "C", 0))}，${signed(S.transpose)}）` : ""}`
+    if(chords && TL) h += `<div class="pmeta">調 ${esc(curKey())}${S.transpose ? `（原調 ${esc(transposeKey(TL.key || "C", 0))}，${signed(S.transpose)}）` : ""}`
       + `${S.capo ? `　Capo ${esc(S.capo)}（指型 ${esc(shapeKey())}）` : ""}　${esc(TL.time_signature || 4)}/4　♩=${Math.round(TL.tempo || 0)}</div>`;
   } else if(s.kind === "inst"){
-    h = P.chords ? `<div class="pchords">${s.chords.map(([c]) => `<span>${esc(lab(c))}</span>`).join("")}</div>` : "";
+    h = chords ? `<div class="pchords">${s.chords.map(([c]) => `<span>${esc(lab(c))}</span>`).join("")}</div>` : "";
   } else {
-    h = s.rows.map(r => `<div class="pl" data-li="${r.li}">${rowHTML(r, P.chords)}</div>`).join("");
+    h = s.rows.map(r => `<div class="pl" data-li="${r.li}">${rowHTML(r, chords)}</div>`).join("");
   }
   const el = $("#pSlide"); el.innerHTML = h;
   if(s.kind === "lyr") s.rows.forEach(r => { const line = el.querySelector(`.pl[data-li="${r.li}"]`);
     line.querySelectorAll(".w").forEach(sp => { const tk = r.tokens[+sp.dataset.j]; karaWords.push({sp, start: tk.start, end: tk.end, p:-1}); }); });
+  $("#pDiag").innerHTML = P.view === "practice" ? diagramsHTML(slideChords(s), 10) : "";
   $("#pNext").textContent = slideText(SLIDES[P.idx + 1]);
   declash(el); fitSlide(s);
   lastKaraT = null;
 }
+/* the chords a slide shows, in order (lyrics rows incl. their tails / an inst slide's chords / none for the title) */
+function slideChords(s){
+  if(!s || s.kind === "title") return [];
+  if(s.kind === "inst") return s.chords.map(([c]) => c);
+  const out = []; s.rows.forEach(r => { r.tokens.forEach(tk => tk.chords.forEach(([c]) => out.push(c))); r.tail.forEach(([c]) => out.push(c)); });
+  return out;
+}
 function fitSlide(s){
   const box = $("#pStage"), el = $("#pSlide"); const W = box.clientWidth, H = box.clientHeight; if(!H || !W) return;
-  const n = s.kind === "lyr" ? s.rows.length : 1;
-  const per = s.kind === "lyr" ? (P.chords ? 1.28 + 0.62 : 1.28) : s.kind === "title" ? (P.chords ? 1.9 : 1.3) : 1.3;
+  const n = s.kind === "lyr" ? s.rows.length : 1, chords = P.view !== "audience";
+  const per = s.kind === "lyr" ? (chords ? 1.28 + 0.62 : 1.28) : s.kind === "title" ? (chords ? 1.9 : 1.3) : 1.3;
   const hi = Math.min(H * 0.92 / (n * per + (n - 1) * 0.18), H * (s.kind === "inst" ? 0.2 : 0.26));
   const ok = px => { el.style.fontSize = px + "px"; return el.scrollWidth <= W + 1 && el.offsetHeight <= H + 1; };
   const search = nowrap => { el.classList.toggle("nowrap", nowrap); let lo = 10, up = hi;
@@ -955,8 +1063,10 @@ function updateCtl(){
   $("#pMode").classList.toggle("on", P.mode === "auto"); $("#pMode").disabled = !haveAudio;
   $("#pPlay").style.display = haveAudio ? "" : "none";
   $("#pPlay").textContent = audio.paused ? "▶ 播放" : "❚❚ 暫停";
+  $("#pSpeed").style.display = haveAudio ? "" : "none"; $("#pSpeed").value = String(S.speed);
   $("#pL1").classList.toggle("on", P.lps === 1); $("#pL2").classList.toggle("on", P.lps === 2);
-  $("#pChords").textContent = P.chords ? "樂團（含和弦）" : "會眾（只有歌詞）"; $("#pChords").classList.toggle("on", P.chords);
+  $("#pAudV").classList.toggle("on", P.view === "audience"); $("#pChords").classList.toggle("on", P.view === "band"); $("#pPract").classList.toggle("on", P.view === "practice");
+  $("#pSimple").classList.toggle("on", S.simple);
   $("#pKara").classList.toggle("on", P.kara); $("#pPrevw").classList.toggle("on", P.preview);
   $$("#pCtl [data-th]").forEach(b => b.classList.toggle("on", b.dataset.th === P.theme));
   $("#pBlank").classList.toggle("on", P.blank);
@@ -994,13 +1104,30 @@ function poke(){
 }
 ["mousemove","pointerdown","touchstart"].forEach(ev => $("#proj").addEventListener(ev, poke, {passive:true}));
 $("#proj").addEventListener("dblclick", e => { if(!e.target.closest("#pCtl")) toggleFullscreen(); });
-function setP(k, v){ P[k] = v; store.set({theme:"theme", chords:"pchords", kara:"kara", lps:"lps", preview:"preview"}[k] || k, v); }
+function setP(k, v){ P[k] = v; store.set({theme:"theme", view:"pview", kara:"kara", lps:"lps", preview:"preview"}[k] || k, v); }
+function setView(v){ if(!VIEWS.includes(v)) return; setP("view", v); renderSlide(); pushState(); }
+/* 樂團簡化: the sheet, diagrams, slides and .mst all read curBars(); the audience window gets `simple` in the state message */
+function setSimple(on){
+  S.simple = !!on; store.set("simple", S.simple); SIMPLE = null; updateToggleUI();
+  if(TL){ SHEET = buildSheet(viewTL()); buildSlides(); if(P.mode === "auto" && haveAudio) P.idx = slideAt(now()); renderHead(); renderSheet(); }
+  renderSlide(); pushState();
+}
+/* playback speed (practice): <audio> keeps the clock, preservesPitch keeps the key; defaultPlaybackRate so a new src keeps it */
+function setSpeed(r){
+  r = Number(r); if(!SPEEDS.includes(r)) r = 1;
+  S.speed = r; store.set("speed", r); audio.defaultPlaybackRate = r; audio.playbackRate = r;
+  $("#speed").value = String(r); $("#pSpeed").value = String(r);
+}
 $("#pPrev").onclick = () => gotoSlide(P.idx - 1);
 $("#pNextBtn").onclick = () => gotoSlide(P.idx + 1);
 $("#pMode").onclick = () => setMode(P.mode === "auto" ? "manual" : "auto");
 $("#pPlay").onclick = () => togglePlay();
+$("#pSpeed").onchange = e => setSpeed(e.target.value);
 $("#pL1").onclick = () => setLps(1); $("#pL2").onclick = () => setLps(2);
-$("#pChords").onclick = () => { setP("chords", !P.chords); renderSlide(); pushState(); };
+$("#pAudV").onclick = () => setView("audience");
+$("#pChords").onclick = () => setView(P.view === "band" ? "audience" : "band");   // 樂團 toggles back to 會眾 (as the old button did)
+$("#pPract").onclick = () => setView("practice");
+$("#pSimple").onclick = () => setSimple(!S.simple);
 $("#pKara").onclick = () => { setP("kara", !P.kara); renderSlide(); pushState(); };
 $("#pPrevw").onclick = () => { setP("preview", !P.preview); renderSlide(); pushState(); };
 $$("#pCtl [data-th]").forEach(b => b.onclick = () => { setP("theme", b.dataset.th); renderSlide(); pushState(); });
@@ -1033,8 +1160,8 @@ function fromPeer(e){
 }
 function pushState(){
   if(AUDIENCE) return;
-  send({type:"state", idx:P.idx, mode:P.mode, theme:P.theme, chords:P.chords, kara:P.kara && haveAudio, lps:P.lps,
-    preview:P.preview, blank:P.blank, transpose:S.transpose, capo:S.capo});
+  send({type:"state", idx:P.idx, mode:P.mode, theme:P.theme, view:P.view, chords:P.view !== "audience", kara:P.kara && haveAudio, lps:P.lps,
+    preview:P.preview, blank:P.blank, transpose:S.transpose, capo:S.capo, simple:S.simple});   // chords: older audience pages
 }
 function pushTime(){   // the time you hear: minus the pitch shifter's delay while it is in the path
   if(!AUDIENCE) send({type:"time", t: Math.max(0, audio.currentTime - lagMs() / 1000 * audio.playbackRate), at: Date.now(), playing: !audio.paused, rate: audio.playbackRate});
@@ -1054,11 +1181,12 @@ function onMsg(m){
     if(m.type === "tl"){ try{ setTimeline(m.tl); }catch(e){} }
     else if(m.type === "state"){
       const lps = int(m.lps, 1, 2, P.lps), tr = int(m.transpose, -KEY_MAX, KEY_MAX, 0), capo = int(m.capo, 0, 11, 0);
-      const lpsChanged = lps !== P.lps;
+      const lpsChanged = lps !== P.lps, simple = !!m.simple, simpleChanged = simple !== S.simple;
       Object.assign(P, {mode: m.mode === "auto" ? "auto" : "manual", theme: ["black", "dark", "light"].includes(m.theme) ? m.theme : P.theme,
-        chords: !!m.chords, kara: !!m.kara, lps, preview: !!m.preview, blank: !!m.blank});
+        view: VIEWS.includes(m.view) ? m.view : (m.chords ? "band" : "audience"), kara: !!m.kara, lps, preview: !!m.preview, blank: !!m.blank});
       const trChanged = tr !== S.transpose || capo !== S.capo; S.transpose = tr; S.capo = capo;
-      if(SHEET && (lpsChanged || !SLIDES.length || trChanged)) buildSlides();
+      if(simpleChanged){ S.simple = simple; SIMPLE = null; if(TL) SHEET = buildSheet(viewTL()); }
+      if(SHEET && (lpsChanged || !SLIDES.length || trChanged || simpleChanged)) buildSlides();
       P.idx = Math.max(0, Math.min(SLIDES.length - 1, int(m.idx, 0, 1e6, 0))); renderSlide();
     } else if(m.type === "time"){
       if(Number.isFinite(m.t) && Number.isFinite(m.at)) audT = {t: m.t, at: m.at, playing: !!m.playing, rate: Number.isFinite(m.rate) ? m.rate : 1};
@@ -1069,7 +1197,7 @@ if(BC) BC.onmessage = e => onMsg(e.data);
 window.addEventListener("message", e => { if(fromPeer(e) && e.data && e.data.__autostrum) onMsg(e.data); });
 
 /* ============================================================ main loop */
-let lastCT = -1, lastPerf = 0, lastKaraT = null, lastLiveIdx = -1;
+let lastCT = -1, lastPerf = 0, lastKaraT = null;
 function now(){
   if(AUDIENCE){ if(!audT) return 0; return audT.t + (audT.playing ? (Date.now() - audT.at) / 1000 * (audT.rate || 1) : 0); }
   const ct = audio.currentTime, p = performance.now();
@@ -1104,9 +1232,10 @@ function loadStatus(){
 }
 function setAudioSrc(src){
   audio.src = src; haveAudio = true; document.body.classList.add("hasAudio");
+  setSpeed(S.speed);   // a new src resets playbackRate to defaultPlaybackRate
   if(TL) P.mode = "auto";
   keysUI(); if(TL) renderHead();
-  loadStatus(); renderSlide(); pushState();
+  loadStatus(); tbHeight(); renderSlide(); pushState();
 }
 function loadAudioFile(f){ setAudioSrc(URL.createObjectURL(f)); }
 let TL_URL = null;   // where the timeline came from (the song id of the per-song key memory)
@@ -1115,8 +1244,8 @@ async function loadJsonFile(f){
 }
 function setTimeline(tl){
   checkTL(tl);
-  TL = tl;
-  SHEET = buildSheet(TL); P.idx = 0; SLIDES = []; buildSlides();
+  TL = tl; SIMPLE = null;
+  SHEET = buildSheet(viewTL()); P.idx = 0; SLIDES = []; buildSlides();
   if(haveAudio && !AUDIENCE) P.mode = "auto";
   document.body.classList.add("hasTL");
   $("#seek").max = TL.duration || 1;
@@ -1154,7 +1283,7 @@ function handleFiles(files){
 /* ============================================================ UI wiring */
 function updateToggleUI(){
   $("#chordsBtn").classList.toggle("on", S.chords); $("#diagBtn").classList.toggle("on", S.diagrams); $("#colsBtn").classList.toggle("on", S.cols === 2);
-  $("#strumBtn").classList.toggle("on", S.strum);
+  $("#strumBtn").classList.toggle("on", S.strum); $("#simpleBtn").classList.toggle("on", S.simple); $("#pSimple").classList.toggle("on", S.simple);
 }
 function keysChanged(){ keysUI(); if(TL){ updateSheetChords(); renderSlide(); pushState(); } updateExportLink(); }   // setKeys redraws through this
 function updateExportLink(){   // a library song (TL_URL = /library/<slug>/<slug>.timeline.json): 匯出 with the current key settings
@@ -1182,12 +1311,15 @@ $("#chordsBtn").onclick = () => { S.chords = !S.chords; store.set("chords", S.ch
 $("#diagBtn").onclick = () => { S.diagrams = !S.diagrams; store.set("diagrams", S.diagrams); updateToggleUI(); renderSheet(); };
 $("#colsBtn").onclick = () => { S.cols = S.cols === 2 ? 1 : 2; store.set("cols", S.cols); updateToggleUI(); renderSheet(); };
 $("#strumBtn").onclick = () => { S.strum = !S.strum; store.set("strum", S.strum); updateToggleUI(); renderSheet(); };
+$("#simpleBtn").onclick = () => setSimple(!S.simple);
 $("#printBtn").onclick = () => window.print();
 $("#projBtn").onclick = enterProjection;
 $("#play").onclick = togglePlay;
+$("#speed").onchange = e => setSpeed(e.target.value);
 audio.addEventListener("play", () => { $("#play").textContent = "❚❚"; updateCtl(); pushTime(); });
 audio.addEventListener("pause", () => { $("#play").textContent = "▶"; updateCtl(); pushTime(); });
 audio.addEventListener("seeked", pushTime);
+audio.addEventListener("ratechange", pushTime);
 let seeking = false;
 $("#seek").addEventListener("input", () => { seeking = true; });
 $("#seek").addEventListener("change", e => { audio.currentTime = +e.target.value; seeking = false; });
@@ -1208,6 +1340,7 @@ window.addEventListener("keydown", e => {
   if(!projecting){
     if(e.code === "Space" && haveAudio){ e.preventDefault(); togglePlay(); }
     else if((k === "p" || k === "P") && TL) enterProjection();
+    else if(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(k)) pauseFollow();   // the user scrolls the sheet
     return;
   }
   let used = true;
@@ -1222,12 +1355,13 @@ window.addEventListener("keydown", e => {
   else if(/^[1-9]$/.test(k)){ const gi = +k - 1; if(GROUP_START[gi] != null) gotoSlide(GROUP_START[gi]); }
   else if(k === "0") gotoSlide(0);
   else if(k === "a" || k === "A") setMode(P.mode === "auto" ? "manual" : "auto");
+  else if(k === "c" || k === "C") setView(VIEWS[(VIEWS.indexOf(P.view) + 1) % VIEWS.length]);
   else used = false;
   if(used) e.preventDefault();
 });
 
 /* ============================================================ boot */
-updateToggleUI(); keysUI(); renderSheet(); loadStatus();
+setSpeed(S.speed); updateToggleUI(); keysUI(); renderSheet(); loadStatus();
 if(AUDIENCE){
   document.body.classList.add("audience"); projecting = true; document.body.classList.add("projecting");
   $("#welcome").style.display = "none"; renderSlide(); poke();
