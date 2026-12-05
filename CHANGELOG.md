@@ -122,6 +122,10 @@
   三首真歌拍數不符拍號的小節 12%／13%／20% → 0%／1.2%／0%，小節長度異常 25%／4%／8% → 0%／1.2%／0%；《主我神》majmin 86.6% → 88.3%。
   無法歸入拍號的小節保留實際拍數並標 `irregular`，補出的拍記在 `beats_est`；播放器刷法列留白並標「不規則：本小節 N 拍」。
   既有曲庫要重新分析才會套用（重新分析會蓋掉手改並匯出的和弦）
+- 拍子層級選錯：beat_this 跟在八分音符上的段落（局部超過 140 BPM）在強拍落在偶數拍、且伴奏 onset 每兩拍才重複（或保留拍明顯較強）時減半，
+  log 寫出 `tempo 176 → 88 (halved: eighth-note beats; …)`；拍號改以局部拍長計數，前後段速度不同的歌也能各自成小節。
+  sEqW0BXLX9A（耶穌他愛你 所以有聖誕節）159 個 2 拍小節 → 74 個 4/4 小節（前段 70、後段 90 BPM，73/74 小節線落在偵測到的強拍上）；
+  其他四首真歌（81／129／67／146 BPM）小節完全不變。`build_bars(..., onset=onset_envelope(no_vocals))`，`analyze.py`、`tests/chord_bench.py` 已傳入
 - 中文（與日文）對齊模型首次只下載一份權重（約 1.28 GB，原本 2.55 GB）；已下載的快取照常使用
 - `requirements.txt` 改為純 ASCII，修正 Python 3.11 內附 pip 在繁中 Windows 上的 UnicodeDecodeError
 - `server.py`：瀏覽器中斷 `<audio>` range 請求時不再印出錯誤訊息

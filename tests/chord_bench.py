@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from autostrum import chords as C  # noqa: E402
 from autostrum.audio import load_audio  # noqa: E402
-from autostrum.beats import build_bars  # noqa: E402
+from autostrum.beats import build_bars, onset_envelope  # noqa: E402
 from autostrum.chordutil import estimate_key, parse_chord, respell  # noqa: E402
 
 SR, HOP = 22050, 2048
@@ -68,7 +68,8 @@ def run(work: Path, cache: Path, tag: str, complexity: str):
     from autostrum.chordutil import normalize_label
 
     segs = [(s, e, normalize_label(l)) for s, e, l in segs]
-    bars, ts = build_bars(bj["beats"], bj["downbeats"], duration)
+    nv = work / "no_vocals.wav"  # as analyze.py: the tempo-level check listens to the accompaniment
+    bars, ts = build_bars(bj["beats"], bj["downbeats"], duration, onset=onset_envelope(nv) if nv.exists() else None)
     C.snap_to_bars(segs, bars, complexity=complexity)
     weighted = []
     for b in bars:
