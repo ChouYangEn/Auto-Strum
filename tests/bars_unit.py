@@ -6,7 +6,8 @@ Synthetic beat grids with known truth get the beat tracker's typical errors inje
 (missed / doubled beats, a stretch at double or half tempo, half-bar downbeats, missing
 downbeats, off-beat detections, an outro with only downbeats); the bars must come out with
 every bar line within 60 ms of a true downbeat and the time signature's number of beats.
-Real changes must survive: a tempo ramp, an inserted 2/4 bar, a pickup, 3/4.
+Real changes must survive: a tempo ramp, a tempo change, an inserted 2/4 bar, a pickup, 3/4.
+Tempo level: a stretch tracked at the eighth-note level is halved, a fast song is not.
 tests/data/bars_fixtures.json holds short excerpts of real beat_this output (timing numbers
 only) with the bar lines they must produce.
 """
@@ -229,6 +230,53 @@ for name, c in fx.items():
         if got != round((b - a) / bar_len):
             problems.append(f"{got} bars from {a} to {b}, expected {round((b - a) / bar_len)}")
     check(f"real excerpt {name} ({c['source']}: {c['what']})", not problems, "; ".join(problems) + f" | {st}")
+
+# ---- tempo level: a stretch tracked at the eighth-note level is halved, a fast song is not
+def tempo_case(name, beats, downbeats, duration, halved, bpm, onset=None, every=1):
+    """build_bars must (not) halve; median bar tempo in bpm = (lo, hi); 4/4; every full bar has
+    4 beats; bar lines on detected downbeats, one bar per `every` detected downbeats."""
+    st = {}
+    bars, ts = build_bars(beats, downbeats, duration, stats=st, onset=onset)
+    lv = st["tempo_level"]
+    full = [b for b in bars if not b.get("pickup")][:-1]  # the last bar may be cut by the song end
+    med = float(np.median([b["bpm"] for b in full]))
+    starts = np.array([b["start"] for b in full])
+    db = np.asarray(downbeats)
+    db = db[(db >= starts[0] - 0.02) & (db <= starts[-1] + 0.02)]
+    problems = []
+    if any(r["halved"] for r in lv) != halved:
+        problems.append(f"halved {[r['halved'] for r in lv]}")
+    if ts != 4 or any(len(b["beats"]) != 4 for b in full):
+        problems.append(f"{ts}/4, beats per bar {sorted(set(len(b['beats']) for b in full))}")
+    if not bpm[0] <= med <= bpm[1]:
+        problems.append(f"median tempo {med:.1f}")
+    if len(starts) != len(db[::every]) or not near(db[::every], starts, 0.02).all():
+        problems.append(f"bar lines {list(starts[:6])} vs downbeats {list(db[:6])}")
+    check(name, not problems, "; ".join(problems) + f" | {lv}")
+
+
+for name, c in json.loads((ROOT / "tests/data/bars_fixtures.json").read_text(encoding="utf-8"))["tempo_level"].items():
+    o = c["onset"]
+    env = np.concatenate([np.zeros(o["start_frame"]), np.array(o["env"], float)])
+    e = c["expect"]
+    tempo_case(f"tempo level, real excerpt {name} ({c['source']}: {c['what'][:60]}...)", c["beats"], c["downbeats"],
+               c["duration"], e["halved"], e["bpm"], onset=(env, o["fps"]), every=2 if e["halved"] else 1)
+
+# without audio only an 8-beat tracker bar halves a fast stretch
+t, d = grid(16, bpm=180, ts=8)
+tempo_case("tempo level, no audio: 180 BPM, tracker's bar = 8 beats -> 90 BPM 4/4", t, d, t[-1] + 1, True, (88, 92))
+t, d = grid(16, bpm=150)
+tempo_case("tempo level, no audio: 150 BPM with 4-beat bars is kept", t, d, t[-1] + 1, False, (148, 152))
+t, d = grid(16, bpm=130, ts=8)
+st = {}
+build_bars(t, d, t[-1] + 1, stats=st)
+check("tempo level: 130 BPM is not judged (below HALVE_BPM)", st["tempo_level"] == [], str(st["tempo_level"]))
+
+# a song that changes tempo: 4/4 at 70 BPM, then 4/4 at 90 BPM (no single main period)
+t1, d1 = grid(12, bpm=70)
+t2, d2 = grid(12, bpm=90, start=t1[-1] + 60 / 70)
+t, d = np.r_[t1, t2], np.r_[d1, d2]
+verify("tempo change 70 -> 90 BPM: bars follow both sections", t, d, t, d)
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)
