@@ -43,6 +43,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px
 #chordName{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;cursor:pointer;color:var(--hl);min-width:2ch}
 #chordName:hover{text-decoration:underline dotted}
 #chordSub{color:var(--dim);font-size:13px;line-height:1.5}
+#simpleNote{grid-column:1/3;color:var(--hl);font-size:12px;line-height:1.4}
 #diagram svg{width:100%;max-width:170px;height:auto;display:block;margin:auto}
 .nextBox{border-left:1px solid var(--line);padding-left:10px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .nextBox .lab{color:var(--dim);font-size:12px}
@@ -217,6 +218,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <div id="chordName" title="點擊修改這一小節的和弦">–</div>
       <div id="chordSub"></div>
     </div>
+    <div id="simpleNote" hidden>簡化和弦：每小節最多換 2 次、只用基本和弦</div>
     <div id="diagram"></div>
     <div class="nextBox">
       <div class="lab">下一個</div>
@@ -280,6 +282,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
     <div id="chartHead">
       <span class="lab">和弦譜（點小節＝跳轉；編輯模式下點小節＝改和弦）<span id="chartKey"></span></span>
       <div class="row">
+        <button id="simpleBtn" title="樂團簡化：每小節最多換 2 次和弦、只用基本和弦（不含七和弦、sus、分割和弦）（J）">簡化和弦</button>
         <button id="editBtn">✎ 編輯和弦</button>
         <button id="saveLib" hidden disabled>存回曲庫</button>
         <button id="expJson">匯出 timeline.json</button>
@@ -476,11 +479,13 @@ const PRESETS = [
   ["D--UDUDU","D--UDUDU　切分"],["B-DUB-DU","B-DUB-DU　低音+刷"],["D-DUXUDU","D-DUXUDU　切音（X）"],
   ["D-D-DU","D-D-DU　3/4"],["B-D-D-","B-D-D-　3/4 華爾滋"],
 ];
-const S = Object.assign({lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0, strumMode:"section"},
+const S = Object.assign({lead:250, pattern:"D-DU-UDU", synth:false, vol:0.5, latency:0, strumMode:"section", simple:false},
   JSON.parse(localStorage.getItem("autostrum.settings") || "{}"), {synth:false, transpose:0, capo:0, shapeMode:"follow", shapePc:0});
 if(!["section", "bars", "fixed"].includes(S.strumMode)) S.strumMode = "section";
-const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency, strumMode:S.strumMode}));
+S.simple = S.simple === true;
+const saveSettings = () => localStorage.setItem("autostrum.settings", JSON.stringify({lead:S.lead, pattern:S.pattern, vol:S.vol, latency:S.latency, strumMode:S.strumMode, simple:S.simple}));
 let TL = null, jsonName = "song.timeline.json";
+let SIMPLE = null;   // simplifyBars(TL.bars), built once per timeline / toggle (TL itself is never changed)
 const D = {events:[], strums:[], beats:[], lines:[], loop:null, curBar:-1, curLine:-2, laneBar:-1, edited:new Set(),
   sx:false, barsOK:false, barSec:[], secRes:[], lane:null, strumDirty:false, tlUrl:null,
   rev:0, cleanRev:0, saving:false, leaving:false};   // rev: edits since loading; cleanRev: the rev last saved to the library / exported
@@ -499,9 +504,43 @@ const fmt = t => { t = Math.max(0, t||0); const m = Math.floor(t/60), s = Math.f
 function toast(msg){ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 1800); }
 
 /* ============================================================ derived data */
+/* ==== simplified chords (樂團簡化, same rules as show.html) ==== a copy of the bars for a band that wants fewer, easier chords:
+   (a) only basic qualities: 7 / maj7 / sus -> major, m7 -> minor, no slash bass;
+   (b) at most two changes per bar: each half of the bar takes the chord that covers most of its beats (ties: the earliest);
+   irregular bars and bars with fewer than 2 beats get one chord (majority). "N" counts like any other value. */
+function simplifyBars(bars, flats){
+  const simp = c => { const p = parseChord(c); return p ? chordName({root: p.root, q: p.q === "m" || p.q === "m7" ? "m" : "", bass: null}, flats) : "N"; };
+  const maj = arr => { const cnt = new Map(); let best = "N", bc = 0;
+    for(const c of arr) cnt.set(c, (cnt.get(c) || 0) + 1);
+    for(const c of arr){ const v = cnt.get(c); if(v > bc){ bc = v; best = c; } } return best; };
+  let carry = "N";   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
+  return (bars || []).map(b => {
+    if(!isPlain(b)) return b;
+    const n = Array.isArray(b.beats) ? b.beats.length : 0, len = Math.max(n, 1);
+    const chs = ((b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat: 0, chord: b.chord ?? "N"}])
+      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord)})).sort((x, y) => x.at - y.at);
+    const seq = []; let k = 0, cur = carry;
+    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; k++; } seq.push(cur); }
+    carry = seq[len - 1];
+    let out;
+    if(b.irregular || n < 2) out = [{at_beat: 0, chord: maj(seq)}];
+    else { const half = Math.ceil(len / 2), a = maj(seq.slice(0, half)), c = maj(seq.slice(half));
+      out = a === c ? [{at_beat: 0, chord: a}] : [{at_beat: 0, chord: a}, {at_beat: half, chord: c}]; }
+    return Object.assign({}, b, {chord_changes: out, chord: out[0].chord});
+  });
+}
+/* the bars every chord reader uses (chord display / next / diagrams, chart, bar info, synth, .mst): the simplified copy
+   when 簡化和弦 is on. Beats / strums / editing keep reading TL.bars (same bars, same indices). */
+function curBars(){
+  if(!TL) return [];
+  if(!S.simple) return TL.bars || [];
+  if(!SIMPLE) SIMPLE = simplifyBars(TL.bars, FLAT_KEYS.has(transposeKey(TL.key || "C", 0)));
+  return SIMPLE;
+}
+/* ==== end simplified chords ==== */
 function rebuildEvents(){
   D.events = []; D.beats = [];
-  TL.bars.forEach((b, bi) => {
+  curBars().forEach((b, bi) => {
     b.beats.forEach((t, k) => D.beats.push({t, bar:bi, k}));
     const ch = (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat:0, chord:b.chord || "N"}];
     ch.forEach(c => { const ab = Math.min(c.at_beat|0, b.beats.length-1); D.events.push({t:b.beats[ab], chord:c.chord, bar:bi, at:ab}); });
@@ -653,7 +692,7 @@ function updateStrum(t){
       const box = $("#bars"), top = el.offsetTop;   // scroll only the chart box, never the page
       if(top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({top: top - box.clientHeight / 3, behavior: "smooth"});
     }
-    const changes = (b.chord_changes || []).map(c => vis(c.chord)).join(" → ");
+    const changes = ((curBars()[bi] || b).chord_changes || []).map(c => vis(c.chord)).join(" → ");
     $("#barInfo").innerHTML = `<span>和弦：${changes}</span><span>${TL.time_signature || 4}/4</span>`;
   }
 }
@@ -1055,13 +1094,13 @@ function renderChart(){
   // lyric snippet per bar
   const words = []; D.lines.forEach(l => l.words.forEach(w => words.push(w)));
   let wi = 0;
-  const loop = D.loop;
+  const loop = D.loop, CB = curBars();
   TL.bars.forEach((b, bi) => {
     let txt = ""; while(wi < words.length && words[wi].start < b.end){ if(words[wi].start >= b.start - 0.15) txt += words[wi].text; wi++; }
     const d = document.createElement("div"); d.className = "bar" + (D.edited.has(bi) ? " edited" : "") + (bi === D.curBar ? " cur" : "")
       + (loop && b.start >= loop.a - 0.01 && b.start < loop.b - 0.01 ? " inloop" : "");
     d.dataset.i = bi;
-    const ch = b.chord_changes || [{chord:b.chord}];
+    const cb = CB[bi] || b, ch = cb.chord_changes || [{chord:cb.chord}];
     d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${vis(c.chord)}</span>`).join("")}</div>`
       + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}${secMark.get(bi) || ""}</div>` : "");
     d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
@@ -1071,7 +1110,9 @@ function renderChart(){
 
 /* ============================================================ editing */
 let editBar = -1;
+const SIMPLE_LOCK = "簡化和弦開啟中：先關閉再修改";
 function openEditor(bi){
+  if(S.simple){ toast(SIMPLE_LOCK); return; }   // the editor edits the original TL, never the simplified copy
   editBar = bi; const b = TL.bars[bi];
   $("#edTitle").textContent = `修改第 ${bi + 1} 小節和弦`;
   const where = S.capo ? `指型 ${shapeKey()}，Capo ${S.capo}` : `${curKey()}${S.transpose ? `，原調 ${transposeKey(TL.key || "C", 0)} ${signed(S.transpose)}` : ""}`;
@@ -1101,7 +1142,7 @@ function applyEdit(){
     if(out.length && out[out.length-1].chord === c) return;
     const ab = at(i); if(out.length && out[out.length-1].at_beat === ab) out[out.length-1].chord = c; else out.push({at_beat: ab, chord: c});
   });
-  b.chord_changes = out; b.chord = out[0].chord; D.edited.add(editBar);
+  b.chord_changes = out; b.chord = out[0].chord; D.edited.add(editBar); SIMPLE = null;
   markEdited(); rebuildEvents(); lastChordKey = ""; D.curBar = -1; renderChart();
   $("#editDlg").close(); toast(`第 ${editBar + 1} 小節 → ${toks.join(" ")}`);
 }
@@ -1173,7 +1214,7 @@ function buildMst(){
   const ts = TL.time_signature || 4, beat = 60 / Math.max(30, TL.tempo || 90), tol = 0.6 * beat, barLen = beat * ts;
   const head = [`title: ${TL.title || ""}`, `key: ${S.capo ? shapeKey() : curKey()}`, `time: ${ts}/4`, `tempo: ${Math.round(TL.tempo || 90)}`,
     `capo: ${S.capo}`, `strum: ${S.pattern}`, ""];
-  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(TL.bars, S.transpose - S.capo, shapeKey());
+  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(curBars(), S.transpose - S.capo, shapeKey());   // 簡化和弦: the sheet you practised
   const inline = lines.map(() => []), pre = lines.map(() => []), post = [];
   const gaps = new Map();
   for(const [t, c] of events){
@@ -1454,7 +1495,7 @@ async function loadJsonFile(f){
   }catch(e){ toast("載入失敗：" + e.message); }
 }
 function setTimeline(tl){
-  TL = tl; TL.bars.forEach(b => { if(b.end == null){ const n = b.beats.length; b.end = b.beats[n-1] + (n > 1 ? b.beats[n-1] - b.beats[n-2] : 0.5); } });
+  TL = tl; SIMPLE = null; TL.bars.forEach(b => { if(b.end == null){ const n = b.beats.length; b.end = b.beats[n-1] + (n > 1 ? b.beats[n-1] - b.beats[n-2] : 0.5); } });
   for(let i = 0; i < TL.bars.length - 1; i++) if(TL.bars[i].end == null) TL.bars[i].end = TL.bars[i+1].start;
   D.lines = TL.lyrics.filter(l => l.words && l.words.length);
   D.edited = new Set(); D.loop = null; D.curLine = -2; D.curBar = -1; lastChordKey = ""; D.cleanRev = D.rev;
@@ -1464,7 +1505,7 @@ function setTimeline(tl){
   $("#seek").max = TL.duration || 1;
   $("#meta").innerHTML = `<b>${esc(TL.title || "")}</b>　原調 <span class="k" id="keyLab" title="點擊修改原調（分析結果的調）">${esc(transposeKey(TL.key || "C", 0) || "?")}</span>　${esc(TL.time_signature || 4)}/4　♩≈${Math.round(TL.tempo || 0)}`
     + `　${TL.analysis ? "和弦:" + esc(TL.analysis.chord_backend || "-") : ""}`;
-  $("#keyLab").onclick = () => { const k = prompt("原調（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); markEdited(); setKeys({}, false); } };
+  $("#keyLab").onclick = () => { const k = prompt("原調（如 D、Bm）", TL.key || ""); if(k && parseChord(k)){ TL.key = transposeKey(k, 0); SIMPLE = null; markEdited(); if(S.simple) rebuildEvents(); setKeys({}, false); } };
   if(TL.strum && !localStorage.getItem("autostrum.settings")){ S.pattern = TL.strum; }
   syncPatternUI(); keysRestore(songIdFor(D.tlUrl)); updateLibUI();
   if(D.sx){   // strum ui: sections fall back to the (possibly just adopted) default pattern
@@ -1568,7 +1609,7 @@ audio.addEventListener("pause", () => $("#play").textContent = "▶");
 let seeking = false;
 $("#seek").addEventListener("input", () => { seeking = true; });
 $("#seek").addEventListener("change", e => { audio.currentTime = +e.target.value; seeking = false; resetSynthCursor(); D.curLine = -2; });
-$("#speed").oninput = e => { audio.playbackRate = +e.target.value; $("#speedVal").textContent = (+e.target.value).toFixed(2) + "×"; resetSynthCursor(); };
+$("#speed").oninput = e => { audio.playbackRate = audio.defaultPlaybackRate = +e.target.value; $("#speedVal").textContent = (+e.target.value).toFixed(2) + "×"; resetSynthCursor(); };   // defaultPlaybackRate: a new src keeps the speed
 $("#loopBtn").onclick = () => setLoop(!D.loop);
 $("#loopA").onchange = $("#loopB").onchange = () => { if(D.loop) setLoop(true); };
 keysWire();
@@ -1582,6 +1623,21 @@ $("#synthBtn").onclick = () => {
   $("#synthBtn").classList.toggle("on", S.synth); $("#synthBtn").textContent = `🎸 合成吉他：${S.synth ? "開" : "關"}`;
 };
 $("#synthVol").value = S.vol; $("#synthVol").oninput = e => { S.vol = +e.target.value; if(master) master.gain.value = S.vol; saveSettings(); };
+/* 簡化和弦: everything that reads chords goes through curBars(); the editor stays on the original TL, so it is locked meanwhile */
+function updateSimpleUI(){
+  $("#simpleBtn").classList.toggle("on", S.simple); $("#simpleBtn").setAttribute("aria-pressed", String(S.simple));
+  $("#simpleNote").hidden = !S.simple;
+  const eb = $("#editBtn"); eb.disabled = S.simple; if(S.simple) eb.title = SIMPLE_LOCK; else eb.removeAttribute("title");
+  $("#chordName").title = S.simple ? SIMPLE_LOCK : "點擊修改這一小節的和弦";
+  if(S.simple && document.body.classList.contains("editing")){ document.body.classList.remove("editing"); eb.classList.remove("on"); }
+}
+function setSimple(on){
+  S.simple = !!on; saveSettings(); SIMPLE = null; updateSimpleUI();
+  $("#chordList").innerHTML = "";
+  if(TL){ rebuildEvents(); lastChordKey = ""; D.curBar = -1; renderChart(); resetSynthCursor(); }
+  toast(S.simple ? "簡化和弦：每小節最多換 2 次、只用基本和弦" : "已關閉簡化和弦");
+}
+$("#simpleBtn").onclick = () => setSimple(!S.simple);
 $("#editBtn").onclick = () => { const on = document.body.classList.toggle("editing"); $("#editBtn").classList.toggle("on", on); toast(on ? "編輯模式：點小節改和弦" : "已離開編輯模式"); };
 $("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - (S.latency + lagMs() * audio.playbackRate)/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
 $("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
@@ -1609,6 +1665,7 @@ window.addEventListener("keydown", e => {
   if(e.code === "Space"){ e.preventDefault(); $("#play").click(); }
   else if(TL && D.sx && plain && (e.key === "m" || e.key === "M")) cycleStrumMode();
   else if(TL && D.sx && plain && (e.key === "s" || e.key === "S")){ e.preventDefault(); openStrumDlg(); }
+  else if(plain && (e.key === "j" || e.key === "J")) setSimple(!S.simple);
   else if(e.key === "ArrowLeft"){ audio.currentTime = Math.max(0, audio.currentTime - 5); resetSynthCursor(); }
   else if(e.key === "ArrowRight"){ audio.currentTime = audio.currentTime + 5; resetSynthCursor(); }
   else if(TL && (e.key === "[" || e.key === "]")){
@@ -1617,7 +1674,7 @@ window.addEventListener("keydown", e => {
   }
 });
 window.addEventListener("beforeunload", e => { if(isDirty() && !D.leaving){ e.preventDefault(); e.returnValue = ""; } });   // unsaved edits
-syncPatternUI(); keysChanged(); loadStatus();
+syncPatternUI(); keysChanged(); updateSimpleUI(); loadStatus();
 requestAnimationFrame(frame);
 
 /* ============================================================ ?audio=URL&timeline=URL (when served by server.py) */
