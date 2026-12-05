@@ -62,9 +62,11 @@ def _save(path: Path, data, key=None):
 
 
 def chord_key(args, stems):
-    """chords.json cache key: backend, chords.py's code and the source actually read, so switching
-    --chord-source (or falling back to the mix) never reuses the other source's chords."""
-    return args.chord_backend + _code("chords") + ("|stems" if stems else "")
+    """chords.json cache key: backend, chords.py's code, the source actually read and
+    --chord-complexity, so switching --chord-source (or falling back to the mix) or the complexity
+    never reuses the other setting's chords."""
+    return (args.chord_backend + _code("chords") + ("|stems" if stems else "")
+            + "|" + getattr(args, "chord_complexity", "simple"))
 
 
 def chord_stems(audio: Path, work: Path, device: str, args):
@@ -172,6 +174,10 @@ def main(argv=None):
                     help="A3 input: stems = htdemucs_6s guitar+piano+other (chord tones) and bass (bass "
                          "note), builtin backend only; without usable 6s stems (--strum-analysis off, no "
                          "guitar) it falls back to mix = htdemucs no_vocals (the only source before)")
+    ap.add_argument("--chord-complexity", default="simple", choices=["simple", "full"],
+                    help="builtin backend: simple = a readable lead sheet (fewer chord changes, 7th / slash / "
+                         "sus only with clear evidence, chords of the local key and of the song preferred); "
+                         "full = every chord the recogniser hears (the output before this option)")
     ap.add_argument("--lang", default="auto",
                     help="lyrics language: auto (from the lyrics' characters) or a code of autostrum/languages.py "
                          "(zh en ja ko es fr de it pt nl ru pl ...); languages without a permissively licensed "
@@ -276,7 +282,8 @@ def main(argv=None):
     t0 = time.time()
     chord_backend = None
     # analysis.chord_source = "stems" only when A3 read the stems; absent = no_vocals, as before,
-    # so the fallbacks (and --chord-source mix) write the same timeline as without this option
+    # so the fallbacks (and --chord-source mix) write the same timeline as without this option;
+    # analysis.chord_complexity = --chord-complexity whenever the builtin backend produced the chords
     chord_src = {}
     if args.no_chords:
         log("[A3] chords skipped (--no-chords)")
@@ -298,11 +305,16 @@ def main(argv=None):
             log(f"  [cache] chords.json ({cc['backend']})")
             segs, chord_backend = [tuple(s) for s in cc["segments"]], cc["backend"]
         else:
-            segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log, stems=stems)
+            segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log, stems=stems,
+                                                complexity=args.chord_complexity)
             _save(work / "chords.json", {"segments": segs, "backend": chord_backend}, key=ckey)
-        snap_to_bars(segs, bars)
+        # --chord-complexity is a builtin option: other backends are snapped as before
+        complexity = args.chord_complexity if chord_backend == "builtin" else "full"
+        snap_to_bars(segs, bars, complexity=complexity)
+        if chord_backend == "builtin":
+            chord_src["chord_complexity"] = complexity
         if stems and chord_backend == "builtin":
-            chord_src = {"chord_source": "stems"}
+            chord_src["chord_source"] = "stems"
         elif stems:
             log(f"  chord backend {chord_backend} reads one file: no_vocals")
     timings["A3_chords"] = time.time() - t0
