@@ -67,9 +67,10 @@ SWITCH_PEN = 0.5    # Viterbi penalty for changing chord
 # --chord-complexity (analyze.py): "full" = the recogniser above exactly as tuned on the reference
 # song (every chord tone may be the bass, 7ths free, SWITCH_PEN). "simple" (default) = a lead sheet a
 # band can read: SIMPLE replaces the slash prior, adds priors against 7ths / sus over the triad, a
-# larger switching penalty (a frame is ~93 ms) and a second Viterbi pass with a bonus for chords
-# diatonic to the local key (sliding window, so a modulation keeps its own key); snap_to_bars then
-# only splits a bar when the half-bar chord clearly holds its half.
+# larger switching penalty (a frame is ~93 ms), then re-decodes with a bonus for chords diatonic to
+# the local key (sliding window, so a modulation keeps its own key) and for the chords the song
+# already uses often; snap_to_bars only splits a bar when each half's chord clearly holds its half.
+# Measured with tests/chord_bench.py (docs/architecture.md).
 COMPLEXITIES = ("simple", "full")
 SIMPLE = {
     "switch_pen": 3.0,       # Viterbi penalty per chord change (full: SWITCH_PEN)
@@ -267,7 +268,8 @@ def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
             share = np.bincount(path[sounding], minlength=len(labels)) / max(1, sounding.sum())
             fam_share = np.bincount(family, weights=share[:-1], minlength=24)[family]
             vs = SIMPLE["vocab_share"]
-            vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, fam_share / vs) +                 SIMPLE["vocab_var_bonus"] * np.minimum(1.0, share[:-1] / vs)
+            vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, fam_share / vs) + (
+                SIMPLE["vocab_var_bonus"] * np.minimum(1.0, share[:-1] / vs))
             extra += np.append(vb, SIMPLE["vocab_bonus"] + SIMPLE["vocab_var_bonus"])[:, None]
             path = _viterbi(em + extra, pen)
 
