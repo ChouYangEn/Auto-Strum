@@ -130,6 +130,17 @@ def clean_lyrics(text: str, lang: str = "auto", title: str | None = None):
     return lang, out
 
 
+def needs_arrangement(text: str, title: str | None = None) -> bool:
+    """analyze.py --arrange auto: True unless the text already is an arranged lyrics.txt, i.e. it has
+    [Section] headers and every other line is a lyric line clean_lyrics() keeps (nothing to drop)."""
+    raw = [l.strip() for l in text.splitlines() if l.strip()]
+    if not any(SECTION_RE.match(l) for l in raw):
+        return True
+    _, lines = clean_lyrics(text, "auto", title)
+    kept = {l["line"] for l in lines}
+    return any(re.sub(r"\s+", " ", l) not in kept for l in raw if not SECTION_RE.match(l))
+
+
 def _regroup_single_line_stanzas(lines, block=4):
     """Descriptions with a blank line after EVERY line carry no stanza structure: group 4 lines per stanza
     (section headers, where given, still bound the groups) so the section naming has something to work with."""

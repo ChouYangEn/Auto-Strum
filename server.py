@@ -584,7 +584,7 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto"):
 PREPARE = ROOT / "tools" / "prepare_lyrics.py"
 
 
-def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
+def lyrics_prep_job(slug: str, raw: str, lang: str = "auto", title: str | None = None):
     def fn(job):
         d = LIBRARY / slug
         work = d / f"{slug}_work"  # same work dir as analyze.py: stems + asr.json are shared
@@ -593,21 +593,24 @@ def lyrics_prep_job(slug: str, raw: str, lang: str = "auto"):
         raw_p.write_text(raw, encoding="utf-8")
         cmd = [sys.executable, "-u", str(PREPARE), str(d / f"{slug}.mp3"), str(raw_p), "-o", str(out_p),
                "--work-dir", str(work), f"--lang={lang}"]
+        if title:
+            cmd.append(f"--title={title}")  # the song's title line in the description is not a lyric
         job["progress"] = 0.02
         which = "自動判斷語言" if lang == "auto" else languages.name(lang)
         job_log(job, f"整理歌詞（{which}）：擷取歌詞行，並用語音辨識排出實際演唱順序 …")
         st = {"stage": "sep", "done": False}
 
         def on_line(line):
-            if st["done"]:  # the script echoes the result text after "sung order"; keep the log short
-                if line.startswith("->"):
-                    job_log(job, line)
+            if st["done"]:  # the script echoes the result text after "-> out"; keep the log short
                 return
             job_log(job, line)
             if line.startswith("sung order:") or "sung order:" in line[:20]:
                 job["progress"] = max(job["progress"], 0.97)
+            elif line.startswith("not heard in the recording"):
+                job["progress"] = max(job["progress"], 0.97)
+            elif line.startswith("->"):  # the result file was written: the rest of the output is the text itself
                 st["done"] = True
-            elif "stanza(s)" in line:
+            elif "lyric lines" in line or "stanza(s)" in line:
                 job["progress"] = max(job["progress"], 0.03)
             elif "[cache] vocals" in line:
                 st["stage"] = "asr"
@@ -1451,7 +1454,7 @@ class Handler(BaseHTTPRequestHandler):
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
                 job = new_job("lyrics", slug)
-                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw, lang))  # shares the GPU slot
+                run_job(job, ANALYZE_SEM, lyrics_prep_job(slug, raw, lang, read_meta(d).get("title")))  # GPU slot
                 return self._json({"job": job["id"]})
             if path == "/api/identify":
                 slug = body.get("slug")

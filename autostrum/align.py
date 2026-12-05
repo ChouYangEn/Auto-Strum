@@ -531,7 +531,11 @@ def _repair_outliers(starts, ends, line_of, units, nlines):
 # ------------------------------------------------------------------ main entry
 def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_model="large-v3",
                  use_asr=True, asr_prompt=False, min_conf=0.25, window_pad=2.5, work_dir=None,
-                 log=print):
+                 windows=None, log=print):
+    """lines: parse_lyrics() output. windows: optional list, one entry per line, (start, end) seconds where
+    the line was heard (lyrics_prep.arrange_lyrics) or None; given, it replaces the ASR text matching as the
+    rough line estimate (still padded by window_pad and checked for monotonicity); None lines get the gap
+    between their anchored neighbours."""
     from .audio import load_audio
 
     if lang == "auto":
@@ -556,26 +560,33 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
     # ---- rough line windows from ASR
     win = [(0.0, duration)] * nlines
     anchored = [False] * nlines
-    if use_asr:
+    if windows is not None and len(windows) != nlines:
+        log(f"  WARNING: {len(windows)} windows for {nlines} lines; ignoring them")
+        windows = None
+    if windows is not None or use_asr:
         try:
-            prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
-            if work_dir is not None and not prompt:
-                from .lyrics_prep import cached_asr
-
-                segs = cached_asr(vocals_path, work_dir, lang, device, asr_model, log=log)
+            if windows is not None:
+                est = [(float(w[0]), max(float(w[1]), float(w[0]) + 0.3)) if w else None for w in windows]
+                log(f"  line windows from the lyrics arrangement: {sum(e is not None for e in est)}/{nlines}")
             else:
-                segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
-            log(f"  ASR: {len(segs)} segments (used for rough positions only)")
-            asr_units = asr_token_times(segs, model, logp, lang)
-            match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])
-            est = [None] * nlines
-            for li in range(nlines):
-                idx = np.flatnonzero(line_of == li)
-                hits = [(k, asr_units[match[k]][1]) for k in idx if k in match]
-                if len(hits) >= max(1, math.ceil(0.25 * len(idx))):
-                    t_first = hits[0][1] - (hits[0][0] - idx[0]) * 0.35
-                    t_last = hits[-1][1] + (idx[-1] - hits[-1][0]) * 0.35 + 0.5
-                    est[li] = (t_first, max(t_last, t_first + 0.3))
+                prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
+                if work_dir is not None and not prompt:
+                    from .lyrics_prep import cached_asr
+
+                    segs = cached_asr(vocals_path, work_dir, lang, device, asr_model, log=log)
+                else:
+                    segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
+                log(f"  ASR: {len(segs)} segments (used for rough positions only)")
+                asr_units = asr_token_times(segs, model, logp, lang)
+                match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])
+                est = [None] * nlines
+                for li in range(nlines):
+                    idx = np.flatnonzero(line_of == li)
+                    hits = [(k, asr_units[match[k]][1]) for k in idx if k in match]
+                    if len(hits) >= max(1, math.ceil(0.25 * len(idx))):
+                        t_first = hits[0][1] - (hits[0][0] - idx[0]) * 0.35
+                        t_last = hits[-1][1] + (idx[-1] - hits[-1][0]) * 0.35 + 0.5
+                        est[li] = (t_first, max(t_last, t_first + 0.3))
             # discard non-monotonic anchors
             last_start = -1e9
             for li in range(nlines):
