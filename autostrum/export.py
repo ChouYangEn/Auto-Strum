@@ -50,11 +50,13 @@ def compute_sections(lyrics, bars, duration):
     out += runs
     for i, r in enumerate(out):
         r["end"] = out[i + 1]["start"] if i + 1 < len(out) else round(duration, 3)
-    # number repeated names: Verse, Verse 2 ...
+    # number repeated names: Verse, Verse 2 ... (a name that already ends in a digit - "Chorus 1",
+    # "Verse 2" - is repeated as it is: "Verse 1 2" would read as a third verse)
     seen = {}
     for r in out:
         seen[r["name"]] = seen.get(r["name"], 0) + 1
-        r["label"] = r["name"] if seen[r["name"]] == 1 else f"{r['name']} {seen[r['name']]}"
+        numbered = r["name"][-1:].isdigit()
+        r["label"] = r["name"] if seen[r["name"]] == 1 or numbered else f"{r['name']} {seen[r['name']]}"
     return out
 
 

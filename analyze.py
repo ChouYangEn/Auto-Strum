@@ -169,14 +169,16 @@ def arrange_lyrics_file(lyrics_path: Path, text: str, vocals: Path, work: Path, 
     with [Section] headers (autostrum.lyrics_prep). The arranged text replaces lyrics_path (the text as given
     is kept as <stem>.raw.txt) so the workspace shows what was aligned. Returns (arranged text, per-line
     (start, end) windows or None for lines placed between their neighbours)."""
-    from autostrum.lyrics_prep import arrange_lyrics, build_lyrics_txt, cached_asr, clean_lyrics, needs_arrangement
+    from autostrum.lyrics_prep import (arrange_lyrics, asr_hotwords, build_lyrics_txt, cached_asr, clean_lyrics,
+                                       needs_arrangement)
 
     _, cleaned = clean_lyrics(text, lang, title)
     log(f"  arranging: {len(cleaned)} lyric lines ({lang}) after cleaning")
-    segs = cached_asr(vocals, work, lang, device, args.asr_model, log=log)
+    segs = cached_asr(vocals, work, lang, device, args.asr_model, hotwords=asr_hotwords([l["line"] for l in cleaned]),
+                      log=log)
     _, sung, _ = arrange_lyrics(text, segs, lang, title, log=log)
     arranged = build_lyrics_txt(sung)
-    windows = [s.get("time") for s in sung]
+    windows = [s.get("window") for s in sung]
     if arranged.strip() != text.strip():
         raw_path = lyrics_path.with_name(lyrics_path.stem + ".raw" + lyrics_path.suffix)
         # keep the text the user gave; an arranged text run again (--arrange on) must not replace it
@@ -185,6 +187,27 @@ def arrange_lyrics_file(lyrics_path: Path, text: str, vocals: Path, work: Path, 
         lyrics_path.write_text(arranged, encoding="utf-8")
         log(f"  arranged lyrics written to {lyrics_path.name} (the text as given: {raw_path.name})")
     return arranged, windows
+
+
+def arrangement_windows(text: str, vocals: Path, work: Path, lang: str, device: str, args, title: str):
+    """An already arranged lyrics.txt (--arrange auto, nothing to rewrite): the arrangement is still run on the
+    cached transcript and, when it reproduces the file's lines exactly, its per-line windows are used, so a
+    second analysis aligns like the first. Otherwise None (the ASR text matching finds the windows)."""
+    from autostrum.align import parse_lyrics
+    from autostrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr
+
+    try:
+        hot = asr_hotwords([l["line"] for l in parse_lyrics(text)])
+        segs = cached_asr(vocals, work, lang, device, args.asr_model, hotwords=hot, log=log)
+        _, sung, _ = arrange_lyrics(text, segs, lang, title, log=lambda m: None)
+    except Exception as e:  # noqa: BLE001 - the ASR text matching is always there
+        log(f"  arrangement unavailable ({type(e).__name__}); ASR text matching")
+        return None
+    if [s["line"] for s in sung] != [l["line"] for l in parse_lyrics(text)]:
+        log("  lyrics differ from what is heard (kept as given); ASR text matching")
+        return None
+    log("  line windows reused from the lyrics arrangement")
+    return [s.get("window") for s in sung]
 
 
 def main(argv=None):
@@ -301,6 +324,8 @@ def main(argv=None):
     windows = None
     if arrange:
         lyrics_text, windows = arrange_lyrics_file(args.lyrics, lyrics_text, vocals, work, lang, device, args, title)
+    elif args.arrange != "off" and not args.no_asr:
+        windows = arrangement_windows(lyrics_text, vocals, work, lang, device, args, title)
     lines = parse_lyrics(lyrics_text)
     akey = hashlib.sha1((lyrics_text + f"|{args.lang}|{args.no_asr}|{args.asr_prompt}|{json.dumps(windows)}|"
                          f"{args.asr_model}|{args.min_confidence}|{_code('align')}").encode()).hexdigest()
@@ -309,7 +334,7 @@ def main(argv=None):
         log("  [cache] align.json")
         lyrics, lang = ac["lyrics"], ac["lang"]
     else:
-        lyrics, lang = align_lyrics(lines, vocals, duration, lang=lang if arrange else args.lang, device=device,
+        lyrics, lang = align_lyrics(lines, vocals, duration, lang=lang if arrange or windows else args.lang, device=device,
                                     asr_model=args.asr_model, use_asr=not args.no_asr,
                                     asr_prompt=args.asr_prompt, min_conf=args.min_confidence,
                                     work_dir=work, windows=windows, log=log)

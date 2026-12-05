@@ -15,7 +15,9 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -242,22 +244,93 @@ def _units(text: str, lang: str):
 
 WORD_GAP_MAX = 2.0  # seconds of silence between two words of one ASR segment that cannot be real
 
+# Whisper hallucinations on music / choir / silence (Chinese and English subtitle-credit phrases)
+HALLUCINATION = re.compile(
+    r"优优独播剧场|優優獨播劇場|YoYo\s*Television|字幕|请不吝点赞|請不吝點贊|订阅|訂閱|谢谢观看|謝謝觀看|明镜|明鏡|点点栏目|點點欄目|"
+    r"thank you for watching|thanks for watching|subtitles? by|subtitled by|amara\.org|transcri(?:bed|ption) by|"
+    r"www\.|https?://|copyright|all rights reserved", re.I)
+NO_SPEECH_MAX = 0.6        # faster-whisper per-segment scores beyond which a segment is not singing
+AVG_LOGPROB_MIN = -1.0
+COMPRESSION_MAX = 2.4
+SMEAR_SECONDS = 8.0        # a segment longer than this with fewer than SMEAR_UNITS_PER_S units/s is a smear
+SMEAR_UNITS_PER_S = 0.4
+HOTWORDS_MAX_CHARS = 200
+
+
+def _fix_word_times(words):
+    """faster-whisper pins the first word of a segment that begins with a long interlude to the segment start
+    (34 s before the singing). A word is sung right before the next one: move such words. Returns copies."""
+    out = []
+    for k, w in enumerate(words):
+        a, b = float(w["start"]), max(float(w["end"]), float(w["start"]) + 0.05)
+        if k + 1 < len(words) and float(words[k + 1]["start"]) - b > WORD_GAP_MAX:
+            b = float(words[k + 1]["start"])
+            a = b - min(b - a, 0.6)
+        out.append(dict(w, start=a, end=b))
+    return out
+
+
+def clean_segments(segments, lang):
+    """ASR segments fit for matching lyrics: hallucinations (blocklist, Whisper's own no-speech / log-prob /
+    compression scores) are dropped; segments with word times are clipped to their words' span; a long
+    segment with almost no text (a few words smeared over an interlude) is dropped. The raw segments stay
+    the record of vocal activity (bound_fills) - a hallucinated segment still means somebody sang there."""
+    out = []
+    for sg in segments:
+        text = sg.get("text", "")
+        if HALLUCINATION.search(text):
+            continue
+        if (sg.get("no_speech_prob", 0.0) > NO_SPEECH_MAX or sg.get("avg_logprob", 0.0) < AVG_LOGPROB_MIN
+                or sg.get("compression_ratio", 0.0) > COMPRESSION_MAX):
+            continue
+        n = len(_units(text, lang))
+        if not n:
+            continue
+        sg = dict(sg)
+        words = _fix_word_times([w for w in (sg.get("words") or []) if _units(w["word"], lang)])
+        if words:
+            sg["words"] = words
+            sg["start"], sg["end"] = words[0]["start"], max(words[-1]["end"], words[0]["start"] + 0.05)
+        dur = float(sg["end"]) - float(sg["start"])
+        if dur > SMEAR_SECONDS and n / dur < SMEAR_UNITS_PER_S:
+            continue
+        out.append(sg)
+    return out
+
+
+USE_HOTWORDS = False  # measured on five worship songs (large-v3): with the lyric lines as hotwords Whisper
+# echoes the prompt instead of transcribing - 40-60 s segments that list whole stanzas twice (60 characters
+# "sung" in 15 s over the chorus, compression ratio up to 2.1). One garbled bridge was recognised, everything
+# else lost its position. Off until a targeted pass (hotwords only inside unmatched stretches) exists.
+
+
+def asr_hotwords(lines, cap=HOTWORDS_MAX_CHARS) -> str | None:
+    """The distinct lyric lines, joined, up to cap characters: faster-whisper's `hotwords` (added to every
+    window's prompt) so that Whisper spells garbled passages with the song's own words. Ordered as in the
+    text; a line that does not fit any more is left out whole. None while USE_HOTWORDS is off."""
+    if not USE_HOTWORDS:
+        return None
+    out, n = [], 0
+    for l in dict.fromkeys(re.sub(r"\s+", " ", l).strip() for l in lines):
+        if not l:
+            continue
+        if n + len(l) + 1 > cap:
+            break
+        out.append(l)
+        n += len(l) + 1
+    return " ".join(out) or None
+
 
 def asr_unit_stream(segments, lang):
     """ASR segments -> ([normalised unit], [time of each unit]). Word timestamps when the backend gave them,
     else spread linearly inside the segment."""
     units, times = [], []
     for sg in segments:
-        words = [w for w in (sg.get("words") or []) if _units(w["word"], lang)]
+        words = _fix_word_times([w for w in (sg.get("words") or []) if _units(w["word"], lang)])
         if words:
-            for k, w in enumerate(words):
+            for w in words:
                 wu = _units(w["word"], lang)
-                a, b = float(w["start"]), max(float(w["end"]), float(w["start"]) + 0.05)
-                if k + 1 < len(words) and float(words[k + 1]["start"]) - b > WORD_GAP_MAX:
-                    # Whisper pins the first word of a segment that starts with a long interlude to the
-                    # segment start (34 s before the singing): a word is sung right before the next one
-                    b = float(words[k + 1]["start"])
-                    a = b - min(b - a, 0.6)
+                a, b = w["start"], w["end"]
                 for i, u in enumerate(wu):
                     units.append(u)
                     times.append(a + (b - a) * i / len(wu))
@@ -271,18 +344,20 @@ def asr_unit_stream(segments, lang):
 
 
 # ------------------------------------------------------------------ locating lines in the transcript
-def _semi_global(s_units, a_units, sim_cache, gap=-0.6):
-    """Align the WHOLE line against any stretch of the ASR stream.
+def _semi_global(s_units, a_units, sim_cache, gap=-0.6, lo=0, hi=None):
+    """Align the WHOLE line against any stretch of the ASR stream a_units[lo:hi] (sim_cache rows are over the
+    whole stream).
 
-    Returns (end_score[m+1], start[m+1], matched[m+1]): for an alignment ending just before ASR
-    index j, its score, the ASR index it starts at and how many line units matched positively."""
-    n, m = len(s_units), len(a_units)
+    Returns (end_score[m+1], start[m+1], matched[m+1]): for an alignment ending just before (slice-relative)
+    ASR index j, its score, the ASR index it starts at and how many line units matched positively."""
+    hi = len(a_units) if hi is None else hi
+    n, m = len(s_units), hi - lo
     sim = np.empty((n, m))
     for i, x in enumerate(s_units):
         row = sim_cache.get(x)
         if row is None:
             row = sim_cache[x] = np.array([unit_similarity(x, y) for y in a_units])
-        sim[i] = row
+        sim[i] = row[lo:hi]
     H = np.zeros(m + 1)          # row i-1
     S = np.arange(m + 1)         # start index of the alignment ending at column j
     M = np.zeros(m + 1, int)     # matched units
@@ -308,14 +383,16 @@ def _semi_global(s_units, a_units, sim_cache, gap=-0.6):
     return H, S, M
 
 
-def _occurrences(line_units, a_units, sim_cache, min_norm, min_match):
-    """All places a line is heard: [(a_start, a_end_exclusive, norm_score, matched)], non-overlapping."""
+def _occurrences(line_units, a_units, sim_cache, min_norm, min_match, lo=0, hi=None):
+    """All places a line is heard inside a_units[lo:hi]: [(a_start, a_end_exclusive, norm_score, matched)]
+    (stream indices), non-overlapping."""
     n = len(line_units)
-    if n == 0 or not a_units:
+    hi = len(a_units) if hi is None else hi
+    if n == 0 or hi <= lo:
         return []
-    H, S, M = _semi_global(line_units, a_units, sim_cache)
+    H, S, M = _semi_global(line_units, a_units, sim_cache, lo=lo, hi=hi)
     norm = H / (2.0 * n)
-    cands = [(norm[j], j) for j in range(1, len(a_units) + 1) if norm[j] >= min_norm and M[j] >= min_match]
+    cands = [(norm[j], j) for j in range(1, hi - lo + 1) if norm[j] >= min_norm and M[j] >= min_match]
     cands.sort(reverse=True)
     kept = []
     for sc, j in cands:
@@ -324,10 +401,46 @@ def _occurrences(line_units, a_units, sim_cache, min_norm, min_match):
             continue  # overlaps an occurrence we already keep (its local optimum)
         kept.append((s, j, float(sc), int(M[j])))
     kept.sort()
-    return kept
+    return [(s + lo, e + lo, sc, mt) for s, e, sc, mt in kept]
+
+
+def _best_chain(cands, lines):
+    """cands: [(a_start, a_end, value, line_idx, matched)] sorted by a_start -> the best non-overlapping chain
+    through the recording (dynamic programme; consecutive text lines get a bonus, jumping back inside a
+    stanza a malus)."""
+    K = len(cands)
+    best = [0.0] * K
+    prev = [-1] * K
+    for k, (s, e, val, i, _) in enumerate(cands):
+        b, p = 0.0, -1
+        for q in range(k):
+            s2, e2, _, i2, _ = cands[q]
+            if e2 > s + 1:  # allow one unit of overlap (ASR segment boundaries are fuzzy)
+                continue
+            if i == i2 + 1:
+                bonus = 2.0
+            elif i > i2:
+                bonus = 0.0
+            elif lines[i]["stanza"] != lines[i2]["stanza"]:
+                bonus = 0.5  # jumping back to another stanza (a repeat): normal, but not free
+            else:
+                bonus = -0.5
+            if best[q] + bonus > b:
+                b, p = best[q] + bonus, q
+        best[k] = val + b
+        prev[k] = p
+    k = int(np.argmax(best))
+    chain = []
+    while k >= 0:
+        chain.append(cands[k])
+        k = prev[k]
+    chain.reverse()
+    return chain
 
 
 SECONDS_PER_UNIT = 0.3  # a sung syllable / word takes at least this long: room for unheard lines by time
+SECOND_PASS_GAP_S = 8.0  # an unclaimed stretch of singing at least this long gets the second, lenient search
+SECOND_PASS_NORM = 0.3   # ... with this normalised score (first pass: 0.45) and 40 % of the units matched
 
 
 def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=None):
@@ -357,35 +470,41 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=No
     if not cands:
         return [], list(range(n_lines))
     cands.sort()
-    # best chain of non-overlapping occurrences through the recording; consecutive lines get a bonus
-    K = len(cands)
-    best = [0.0] * K
-    prev = [-1] * K
-    for k, (s, e, val, i, _) in enumerate(cands):
-        b, p = 0.0, -1
-        for q in range(k):
-            s2, e2, _, i2, _ = cands[q]
-            if e2 > s + 1:  # allow one unit of overlap (ASR segment boundaries are fuzzy)
-                continue
-            if i == i2 + 1:
-                bonus = 2.0
-            elif i > i2:
-                bonus = 0.0
-            elif lines[i]["stanza"] != lines[i2]["stanza"]:
-                bonus = 0.5  # jumping back to another stanza (a repeat): normal, but not free
-            else:
-                bonus = -0.5
-            if best[q] + bonus > b:
-                b, p = best[q] + bonus, q
-        best[k] = val + b
-        prev[k] = p
-    k = int(np.argmax(best))
-    chain = []
-    while k >= 0:
-        chain.append(cands[k])
-        k = prev[k]
-    chain.reverse()
+    chain = _best_chain(cands, lines)
     seq = [{"src": i, "asr": (s, e)} for s, e, _, i, _ in chain]
+
+    def span_s(u0, u1):
+        """Seconds of singing inside stream units [u0, u1) (first to last unit), when times are known."""
+        if asr_times is None or u1 - u0 < 2:
+            return 0.0
+        return asr_times[min(u1, len(asr_times)) - 1] - asr_times[u0]
+
+    # ---- second pass: text lines never placed are looked for once more, with a lower bar, but only inside
+    # long stretches of singing that no anchored line claims (a bridge Whisper garbled); a line is placed
+    # there only when its match lies wholly inside that stretch - never force-fitted
+    placed = {e["src"] for e in seq}
+    missing = [i for i in range(n_lines) if i not in placed and sizes[i] >= 4]
+    if missing:
+        edges = [0] + [u for e in seq for u in e["asr"]] + [len(asr_units)]
+        gaps = [(edges[k], edges[k + 1]) for k in range(0, len(edges), 2)]
+        extra = []
+        for u0, u1 in gaps:
+            long_gap = span_s(u0, u1) > SECOND_PASS_GAP_S if asr_times is not None else u1 - u0 > 20
+            if not long_gap:
+                continue
+            c2 = []
+            for i in missing:
+                n = sizes[i]
+                for s, e, sc, mt in _occurrences(units[i], asr_units, sim_cache, SECOND_PASS_NORM,
+                                                 max(3, math.ceil(0.4 * n)), lo=u0, hi=u1):
+                    c2.append((s, e, sc * n, i, mt))
+            if c2:
+                c2.sort()
+                extra += _best_chain(c2, lines)
+        if extra:
+            seq += [{"src": i, "asr": (s, e)} for s, e, _, i, _ in extra]
+            seq.sort(key=lambda e: e["asr"][0])
+            log(f"  second pass: {len(extra)} line(s) found in long stretches the first pass left unmatched")
 
     # ---- fill short / unheard lines into the gaps between anchored neighbours
     def need(idx):
@@ -527,12 +646,17 @@ def arrange_lyrics(raw_text: str, asr_segments, lang: str = "auto", title: str |
     """Raw text + Whisper segments -> (lang, sung lines with sections and time spans, dropped text lines).
 
     sung[i]["time"] = (start, end) seconds of the ASR evidence, or None for a line placed between its
-    neighbours (the aligner then uses the neighbours' bounds)."""
+    neighbours; sung[i]["window"] = the aligner's window: the evidence span, or for a placed line the span of
+    vocal activity between its neighbours (bound_fills), or None (the neighbours' bounds)."""
     lang, lines = clean_lyrics(raw_text, lang, title)
     if not lines:
         raise ValueError("沒有找到歌詞行（請確認貼上的文字含有歌詞）")
-    units, times = asr_unit_stream(asr_segments, lang)
+    clean = clean_segments(asr_segments, lang)
+    if len(clean) < len(asr_segments):
+        log(f"  ASR: {len(asr_segments) - len(clean)} of {len(asr_segments)} segments dropped as hallucination / smear")
+    units, times = asr_unit_stream(clean, lang)
     sung, dropped = arrange_lines(lines, units, lang, log=log, asr_times=times)
+    located = bool(sung)
     if not sung:
         log("  could not locate any line in the recording; keeping the given order")
         sung = [dict(l, src=i, asr=None) for i, l in enumerate(lines)]
@@ -540,10 +664,38 @@ def arrange_lyrics(raw_text: str, asr_segments, lang: str = "auto", title: str |
     for s in sung:
         a = s.get("asr")
         s["time"] = (times[a[0]], times[min(a[1], len(times)) - 1]) if a and times else None
+        s["window"] = s["time"]
+    if located:
+        bound_fills(sung, asr_segments)
     label_sections(lines, sung)
     for m in arrangement_report(lines, sung, dropped):
         log("  " + m)
     return lang, sung, dropped
+
+
+def bound_fills(sung, segments):
+    """Lines placed between their anchored neighbours (time None) get the span of vocal activity - the raw ASR
+    segments, hallucinated ones included - inside that gap as their "window", so the aligner cannot spread
+    them over an intro or interlude where nobody sings (a verse whose transcript Whisper hallucinated must
+    still land on the singing). A gap without any ASR segment keeps None (the neighbours' bounds)."""
+    spans = [(float(sg["start"]), float(sg["end"])) for sg in segments]
+    i, n = 0, len(sung)
+    while i < n:
+        if sung[i]["time"] is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and sung[j]["time"] is None:
+            j += 1
+        ta = sung[i - 1]["time"][1] if i > 0 else 0.0
+        tb = sung[j]["time"][0] if j < n else float("inf")
+        inside = [(max(a, ta), min(b, tb)) for a, b in spans if a < tb and b > ta]
+        if inside:
+            lo, hi = min(a for a, _ in inside), max(b for _, b in inside)
+            if hi - lo >= 0.5:
+                for k in range(i, j):
+                    sung[k]["window"] = (lo, hi)
+        i = j
 
 
 def prepare_lyrics(audio_path, raw_text: str, work_dir, device: str = "auto", lang: str = "auto",
@@ -563,28 +715,33 @@ def prepare_lyrics(audio_path, raw_text: str, work_dir, device: str = "auto", la
     device = pick_device(device)
     work_dir = Path(work_dir)
     vocals, _ = separate(Path(audio_path), work_dir, device=device, log=log)
-    segs = cached_asr(vocals, work_dir, lang0, device, asr_model, log=log)
+    segs = cached_asr(vocals, work_dir, lang0, device, asr_model, hotwords=asr_hotwords([l["line"] for l in lines]),
+                      log=log)
     _, sung, _ = arrange_lyrics(raw_text, segs, lang0, title, log=log)
     return build_lyrics_txt(sung)
 
 
-ASR_CACHE_VERSION = 2  # 2: faster-whisper segments with word times
+ASR_CACHE_VERSION = 3  # 2: faster-whisper segments with word times; 3: + no_speech_prob / avg_logprob /
+#                           compression_ratio per segment, hotwords (hash in the cache)
 
 
-def cached_asr(vocals_path, work_dir, lang, device, asr_model="large-v3", log=print):
-    """Whisper segments for the vocals, cached in work_dir/asr.json (shared by prepare_lyrics and analyze.py)."""
+def cached_asr(vocals_path, work_dir, lang, device, asr_model="large-v3", hotwords=None, log=print):
+    """Whisper segments for the vocals, cached in work_dir/asr.json (shared by prepare_lyrics and analyze.py).
+    The cache is keyed by model, language and the hotwords (the lyric lines): other lyrics -> a new run."""
     from .align import run_asr
     from .audio import load_audio
 
     cache = Path(work_dir) / "asr.json"
     vp = Path(vocals_path)
+    hw = hashlib.sha1((hotwords or "").encode("utf-8")).hexdigest()[:10]
     if cache.exists() and cache.stat().st_mtime > vp.stat().st_mtime:
         d = json.loads(cache.read_text(encoding="utf-8"))
-        if d.get("model") == asr_model and d.get("lang") == lang and d.get("version") == ASR_CACHE_VERSION:
+        if (d.get("model") == asr_model and d.get("lang") == lang and d.get("version") == ASR_CACHE_VERSION
+                and d.get("hotwords") == hw):
             log("  [cache] asr.json")
             return d["segments"]
     audio, _ = load_audio(vp, sr=16000)
-    segs = run_asr(audio, lang, device, asr_model, log=log)
-    cache.write_text(json.dumps({"version": ASR_CACHE_VERSION, "model": asr_model, "lang": lang, "segments": segs},
-                                ensure_ascii=False), encoding="utf-8")
+    segs = run_asr(audio, lang, device, asr_model, hotwords=hotwords, log=log)
+    cache.write_text(json.dumps({"version": ASR_CACHE_VERSION, "model": asr_model, "lang": lang, "hotwords": hw,
+                                 "segments": segs}, ensure_ascii=False), encoding="utf-8")
     return segs

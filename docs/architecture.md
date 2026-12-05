@@ -58,6 +58,11 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
   直接對齊會把製作名單當歌詞硬配、一句歌詞拉過整段間奏。整理的原則是**不硬配**：每行要在逐字稿裡聽到才算（短行或 ASR 漏掉的行
   只填進前後兩個確定的錨點之間，秒數或 ASR 字數要夠），聽不到的行刪掉並在記錄寫出 `not heard in the recording (dropped): …`。
   段落名：使用者的 `[Verse]`／`Verse1`／`副歌` 標頭照用，其餘依重複次數命名 Verse 1、2…／Chorus／Bridge。
+  逐字稿先過濾（`clean_segments`）：Whisper 在間奏／和聲上的幻覺（「优优独播剧场」「Thank you for watching」這類字幕台詞黑名單、
+  `no_speech_prob > 0.6`、`avg_logprob < −1.0`、`compression_ratio > 2.4`）、幾個字抹過整段間奏的長段落（> 8 秒且每秒不到 0.4 字）都不拿來比對；
+  有逐字時間的段落裁到字的範圍。被過濾的段落仍算「有人在唱」：填進錨點之間的行，時間窗限制在那段空檔裡真的有人聲的範圍，不會被拉進前奏。
+  第一輪沒配到的行，只在沒有任何錨點、而且唱了超過 8 秒的長空檔裡用較低門檻（分數 0.3、四成字對上）再找一次，配到的位置一定在那段空檔內。
+  試過把歌詞行當 faster-whisper 的 `hotwords`：被 Whisper 當成提示照抄（40–60 秒的段落把整段歌詞列兩遍），位置全毀，所以預設關閉（`USE_HOTWORDS`）。
   `--arrange auto`：lyrics.txt 已有 `[段落]` 標頭且沒有要清掉的行（＝之前整理過或手寫好的）就不再整理，所以重跑分析不會改動已整理的檔；
   `on` 一定整理；`off` 照給的文字對齊（舊行為）。`--no-asr` 時不整理。
 - ASR 直接用 faster-whisper（`vad_filter=True`、`word_timestamps=True`、`condition_on_previous_text=False`）。
