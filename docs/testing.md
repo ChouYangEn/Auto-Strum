@@ -30,6 +30,7 @@ python tests/chord_bench.py --real library [--synth OUT_DIR TRUTH.json ...]   # 
 python analyze.py SONG LYRICS --chord-source mix   # 和弦只讀 no_vocals（舊行為）；與預設 stems 的輸出比和弦用
 python tests/import_test.py             # 本機檔案匯入＋找 YouTube 原曲：ffmetadata、標題、候選排序、AcoustID 解析、真的 server.py 上傳／拒絕／曲庫（YouTube 搜尋用假資料，約 10 秒，不需網路與模型；--online 另跑一次真的搜尋）
 python tests/lang_unit.py               # 多語言：語言判斷、斷詞、詞界、字彙分解、模型授權表、從多語原文擷取一種語言（約 1 秒）
+python tests/lyrics_prep_unit.py        # 歌詞整理：真實 YouTube 說明欄清理（標題／製作名單／翻譯行／段落標題）、合成逐字稿上的逐行定位與重複段落、段落命名、ASR 單位時間、端到端（約 1 秒，不需模型）
 python tests/import_e2e.py [shot_dir]   # 首頁本機檔案／候選清單／語言選單的瀏覽器測試（Playwright：pip install playwright；--chrome 指定瀏覽器）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重

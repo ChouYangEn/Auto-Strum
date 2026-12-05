@@ -339,19 +339,25 @@ def _token_spans(res, owner, n_tokens):
 
 
 # ------------------------------------------------------------------ ASR (rough positions)
-def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, log=print):
-    import whisperx
+def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, hotwords=None, log=print):
+    """Whisper transcription of the vocals -> [{"start", "end", "text", "words": [{"word","start","end"}],
+    "no_speech_prob", "avg_logprob", "compression_ratio"}] (the three scores feed lyrics_prep.clean_segments,
+    which drops hallucinated segments). hotwords: the lyric lines (faster-whisper puts them in every window's
+    prompt, so garbled passages are transcribed with the song's own words more often).
 
+    faster-whisper directly, with its built-in Silero VAD (bundled ONNX weights: nothing is fetched from the
+    network once the Whisper weights are cached). WhisperX's own ASR path was used before; its VAD step
+    downloads the Silero repository from GitHub on every run and, when that stalls, the alignment silently
+    went on without any ASR windows. Falls back to whisperx when faster-whisper is missing."""
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        return _run_asr_whisperx(audio16k, lang, device, model_name, prompt, log)
     compute = "float16" if device == "cuda" else "int8"
-    opts = {"initial_prompt": prompt} if prompt else None
+    log(f"  ASR: faster-whisper {model_name} ({device}, {compute})")
 
     def load():
-        try:
-            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
-                                       asr_options=opts, vad_method="silero")
-        except TypeError:  # older whisperx without vad_method
-            return whisperx.load_model(model_name, device, compute_type=compute, language=lang,
-                                       asr_options=opts)
+        return WhisperModel(model_name, device=device, compute_type=compute)
 
     try:
         asr = load()
@@ -360,18 +366,51 @@ def run_asr(audio16k, lang, device, model_name="large-v3", prompt=None, log=prin
         # creation (WinError 1314) even though the files arrived; a second load works.
         log(f"  ASR model load failed once ({str(e)[:120]}); retrying")
         asr = load()
-    res = asr.transcribe(audio16k, batch_size=8, language=lang)
-    segs = [s for s in res.get("segments", []) if s.get("text", "").strip()]
-    del asr
     try:
-        import gc
+        kw = {"hotwords": hotwords} if hotwords else {}
+        segs_iter, _ = asr.transcribe(
+            np.ascontiguousarray(audio16k, dtype=np.float32), language=lang, beam_size=5,
+            vad_filter=True, vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 300},
+            condition_on_previous_text=False,  # a sung repeat must not be "corrected" into the previous text
+            initial_prompt=prompt, word_timestamps=True, **kw)
+        segs = []
+        for sg in segs_iter:
+            text = (sg.text or "").strip()
+            if not text:
+                continue
+            words = [{"word": w.word, "start": float(w.start), "end": float(w.end)} for w in (sg.words or [])]
+            segs.append({"start": float(sg.start), "end": float(sg.end), "text": text, "words": words,
+                         "no_speech_prob": float(sg.no_speech_prob), "avg_logprob": float(sg.avg_logprob),
+                         "compression_ratio": float(sg.compression_ratio)})
+    finally:
+        del asr
+        try:
+            import gc
 
-        import torch
+            import torch
 
-        gc.collect()
-        torch.cuda.empty_cache()
-    except Exception:  # noqa: BLE001
-        pass
+            gc.collect()
+            torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
+    return segs
+
+
+def _run_asr_whisperx(audio16k, lang, device, model_name, prompt, log):
+    import whisperx
+
+    compute = "float16" if device == "cuda" else "int8"
+    opts = {"initial_prompt": prompt} if prompt else None
+    log(f"  ASR: whisperx {model_name} ({device})")
+    try:
+        asr = whisperx.load_model(model_name, device, compute_type=compute, language=lang, asr_options=opts,
+                                  vad_method="silero")
+    except TypeError:  # older whisperx without vad_method
+        asr = whisperx.load_model(model_name, device, compute_type=compute, language=lang, asr_options=opts)
+    res = asr.transcribe(audio16k, batch_size=8, language=lang)
+    segs = [{"start": float(s["start"]), "end": float(s["end"]), "text": s["text"].strip(), "words": []}
+            for s in res.get("segments", []) if s.get("text", "").strip()]
+    del asr
     return segs
 
 
@@ -498,7 +537,11 @@ def _repair_outliers(starts, ends, line_of, units, nlines):
 # ------------------------------------------------------------------ main entry
 def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_model="large-v3",
                  use_asr=True, asr_prompt=False, min_conf=0.25, window_pad=2.5, work_dir=None,
-                 log=print):
+                 windows=None, log=print):
+    """lines: parse_lyrics() output. windows: optional list, one entry per line, (start, end) seconds where
+    the line was heard (lyrics_prep.arrange_lyrics) or None; given, it replaces the ASR text matching as the
+    rough line estimate (still padded by window_pad and checked for monotonicity); None lines get the gap
+    between their anchored neighbours."""
     from .audio import load_audio
 
     if lang == "auto":
@@ -523,26 +566,37 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
     # ---- rough line windows from ASR
     win = [(0.0, duration)] * nlines
     anchored = [False] * nlines
-    if use_asr:
+    if windows is not None and len(windows) != nlines:
+        log(f"  WARNING: {len(windows)} windows for {nlines} lines; ignoring them")
+        windows = None
+    if windows is not None or use_asr:
         try:
-            prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
-            if work_dir is not None and not prompt:
-                from .lyrics_prep import cached_asr
-
-                segs = cached_asr(vocals_path, work_dir, lang, device, asr_model, log=log)
+            if windows is not None:
+                est = [(float(w[0]), max(float(w[1]), float(w[0]) + 0.3)) if w else None for w in windows]
+                log(f"  line windows from the lyrics arrangement: {sum(e is not None for e in est)}/{nlines}")
             else:
-                segs = run_asr(audio, lang, device, asr_model, prompt=prompt, log=log)
-            log(f"  ASR: {len(segs)} segments (used for rough positions only)")
-            asr_units = asr_token_times(segs, model, logp, lang)
-            match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])
-            est = [None] * nlines
-            for li in range(nlines):
-                idx = np.flatnonzero(line_of == li)
-                hits = [(k, asr_units[match[k]][1]) for k in idx if k in match]
-                if len(hits) >= max(1, math.ceil(0.25 * len(idx))):
-                    t_first = hits[0][1] - (hits[0][0] - idx[0]) * 0.35
-                    t_last = hits[-1][1] + (idx[-1] - hits[-1][0]) * 0.35 + 0.5
-                    est[li] = (t_first, max(t_last, t_first + 0.3))
+                prompt = "".join(l["line"] for l in lines)[:200] if asr_prompt else None
+                from .lyrics_prep import asr_hotwords, cached_asr, clean_segments
+
+                hot = asr_hotwords([l["line"] for l in lines])
+                if work_dir is not None and not prompt:
+                    segs = cached_asr(vocals_path, work_dir, lang, device, asr_model, hotwords=hot, log=log)
+                else:
+                    segs = run_asr(audio, lang, device, asr_model, prompt=prompt, hotwords=hot, log=log)
+                n_raw = len(segs)
+                segs = clean_segments(segs, lang)
+                log(f"  ASR: {len(segs)} segments (used for rough positions only"
+                    + (f"; {n_raw - len(segs)} dropped as hallucination / smear)" if n_raw > len(segs) else ")"))
+                asr_units = asr_token_times(segs, model, logp, lang)
+                match = dp_match([norm_unit(u, lang) for u in units], [u for u, _ in asr_units])
+                est = [None] * nlines
+                for li in range(nlines):
+                    idx = np.flatnonzero(line_of == li)
+                    hits = [(k, asr_units[match[k]][1]) for k in idx if k in match]
+                    if len(hits) >= max(1, math.ceil(0.25 * len(idx))):
+                        t_first = hits[0][1] - (hits[0][0] - idx[0]) * 0.35
+                        t_last = hits[-1][1] + (idx[-1] - hits[-1][0]) * 0.35 + 0.5
+                        est[li] = (t_first, max(t_last, t_first + 0.3))
             # discard non-monotonic anchors
             last_start = -1e9
             for li in range(nlines):
@@ -615,7 +669,9 @@ def align_lyrics(lines, vocals_path, duration, lang="auto", device="cpu", asr_mo
         for li in sorted(active_lines):
             idx = np.flatnonzero(line_of == li)
             line_conf[li] = line_conf_of(rank, li)
-            implausible = ends[idx[-1]] - starts[idx[0]] > 3.0 * len(idx) + 2.0
+            # a sung syllable / word rarely averages over 1.5 s: a 5-character line spread over 17 s was
+            # stretched across an interlude or an unlisted passage, not aligned
+            implausible = ends[idx[-1]] - starts[idx[0]] > 2.0 * len(idx) + 3.0
             if line_conf[li] < min_conf or implausible:
                 newly_low.append(li)
         if not newly_low or len(newly_low) == len(active_lines):

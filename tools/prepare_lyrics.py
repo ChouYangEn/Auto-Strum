@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Raw lyrics (e.g. a multilingual YouTube description) -> lyrics.txt in SUNG order.
 
-    python tools/prepare_lyrics.py song.mp3 description.txt -o song.lyrics.txt [--work-dir DIR]
+    python tools/prepare_lyrics.py song.mp3 description.txt -o song.lyrics.txt [--work-dir DIR] [--title "..."]
 
 The work dir defaults to <song dir>/<stem>_work, i.e. the same one analyze.py uses, so the
 vocal stems and Whisper transcript are reused by the analysis afterwards.
@@ -24,11 +24,12 @@ ap.add_argument("-o", "--out", type=Path)
 ap.add_argument("--work-dir", type=Path)
 ap.add_argument("--device", default="auto")
 ap.add_argument("--lang", default="auto")
+ap.add_argument("--title", default=None, help="song title (the description's title line is then not a lyric)")
 a = ap.parse_args()
 work = a.work_dir or a.audio.resolve().parent / f"{a.audio.stem}_work"
-txt = prepare_lyrics(a.audio, a.raw.read_text(encoding="utf-8-sig"), work, a.device, a.lang,
+txt = prepare_lyrics(a.audio, a.raw.read_text(encoding="utf-8-sig"), work, a.device, a.lang, title=a.title,
                      log=lambda m: print(m, flush=True))
-print(txt)
 if a.out:
     a.out.write_text(txt, encoding="utf-8")
-    print(f"-> {a.out}")
+    print(f"-> {a.out.name}")
+print(txt)

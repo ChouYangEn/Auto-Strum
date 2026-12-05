@@ -11,7 +11,7 @@
 | A1 人聲分離 | Demucs htdemucs（PyTorch 模型） | 本機 GPU / CPU |
 | A2 節拍 | beat_this（PyTorch 模型）；選用 madmom | 本機 |
 | A3 和弦 | 內建 `builtin`（純 numpy 訊號處理 + Viterbi，不是神經網路）；選用 Chordino / madmom / autochord；讀 A5 的 htdemucs_6s 分軌（`--chord-source stems`） | 本機 |
-| A4 歌詞對齊 | WhisperX（faster-whisper ASR）+ wav2vec2 CTC 對齊模型 | 本機 |
+| A4 歌詞整理＋對齊 | faster-whisper（Whisper large-v3，內建 Silero VAD）找句子位置、排演唱順序 + wav2vec2 CTC 對齊模型（經 WhisperX 載入） | 本機 |
 | 播放器／歌譜 | 純前端 JavaScript | 瀏覽器內，不上傳 |
 
 會連網的只有：
@@ -30,8 +30,12 @@ song.mp3 ─► A1 demucs htdemucs ─► vocals.wav ─────────
 no_vocals ─► A2 beat_this / madmom DBN(3,4) ─► beats+downbeats ─► 小節（只用偵測到的 downbeat）
 no_vocals ─► A3 和弦 backend ─► 和弦區段 ─► 每半小節取覆蓋最長 ─► 整小節相同則合併
   （--chord-source stems：htdemucs_6s 的 guitar+piano+other ─► 高音 chroma、bass ─► 低音 chroma，見下）
-vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整首一次）
-              ② WhisperX ASR → 只拿來找位置：ASR 文字與歌詞做同音字感知的 DP 比對 → 每句時間窗
+vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-whisper 逐字時間的逐字稿 → 清掉標題／製作名單／翻譯／連結說明行
+                 → 每一行在逐字稿裡找出所有出現處（同音字感知的半全域比對）→ 最佳不重疊鏈 → 演唱順序（重複段落照實列出）
+                 → 寫回 lyrics.txt（原文留在 <stem>.lyrics.raw.txt）；每行帶著它在逐字稿裡的時間範圍
+              ① wav2vec2 CTC emission（WhisperX 對齊模型，整首一次）
+              ② 每句時間窗：有整理時直接用 ⓪ 的時間範圍（沒聽到、夾在鄰句之間的行用鄰句的邊界）；
+                 沒整理時用 ASR 文字與歌詞做同音字感知的 DP 比對
               ③ 整首「歌詞文字」做一次 CTC Viterbi forced alignment，每句限制在它的時間窗內
               ④ 信心低的句子移除後重新對齊，再用前後句時間線性內插，標 uncertain
               ⑤ 字尾時間依人聲能量延伸；句內連續刷色
@@ -65,6 +69,22 @@ vocals ───► A4 ① wav2vec2 CTC emission（WhisperX 對齊模型，整�
   真歌的借用和弦（例如 D 大調的 Gm）只要整首常出現就會留著，偶爾出現一次的則可能被改成調內和弦，需要時用 `--chord-complexity full` 或在播放器修改。
 - 拍點整理（`beats.py` `fit_beats`）：beat_this 的原始拍點常漏拍、重複、跳兩倍速；以動態規劃同時決定保留哪些偵測、兩點間補幾拍、每拍在小節中的位置。
   仍無法歸入拍號的小節標 `irregular: true`，補出的拍列在 `beats_est`。
+- 歌詞整理（`autostrum/lyrics_prep.py`）：貼上的常常是整段 YouTube 說明欄（歌名、詞曲、©／CCLI、英文翻譯、每段只列一次），
+  直接對齊會把製作名單當歌詞硬配、一句歌詞拉過整段間奏。整理的原則是**不硬配**：每行要在逐字稿裡聽到才算（短行或 ASR 漏掉的行
+  只填進前後兩個確定的錨點之間，秒數或 ASR 字數要夠），聽不到的行刪掉並在記錄寫出 `not heard in the recording (dropped): …`。
+  段落名：使用者的 `[Verse]`／`Verse1`／`副歌` 標頭照用，其餘依重複次數命名 Verse 1、2…／Chorus／Bridge。
+  逐字稿先過濾（`clean_segments`）：Whisper 在間奏／和聲上的幻覺（「优优独播剧场」「Thank you for watching」這類字幕台詞黑名單、
+  Whisper 自己的靜音規則 `no_speech_prob > 0.6` 且 `avg_logprob < −1.0`——no_speech 是每 30 秒一個值、在分離出的人聲上幾乎都 0.8–0.98，單用會把整首丟掉——
+  以及 `compression_ratio > 2.4`）、幾個字抹過整段間奏的長段落（> 8 秒且每秒不到 0.4 字）都不拿來比對；一行在逐字稿裡若橫跨超過每字 1 秒＋3 秒，是稀疏逐字稿把兩段黏在一起，不算配到；
+  有逐字時間的段落裁到字的範圍。被過濾的段落仍算「有人在唱」：空檔（含第一個錨點之前、最後一個之後）有多少秒人聲就有多少空間填沒聽清的行（每字至少 0.25 秒），
+  這些行的時間窗限制在那段空檔裡真的有人聲的範圍，不會被拉進前奏。
+  第一輪沒配到的行，只在沒有任何錨點、而且唱了超過 8 秒的長空檔裡用較低門檻（分數 0.3、四成字對上）再找一次，配到的位置一定在那段空檔內。
+  試過把歌詞行當 faster-whisper 的 `hotwords`：被 Whisper 當成提示照抄（40–60 秒的段落把整段歌詞列兩遍），位置全毀，所以預設關閉（`USE_HOTWORDS`）。
+  `--arrange auto`：lyrics.txt 已有 `[段落]` 標頭且沒有要清掉的行（＝之前整理過或手寫好的）就不再整理，所以重跑分析不會改動已整理的檔；
+  `on` 一定整理；`off` 照給的文字對齊（舊行為）。`--no-asr` 時不整理。
+- ASR 直接用 faster-whisper（`vad_filter=True`、`word_timestamps=True`、`condition_on_previous_text=False`）。
+  原本經 WhisperX 的 ASR 路徑每次執行都要從 GitHub 下載 Silero VAD，連不上時卡五分鐘後失敗，而對齊會「沒有時間窗」地繼續做出一團糟的結果；
+  現在權重隨套件安裝，離線也能跑。逐字稿快取在 `<stem>_work/asr.json`（整理歌詞與分析共用）。
 - 中文一字一 token、英文一詞一 token。標點、空白黏在相鄰 token 上，**輸出文字 100% 等於輸入**（測試會逐行比對）。
 - 對齊模型字典是簡體：繁體字逐字轉簡體後對齊，輸出仍是原文；字典裡沒有的字用萬用字元對齊並標 uncertain。
 - 信心值不用絕對機率（唱歌時普遍很低），而是「歌詞字在它的 CTC 尖峰附近，於所有字中的排名」：正確文字中位排名約 0–30，錯誤文字 100+。`confidence = 1/(1+rank/20)`。
@@ -140,7 +160,8 @@ Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能�
 | **合計** | **≈ 33 s** | **≈ 2.6 分** |
 
 - GPU 記憶體峰值約 6 GB（Whisper large-v3 float16）。顯卡較小可用 `--asr-model medium` 或 `small`；ASR 只用來找句子位置，模型小一點影響不大。
-- CPU 上 Whisper 用 int8；最慢的是 A4。`--no-asr` 可省掉 ASR，但少了時間窗保護。
+- CPU 上 Whisper 用 int8；最慢的是 A4。`--no-asr` 可省掉 ASR，但少了時間窗保護，也不會整理歌詞順序。
+- 實測（RTX 4060 8 GB）：3.5–5 分鐘的歌 ASR 約 30–100 秒（第一首含模型載入），有 `asr.json` 快取時整理歌詞不到 1 秒；A4 整體約 40–70 秒。
 - 上表 A3 是只讀 no_vocals 的時間。預設 `--chord-source stems` 要讀四個分軌、多做一次 HPSS／CQT／NMF，實測約 1.9 倍（7 分 23 秒的歌 26 → 50 秒、
   另一首 17 → 31 秒，量測時機器同時在跑其他工作）；htdemucs_6s 分離若還沒有快取，也改算在 A3（原本算在 A5）。
 - 首次執行另需下載約 4.5 GB 模型。
