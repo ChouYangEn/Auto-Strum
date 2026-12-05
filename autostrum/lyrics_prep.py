@@ -42,6 +42,12 @@ BARE_SECTION = re.compile(rf"^[\(（\[【]?\s*({SECTION_WORD}\s*[\d一二三四�
 TITLE_BRACKETS = re.compile(r"[《【「『〈].*?[》】」』〉]")
 DATE_LIKE = re.compile(r"\d{4}\s*[/.\-年]\s*\d{1,2}|\d{1,2}\s*[/.\-月]\s*\d{1,2}")
 MAX_LINE_UNITS = 40  # longer "lines" are prose (a paragraph of the description), not lyrics
+LINK = re.compile(r"https?://|www\.")
+EMOJI_LEAD = re.compile("^[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF]")  # "❤️奉獻…", "🎧 專輯"
+PROSE_END = re.compile(r"[，、,]$")  # "歡迎追蹤，" - a sentence that goes on in the next line
+PROSE_SENTENCE = re.compile(r"[，,].*[。！!？?]|[。！!？?].*[，,]")  # comma AND full stop: a sentence, not a lyric
+PROSE_SENTENCE_UNITS = 10  # ... when it is this long (a short "哈利路亞，讚美主！" is a lyric)
+MAX_HEADER_LEN = 12  # a [bracketed] line longer than this (and not a section word) is a title, not a header
 
 
 def _line_lang(line: str) -> str | None:
@@ -58,23 +64,48 @@ def _keep_line(line: str, lang: str, script: str) -> bool:
     return True
 
 
-def _strip_title(title: str | None) -> str:
-    """The title without the bracketed song name and decorations, for matching header lines."""
+_DECOR = re.compile(r"[\s\(\)（）\[\]【】《》「」『』〈〉\-~～|｜/／,，.。!！?？:：]+")
+
+
+def _core(text: str) -> str:
+    """Text without spaces, brackets and punctuation, for comparing a line with the title."""
+    return _DECOR.sub("", text)
+
+
+def _title_cores(title: str | None) -> list[str]:
+    """The title as a whole and without its 《bracketed song name》 (channels decorate: 溫暖好聽~《歌名》祝…)."""
     if not title:
-        return ""
-    t = TITLE_BRACKETS.sub("", title)
-    return re.sub(r"[\s\(\)（）\[\]【】\-~～|｜/／,，.。!！?？:：]+", "", t)
+        return []
+    cores = [_core(title), _core(TITLE_BRACKETS.sub("", title))]
+    return [c for c in dict.fromkeys(cores) if c]
 
 
 def _is_title(line: str, title: str | None) -> bool:
-    """Lines that name the song: wrapped in 《》【】「」, or (most of) the channel's title line."""
+    """Lines that name the song: wrapped in 《》【】「」, equal to the video title, or most of it."""
     cjk = CJK_RE.findall(line)
     inside = CJK_RE.findall("".join(TITLE_BRACKETS.findall(line)))
     if cjk and len(inside) >= 0.6 * len(cjk):
         return True
-    core = re.sub(r"[\s\(\)（）\[\]【】\-~～|｜/／,，.。!！?？:：]+", "", line)
-    t = _strip_title(title)
-    return bool(t) and len(core) >= 6 and (core == t or (len(core) >= 0.8 * len(t) and core in t))
+    core = _core(line)
+    for t in _title_cores(title):
+        if core == t or (len(core) >= 6 and len(core) >= 0.8 * len(t) and core in t):
+            return True
+    return False
+
+
+def is_section_header(line: str, title: str | None = None) -> str | None:
+    """The section name when a [bracketed] / 【bracketed】 line is a section header, else None. A bracketed
+    line is a header when it names a section (Verse, 副歌 ...) or is short and not the song's title; a
+    【歌名 Song Title】 line above the lyrics is a title line (align.parse_lyrics would make it a section)."""
+    m = SECTION_RE.match(line)
+    if not m:
+        return None
+    name = m.group(1).strip()
+    if re.search(SECTION_WORD, name, re.I):
+        return name
+    if _is_title(name, title) or len(name) > MAX_HEADER_LEN:
+        return None
+    return name
 
 
 def _section_name(m: re.Match) -> str:
@@ -89,17 +120,28 @@ def clean_lyrics(text: str, lang: str = "auto", title: str | None = None):
 
     Lines without a [Section] header get section=None; `stanza` numbers blank-line separated blocks
     (section headers also start a new stanza). lang "auto": Chinese when there are >= 3 Chinese lines, else
-    the most common script, and the language of those lines (autostrum.languages.detect)."""
+    the most common script, and the language of those lines (autostrum.languages.detect).
+    Dropped: links and the lines right next to them (shop / social prose), credits, dates, emoji-led lines,
+    prose (a long sentence with comma and full stop, a line ending in a comma, > MAX_LINE_UNITS units),
+    bare section names (-> sections), title lines (《歌名》, the video title) and other-language lines.
+    A line equal to the title is kept when it stands among lyric lines (a lyric that IS the song name)."""
     raw_lines = [l.strip() for l in text.replace("\r", "").split("\n")]
+    n = len(raw_lines)
+    link = [bool(LINK.search(l)) for l in raw_lines]
 
-    def junk(l):
-        return (SECTION_RE.match(l) or BARE_SECTION.match(l) or JUNK.search(l) or CREDIT.search(l)
-                or DATE_LIKE.search(l) or len(UNIT_RE.findall(l)) > MAX_LINE_UNITS)
+    def junk(i, l):
+        if (SECTION_RE.match(l) or BARE_SECTION.match(l) or JUNK.search(l) or CREDIT.search(l)
+                or DATE_LIKE.search(l) or EMOJI_LEAD.match(l) or PROSE_END.search(l)):
+            return True
+        n_units = len(UNIT_RE.findall(l))
+        if n_units > MAX_LINE_UNITS or (n_units >= PROSE_SENTENCE_UNITS and PROSE_SENTENCE.search(l)):
+            return True
+        return (i > 0 and link[i - 1]) or (i + 1 < n and link[i + 1])  # the caption of a link
 
     if lang == "auto":
         counts, by_script = {}, {}
-        for l in raw_lines:
-            if l and not junk(l) and not _is_title(l, title):
+        for i, l in enumerate(raw_lines):
+            if l and not junk(i, l) and not _is_title(l, title):
                 lg = _line_lang(l)
                 if lg:
                     counts[lg] = counts.get(lg, 0) + 1
@@ -107,25 +149,45 @@ def clean_lyrics(text: str, lang: str = "auto", title: str | None = None):
         script = "zh" if counts.get("zh", 0) >= 3 else max(counts, key=counts.get) if counts else "zh"
         lang = script if script in ("zh", "ja", "ko") else languages.detect("\n".join(by_script.get(script, [])))
     script = languages.script_of(lang)
-    out, section, stanza, seen_in_stanza = [], None, 0, False
-    for l in raw_lines:
+    cands, section, stanza, seen_in_stanza = [], None, 0, False
+    for i, l in enumerate(raw_lines):
         if not l:
             if seen_in_stanza:
                 stanza += 1
                 seen_in_stanza = False
             continue
-        m = SECTION_RE.match(l) or BARE_SECTION.match(l)
-        if m:
-            name = m.group(1).strip() if m.re is SECTION_RE else _section_name(m)
-            if seen_in_stanza:
-                stanza += 1
-                seen_in_stanza = False
-            section = name or None
+        if SECTION_RE.match(l):
+            name = is_section_header(l, title)
+            if name is None:
+                continue  # a 【song title】 line, not a header
+        else:
+            m = BARE_SECTION.match(l)
+            name = _section_name(m) if m else None
+            if m is None:
+                if junk(i, l) or not _keep_line(l, lang, script):
+                    continue
+                cands.append({"line": re.sub(r"\s+", " ", l), "section": section, "stanza": stanza,
+                              "title": _is_title(l, title)})
+                seen_in_stanza = True
+                continue
+        if seen_in_stanza:
+            stanza += 1
+            seen_in_stanza = False
+        section = name or None
+    # title lines: dropped above the lyrics, and when alone in their stanza; kept among lyric lines
+    lyric_in_stanza = {}
+    for c in cands:
+        if not c["title"]:
+            lyric_in_stanza[c["stanza"]] = lyric_in_stanza.get(c["stanza"], 0) + 1
+    out, seen_lyric = [], False
+    for c in cands:
+        if c["title"] and (not seen_lyric or not lyric_in_stanza.get(c["stanza"])):
             continue
-        if junk(l) or _is_title(l, title) or not _keep_line(l, lang, script):
-            continue
-        out.append({"line": re.sub(r"\s+", " ", l), "section": section, "stanza": stanza})
-        seen_in_stanza = True
+        seen_lyric = True
+        out.append({"line": c["line"], "section": c["section"], "stanza": c["stanza"]})
+    renum = {k: i for i, k in enumerate(dict.fromkeys(o["stanza"] for o in out))}
+    for o in out:
+        o["stanza"] = renum[o["stanza"]]
     _regroup_single_line_stanzas(out)
     return lang, out
 
@@ -134,11 +196,11 @@ def needs_arrangement(text: str, title: str | None = None) -> bool:
     """analyze.py --arrange auto: True unless the text already is an arranged lyrics.txt, i.e. it has
     [Section] headers and every other line is a lyric line clean_lyrics() keeps (nothing to drop)."""
     raw = [l.strip() for l in text.splitlines() if l.strip()]
-    if not any(SECTION_RE.match(l) for l in raw):
+    if not any(is_section_header(l, title) for l in raw):
         return True
     _, lines = clean_lyrics(text, "auto", title)
     kept = {l["line"] for l in lines}
-    return any(re.sub(r"\s+", " ", l) not in kept for l in raw if not SECTION_RE.match(l))
+    return any(re.sub(r"\s+", " ", l) not in kept for l in raw if not is_section_header(l, title))
 
 
 def _regroup_single_line_stanzas(lines, block=4):
@@ -154,7 +216,7 @@ def _regroup_single_line_stanzas(lines, block=4):
     k, run, prev = 0, 0, None
     for l in lines:
         key = l["section"]
-        if prev is not None and (key != prev or run >= block):
+        if run and (key != prev or run >= block):  # run == 0 only before the first line
             k += 1
             run = 0
         l["stanza"], prev = k, key
@@ -178,18 +240,24 @@ def _units(text: str, lang: str):
     return [norm_unit(m.group(0), lang) for m in UNIT_RE.finditer(text)]
 
 
+WORD_GAP_MAX = 2.0  # seconds of silence between two words of one ASR segment that cannot be real
+
+
 def asr_unit_stream(segments, lang):
     """ASR segments -> ([normalised unit], [time of each unit]). Word timestamps when the backend gave them,
     else spread linearly inside the segment."""
     units, times = [], []
     for sg in segments:
-        words = sg.get("words") or []
+        words = [w for w in (sg.get("words") or []) if _units(w["word"], lang)]
         if words:
-            for w in words:
+            for k, w in enumerate(words):
                 wu = _units(w["word"], lang)
-                if not wu:
-                    continue
                 a, b = float(w["start"]), max(float(w["end"]), float(w["start"]) + 0.05)
+                if k + 1 < len(words) and float(words[k + 1]["start"]) - b > WORD_GAP_MAX:
+                    # Whisper pins the first word of a segment that starts with a long interlude to the
+                    # segment start (34 s before the singing): a word is sung right before the next one
+                    b = float(words[k + 1]["start"])
+                    a = b - min(b - a, 0.6)
                 for i, u in enumerate(wu):
                     units.append(u)
                     times.append(a + (b - a) * i / len(wu))
@@ -259,8 +327,13 @@ def _occurrences(line_units, a_units, sim_cache, min_norm, min_match):
     return kept
 
 
-def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45):
-    """lines: [{"line", "section", "stanza"}] (text order); asr_units: normalised ASR unit stream.
+SECONDS_PER_UNIT = 0.3  # a sung syllable / word takes at least this long: room for unheard lines by time
+
+
+def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45, asr_times=None):
+    """lines: [{"line", "section", "stanza"}] (text order); asr_units: normalised ASR unit stream;
+    asr_times: the time of each unit (optional: then a gap between two anchored lines also counts as room
+    for the unheard lines between them when it is long enough in seconds, not only in ASR units).
 
     Returns (sung, dropped): sung = [{"line", "section", "stanza", "src": text index,
     "asr": (a_start, a_end) | None}] in the order they are heard (repeats included), dropped = text
@@ -318,36 +391,49 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45):
     def need(idx):
         return sum(sizes[i] for i in idx)
 
-    def room(a, b):
-        return max(0, b - a)
+    def seconds(u0, u1):
+        """Time between ASR unit u0 (exclusive end) and unit u1, when times are known."""
+        if asr_times is None or u1 >= len(asr_times) or u0 <= 0:
+            return 0.0
+        return max(0.0, asr_times[u1] - asr_times[min(u0, len(asr_times)) - 1])
+
+    def fits(idx, gap_units, gap_s):
+        """The lines of idx that fit into a gap of gap_units ASR units / gap_s seconds: all of them, else the
+        short ones alone (they never anchor themselves, so an unheard long neighbour must not sink them)."""
+        if not idx or len(idx) > 4:
+            return []
+        for cand in (idx, [i for i in idx if sizes[i] < 4]):
+            if cand and (gap_units >= 0.4 * need(cand) or gap_s >= SECONDS_PER_UNIT * need(cand)):
+                return cand
+        return []
 
     filled = []
     first = seq[0]
     lead = [i for i in range(first["src"]) if lines[i]["stanza"] == lines[first["src"]]["stanza"]]
-    if lead and len(lead) <= 4 and room(0, first["asr"][0]) >= 0.4 * need(lead):
-        filled += [{"src": i, "asr": None} for i in lead]
+    filled += [{"src": i, "asr": None} for i in fits(lead, first["asr"][0], 0.0)]  # the intro is no evidence
     for a, b in zip(seq, seq[1:] + [None]):
         filled.append(a)
         ia = a["src"]
         if b is None:
             tail = [i for i in range(ia + 1, n_lines) if lines[i]["stanza"] == lines[ia]["stanza"]]
-            if tail and len(tail) <= 4 and room(a["asr"][1], len(asr_units)) >= 0.4 * need(tail):
-                filled += [{"src": i, "asr": None} for i in tail]
+            filled += [{"src": i, "asr": None} for i in fits(tail, len(asr_units) - a["asr"][1], 0.0)]
             break
         ib = b["src"]
-        gap_units = room(a["asr"][1], b["asr"][0])
+        gap_units = max(0, b["asr"][0] - a["asr"][1])
+        gap_s = seconds(a["asr"][1], b["asr"][0])
         if ib > ia + 1:
             between = list(range(ia + 1, ib))
-            if len(between) <= 4 and gap_units >= 0.4 * need(between):
-                filled += [{"src": i, "asr": None} for i in between]
+            filled += [{"src": i, "asr": None} for i in fits(between, gap_units, gap_s)]
         elif ib <= ia:  # a jump back: finish a's stanza, then start b's stanza from its top
             tail = [i for i in range(ia + 1, n_lines) if lines[i]["stanza"] == lines[ia]["stanza"]]
             head = [i for i in range(ib) if lines[i]["stanza"] == lines[ib]["stanza"]]
-            if len(tail) <= 3 and gap_units >= 0.4 * need(tail):
-                filled += [{"src": i, "asr": None} for i in tail]
-                gap_units -= need(tail)
-            if len(head) <= 3 and gap_units >= 0.4 * need(head):
-                filled += [{"src": i, "asr": None} for i in head]
+            got = fits(tail[:3], gap_units, gap_s) if len(tail) <= 3 else []
+            filled += [{"src": i, "asr": None} for i in got]
+            if got:
+                gap_units -= need(got)
+                gap_s -= SECONDS_PER_UNIT * need(got)
+            if len(head) <= 3:
+                filled += [{"src": i, "asr": None} for i in fits(head, gap_units, gap_s)]
     used = {f["src"] for f in filled}
     dropped = [i for i in range(n_lines) if i not in used]
     sung = [dict(lines[f["src"]], src=f["src"], asr=f["asr"]) for f in filled]
@@ -355,23 +441,31 @@ def arrange_lines(lines, asr_units, lang, log=print, min_norm=0.45):
 
 
 def name_sections(stanzas, seq):
-    """stanzas: list (index = stanza id) of {"name"}; seq: [(stanza_idx, ...)] occurrences in order."""
+    """stanzas: list (index = stanza id) of {"name"}; seq: [(stanza_idx, ...)] occurrences in order.
+
+    User names are kept. Of the unnamed stanzas the most repeated one is the Chorus (ties: the one sung twice
+    in a row, else the later one - V1 V2 C V1 V2 C C), the ones before it Verse 1, 2 ...; a new stanza after
+    the chorus is another Verse when the chorus follows it again within the first two thirds of the song
+    (V1 C V2 C B C), else the Bridge."""
     counts = {}
     for k, *_ in seq:
         counts[k] = counts.get(k, 0) + 1
     names = {k: s["name"] for k, s in enumerate(stanzas) if s.get("name")}
-    unnamed = [k for k in dict.fromkeys(k for k, *_ in seq) if k not in names]
-    chorus = max(unnamed, key=lambda k: (counts[k], -unnamed.index(k))) if unnamed else None
+    order = list(dict.fromkeys(k for k, *_ in seq))
+    unnamed = [k for k in order if k not in names]
+    ids = [k for k, *_ in seq]
+    twice = {k for a, k in zip(ids, ids[1:]) if a == k}
+    chorus = max(unnamed, key=lambda k: (counts[k], k in twice, order.index(k))) if unnamed else None
     if chorus is not None and counts[chorus] < 2:
         chorus = None
-    first_chorus = next((i for i, (k, *_) in enumerate(seq) if k == chorus), len(seq))
+    first_chorus = ids.index(chorus) if chorus in ids else len(ids)
     v = b = 0
-    for i, (k, *_) in enumerate(seq):
+    for i, k in enumerate(ids):
         if k in names:
             continue
         if k == chorus:
             names[k] = "Chorus"
-        elif i < first_chorus:
+        elif i < first_chorus or (chorus in ids[i + 1:] and i < 2 * len(ids) / 3):
             v += 1
             names[k] = f"Verse {v}"
         else:
@@ -392,7 +486,7 @@ def label_sections(lines, sung):
             stanzas[l["stanza"]]["name"] = l["section"]
     seq = []
     for s in sung:
-        if not seq or seq[-1][0] != s["stanza"] or s["src"] <= seq[-1][1]:
+        if not seq or seq[-1][0] != s["stanza"] or s["src"] < seq[-1][1]:  # the same line again: no new block
             seq.append([s["stanza"], s["src"]])
         else:
             seq[-1][1] = s["src"]
@@ -408,7 +502,8 @@ def arrangement_report(lines, sung, dropped) -> list[str]:
     order, last = [], None
     for s in sung:
         if s.get("occ") != last:
-            order.append(s["section"])
+            if not order or order[-1] != s["section"]:  # two stanzas under one user header: one name
+                order.append(s["section"])
             last = s.get("occ")
     msgs.append("sung order: " + " → ".join(order))
     if dropped:
@@ -437,7 +532,7 @@ def arrange_lyrics(raw_text: str, asr_segments, lang: str = "auto", title: str |
     if not lines:
         raise ValueError("沒有找到歌詞行（請確認貼上的文字含有歌詞）")
     units, times = asr_unit_stream(asr_segments, lang)
-    sung, dropped = arrange_lines(lines, units, lang, log=log)
+    sung, dropped = arrange_lines(lines, units, lang, log=log, asr_times=times)
     if not sung:
         log("  could not locate any line in the recording; keeping the given order")
         sung = [dict(l, src=i, asr=None) for i, l in enumerate(lines)]
