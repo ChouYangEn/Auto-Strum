@@ -64,7 +64,9 @@ python analyze.py song.mp3 lyrics.txt
 #   --no-chords            先不做和弦（最小可用版：A1→A2→A4）
 #   --lang zh|en|ja|ko|es|fr|de|…   預設依歌詞文字自動判斷（支援的語言與授權見 docs/licensing.md#語音模型）
 #   --asr-model large-v3   用來找句子位置的 Whisper 模型（可改 medium 省時間）
-#   --no-asr               不跑 ASR，直接整首 forced alignment
+#   --no-asr               不跑 ASR，直接整首 forced alignment（也不整理歌詞）
+#   --arrange auto|on|off  先用語音辨識把貼上的原文（可含歌名、詞曲、翻譯、每段只列一次）清乾淨並排成演唱順序，寫回 lyrics.txt（原文留在 .lyrics.raw.txt）；
+#                          auto（預設）＝已有 [段落] 標頭且沒有要清的行時不整理
 #   --min-confidence 0.25  行信心（0–1）低於此值 → 內插並標 uncertain
 #   --beat-backend / --chord-backend   強制指定 backend
 #   --chord-source mix     和弦只讀 no_vocals（舊行為；預設 stems 讀吉他／鋼琴／其他／bass 分軌）
@@ -144,7 +146,7 @@ python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000
 
 ```bash
 # 多語影片說明 → 依演唱順序排好的歌詞（會順便做人聲分離與語音辨識，結果快取給分析用）
-python tools/prepare_lyrics.py library/<id>/<id>.mp3 description.txt -o library/<id>/<id>.lyrics.txt
+python tools/prepare_lyrics.py library/<id>/<id>.mp3 description.txt -o library/<id>/<id>.lyrics.txt --title "歌名"
 # 參考解答（Chordify 和弦格 HTML 或 "| Bb | Cm7 F |" 小節文字）→ 乾淨的 JSON
 python tools/answer_clean.py music_answer -o library/<id>/<id>.reference.json
 # 分析結果 vs 參考解答：每拍正確率 + 逐小節對照

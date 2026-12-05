@@ -63,6 +63,11 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 分析會先整理歌詞（`analyze.py --arrange auto|on|off`，預設 `auto`）：貼上的文字可以直接是 YouTube 說明欄——歌名、詞曲／製作名單、©／CCLI、英文翻譯行、
+  連結與旁邊的說明文字、`Verse1`／`副歌` 這類光禿的段名都會清掉；每一行在人聲的語音辨識逐字稿裡找出所有唱到的地方，依實際演唱順序排列（說明欄每段只列一次、
+  歌裡重複三次就列三次），沒聽到的行刪掉並在記錄寫出，不再硬配。整理後的歌詞寫回 `<slug>.lyrics.txt`（原文留在 `<slug>.lyrics.raw.txt`），工作區分析完看到的就是排好的歌詞；
+  已有 `[段落]` 標頭且沒有要清的行時不再整理（重跑不會改動）。對齊改用每行在逐字稿裡的時間範圍當時間窗。`tools/prepare_lyrics.py --title`、`tests/lyrics_prep_unit.py`
+- 歌詞語音辨識改直接用 faster-whisper（內建 Silero VAD 權重、逐字時間、`condition_on_previous_text=False`），不再經 WhisperX 的 ASR 路徑
 - 法、德、西、義的歌詞對齊改用 Apache-2.0 的 `jonatasgrosman/wav2vec2-large-xlsr-53-*`（WhisperX 預設的 VoxPopuli 模型是 CC BY-NC 4.0）；沒有寬鬆授權模型的語言（越南、丹麥、希伯來、克羅埃西亞、印地、泰）在分離人聲前就停下並說明原因
 - 斷詞支援越南語聲調字母、希臘、西里爾、希伯來、阿拉伯、印度系文字；韓文同一個詞的音節之間不再放詞分隔符號；不在模型字彙裡的字母改用分解後的字母（é → e、한 → 字母）
 - 匯出頁樂譜分頁預設 PDF；存回或上傳的 timeline 會檢查刷法與段落欄位，不合格回 400
@@ -95,6 +100,10 @@
 - 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
 
 ### Fixed
+- 歌詞對齊整首亂掉：WhisperX 的 ASR 每次執行都從 GitHub 下載 Silero VAD，連不上時卡約五分鐘後失敗，對齊卻「沒有時間窗」地繼續，加上貼上的說明欄把製作名單當歌詞、
+  一句歌詞拉過整段間奏。現在 ASR 不連 GitHub（離線可跑），歌詞先整理再對齊（見 Changed）
+- 歌詞整理：每行後都空一行的說明欄不再被當成一大段；與影片標題相同的行、《歌名》行、【歌名 Title】行不是歌詞也不是段落標頭（歌名本身也是歌詞的那一行仍保留）；
+  Whisper 把長間奏後第一個字的時間釘在段落開頭（差 30 秒）的情況已修正
 - 載入帶 `edited` 標記的 timeline 不再一開頁就出現離開提示；刷法 UI 的 E2E 改為資料驅動，可直接跑 `analyze.py` 的輸出
 - 人聲／吉他分離固定亂數種子：同一首歌重新分析結果相同，`evaluate.py` 可重現（不讓既有快取失效）
 - 4/4 拍一小節只出現三個刷法：`autostrum/beats.py` 改以動態規劃整理拍點（補漏拍、刪重複拍與半拍、兩倍速段落拉回主拍）並同時決定小節位置。
