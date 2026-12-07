@@ -33,9 +33,11 @@
 | 安裝包（Inno Setup＋內嵌 Python、設定頁、自我檢查、關於頁） | `feat/packaging` | （已移除） | Opus xhigh | 已合併（a3e2ffb）；GPU／CPU 安裝環境逐一 import、分析實跑、解除安裝都通過 | 2026-12-07 | |
 | 安裝包文件（packaging.md、api.md setup 端點、security.md 頁面數、licensing.md）＋ `prepare_lyrics.py --asr-model` | `docs/packaging` | （已移除） | Opus high | 已合併（5841af4） | 2026-12-07 | |
 | 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | （已移除） | Opus xhigh | 已合併 | 2026-12-07 | |
-| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis` | Opus xhigh | 進行中（從 main `6f8f3ac` 開工，先校正規劃書對 `6ad5aeb..main`） | 2026-12-07 | |
+| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | （已移除） | Opus xhigh | 已合併（9cff961）；CP-A 六項通過，信心 AUC 0.81、錯誤率比 6.0、標示 6% | 2026-12-07 | |
+| 第三輪：分析開關 UI（首頁步驟 3、download.html） | `feat/analysis-toggle` | `../chord_catcher-analysis-toggle` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 第三輪：不確定顏色 UI（播放器、歌譜頁、樂譜匯出 `mark_unsure`） | `feat/unsure-ui` | `../chord_catcher-unsure-ui` | Opus xhigh | 進行中 | 2026-12-07 | |
 | 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中（同上） | 2026-12-07 | 與上一列平行 |
-| 第三輪：分析開關 UI／不確定顏色／鋼琴譜匯出／安裝包補依賴 | `feat/analysis-toggle`、`feat/unsure-ui`、`feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等兩條 core |
+| 第三輪：鋼琴譜匯出／安裝包補依賴 | `feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等 core/melody |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |

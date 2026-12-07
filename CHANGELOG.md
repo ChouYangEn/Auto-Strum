@@ -8,6 +8,9 @@
 ## [Unreleased]
 
 ### Added
+- 和弦信心：builtin 和弦辨識的每個和弦附 `bars[i].chord_changes[j].conf`（0–1；沒有 `conf` ＝確定），低於 `CHORD_LOW` 0.45 時另附第二名 `alt`；timeline 加 `analysis.chord_confidence: 1`。
+  辨識結果本身不變。校正資料 21 首（《主我神》參考解答＋合成歌）合計 6389 拍：低信心組錯誤率是其餘的 6.0 倍、AUC 0.81、標示 6%。`tests/chord_bench.py --source/--conf`、`evaluate.py` 的 `[chord conf]` 段落
+- 分析開關後端：`POST /api/analyze {"strum": true|false}`（預設 false，非布林 400）；`GET /api/song/<slug>` 回 `has_strum`；進度條加 `[A5]` 階段
 - Windows 安裝包 `AutoStrum-Setup-x.y.z.exe`（約 16 MB，Inno Setup＋內嵌 Python 3.11，免系統管理員）：啟動器小視窗（`launcher.pyw`，寫 `logs\launcher.log`、可開記錄檔）、
   首次設定頁 `setup.html`（依顯示卡選 CPU 或 NVIDIA 版，下載約 4／7 GB，可續傳取消；缺 Microsoft Visual C++ 執行階段時先停下並附官方連結）、
   安裝後自我檢查 `tools/selfcheck.py`（逐一 import、ffmpeg、PyTorch／CUDA、每個模型離線載入實跑，沒通過不算安裝完成、設定頁列出原因、可重新檢查）、
@@ -73,6 +76,8 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- `analyze.py --strum-analysis` 預設改 `off`（伺服器一律明確帶旗標）：off 時和弦讀 no_vocals、timeline 沒有任何刷法欄位，`.lrc`／`.ass`／`.mst` 與加入 A5 前逐位元組相同；`tests/strum_bench.py` 明確帶 on
+- 和弦快取依來源分檔：`chords.json`（no_vocals）／`chords.stems.json`（分軌），開關來回切換不重算（chords.py 改了，舊快取會失效一次）
 - 和弦譜預設改為「好讀」：`analyze.py --chord-complexity simple|full`（預設 `simple`，只影響內建 `builtin`；timeline 記在 `analysis.chord_complexity`，`chords.json` 快取鍵包含它）。
   原本一首四個和弦的敬拜歌會出現 30–60 種和弦（`F#7/E`、`Bmaj7/F#`、`D#sus4/A`…）且每小節換好幾次；`simple` 換和弦懲罰加大（不再有短於一拍的和弦）、
   maj7／m7（七音常是三度的三次諧波殘留）、屬七、sus 與 slash 要有明確證據（大三和弦的第一轉位 D/F# 例外）、偏好局部調性（約 40 秒滑動視窗，轉調段落用自己的調）
@@ -118,6 +123,7 @@
 - 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
 
 ### Fixed
+- 同樣的歌詞再按一次分析時不再重寫 `lyrics.txt`、不刪 `.lyrics.raw.txt`，A4 對齊命中快取（以前每次都重跑，無顯卡約 100 秒）
 - 分析記錄不再把沒安裝的選用 backend（madmom／vamp／autochord 的 `ModuleNotFoundError`）顯示成錯誤，改寫成「選用的 X 沒有安裝，改用其他方法；這不是錯誤」（原文進伺服器記錄）
 - 語言選「自動判斷」時按分析或整理歌詞回 400「不支援這個語言」
 - 歌詞對齊整首亂掉：WhisperX 的 ASR 每次執行都從 GitHub 下載 Silero VAD，連不上時卡約五分鐘後失敗，對齊卻「沒有時間窗」地繼續，加上貼上的說明欄把製作名單當歌詞、
