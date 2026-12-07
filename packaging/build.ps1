@@ -110,9 +110,13 @@ foreach ($d in "autostrum", "tools") {
   }
 }
 Copy-Item (Join-Path $Pack "autostrum.ico") (Join-Path $App "packaging\autostrum.ico")
-# third-party files the pages load (vendor\<name>\ with LICENSE.txt + VERSION.txt, docs/licensing.md), as is
+# third-party files the pages and exporters load (vendor\<name>\ with LICENSE.txt + VERSION.txt, docs/licensing.md),
+# as is; make_notices.py below checks them against the sha256 in their VERSION.txt
 $Vendor = Join-Path $Root "vendor"
-if (-not (Test-Path (Join-Path $Vendor "signalsmith-stretch\SignalsmithStretch.mjs"))) { throw "vendor\ is missing (the player's pitch shifter)" }
+foreach ($f in "signalsmith-stretch\SignalsmithStretch.mjs",              # the player's pitch shifter
+               "opensheetmusicdisplay\opensheetmusicdisplay.min.js") {    # the score export (OSMD)
+  if (-not (Test-Path (Join-Path $Vendor $f))) { throw "vendor\$f is missing" }
+}
 Copy-Item -Recurse $Vendor (Join-Path $App "vendor")
 Copy-Item (Join-Path $Root "LICENSE.md") (Join-Path $Stage "LICENSE.md")
 $dirty = $null
