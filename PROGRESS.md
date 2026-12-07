@@ -33,8 +33,8 @@
 | 安裝包（Inno Setup＋內嵌 Python、設定頁、自我檢查、關於頁） | `feat/packaging` | （已移除） | Opus xhigh | 已合併（a3e2ffb）；GPU／CPU 安裝環境逐一 import、分析實跑、解除安裝都通過 | 2026-12-07 | |
 | 安裝包文件（packaging.md、api.md setup 端點、security.md 頁面數、licensing.md）＋ `prepare_lyrics.py --asr-model` | `docs/packaging` | `../chord_catcher-docs-packaging` | Opus high | 進行中 | 2026-12-07 | |
 | 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | （已移除） | Opus xhigh | 已合併 | 2026-12-07 | |
-| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 等 packaging、thumbnails（server.py） |
-| 第三輪：主旋律核心 | `core/melody` | `../chord_catcher-melody`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 可與上一列平行 |
+| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis` | Opus xhigh | 進行中（從 main `6f8f3ac` 開工，先校正規劃書對 `6ad5aeb..main`） | 2026-12-07 | |
+| 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中（同上） | 2026-12-07 | 與上一列平行 |
 | 第三輪：分析開關 UI／不確定顏色／鋼琴譜匯出／安裝包補依賴 | `feat/analysis-toggle`、`feat/unsure-ui`、`feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等兩條 core |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
@@ -94,6 +94,8 @@
 - 合成測試歌的和弦準確率在不同分支間落在 78–87%，疑似 demucs 分離的隨機性（測試平台也觀察到分離捕獲比例浮動）；之後考慮固定分離亂數種子，讓 evaluate.py 可重現。
 
 - 2026-12-02 協調者在共用 venv 安裝 python-pptx 1.0.2（MIT），供 PPTX 匯出；`requirements.txt` 由 export-lyrics 軌補上。
+- 2026-12-07 協調者在共用 venv 安裝 music21 10.5.2（BSD-3，**只給 core/melody 的測試解析 MusicXML**，不進 requirements.txt、不進安裝包）；它帶入 chardet 7.7.0（LGPL-2.1）、jsonpickle（BSD）、more-itertools（MIT）、webcolors（BSD），都只在開發 venv。
+- 2026-12-07 安裝包 agent 建置時列出待人工確認的授權：lameenc（LGPL-3.0）、soxr（LGPL-2.1）以 pip 套件動態使用、未修改；pyannote-*、sphn、torchcodec 在 PyPI 沒標授權（`packaging/licenses.json` 手填）。`docs/packaging` 軌寫進 licensing.md。
 - export-core agent 曾執行範圍過廣的 `taskkill /IM python.exe`（約 12:25），可能誤關當時其他 Python 行程（含使用者的 start.bat 伺服器）。
 
 - hotfix/deps 留下的小問題：lock 檔只在 Win11 + Python 3.11 驗證；是否加 `hf_xet` 加速 HF 下載未定（打包軌道再評估）。
