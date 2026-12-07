@@ -746,6 +746,9 @@ def lyrics_prep_job(slug: str, raw: str, lang: str = "auto", title: str | None =
                "--work-dir", str(work), f"--lang={lang}"]
         if title:
             cmd.append(f"--title={title}")  # "=" form: a title starting with "-" is not read as an option
+        asr = paths.load_settings().get("asr_model") if paths.is_installed() else None
+        if asr in SETUP.ASR_MODELS:  # installed version: the same Whisper size as analyze_job (shared asr.json)
+            cmd.append(f"--asr-model={asr}")
         job["progress"] = 0.02
         which = "自動判斷語言" if lang == "auto" else languages.name(lang)
         job_log(job, f"整理歌詞（{which}）：擷取歌詞行，並用語音辨識排出實際演唱順序 …")

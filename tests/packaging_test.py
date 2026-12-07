@@ -13,8 +13,8 @@
     this interpreter): result kept in selfcheck.json, tracebacks only in setup.log, stale after a change
   - tools/fetch_models.py: model selection, cache detection (HF / torch hub checkpoints), resumable
     download against a local HTTP server (interrupted transfer, server ignoring Range, bad hash)
-  - server.py: static whitelist has setup.html / about.html, analyze uses the Whisper size from
-    settings.json in installed mode only, lang "auto" / missing = automatic
+  - server.py: static whitelist has setup.html / about.html, analyze and 整理歌詞 (prepare_lyrics) use
+    the Whisper size from settings.json in installed mode only, lang "auto" / missing = automatic
   - launcher.pyw --stop: no run file -> nothing to do; never ends a process that is not ours
 """
 from __future__ import annotations
@@ -412,13 +412,26 @@ def analyze_cmd():
     return seen[0]
 
 
+def lyrics_cmd():
+    seen.clear()
+    job = {"id": "l", "progress": 0.0, "log": __import__("collections").deque()}
+    try:
+        server.lyrics_prep_job("abc", "歌詞")(job)
+    except server.JobError:
+        pass  # the stand-in run_proc writes no result
+    return seen[0]
+
+
 check("dev: analyze has no --asr-model", not any(a.startswith("--asr-model") for a in analyze_cmd()))
+check("dev: prepare_lyrics has no --asr-model", not any(a.startswith("--asr-model") for a in lyrics_cmd()))
 os.environ["AUTOSTRUM_MODE"] = "installed"
 paths.settings_path().parent.mkdir(parents=True, exist_ok=True)
 paths.settings_path().write_text('{"asr_model": "medium"}', encoding="utf-8")
 check("installed: --asr-model=medium from settings.json", "--asr-model=medium" in analyze_cmd())
+check("installed: prepare_lyrics gets the same --asr-model=medium", "--asr-model=medium" in lyrics_cmd())
 paths.settings_path().write_text('{"asr_model": "--evil"}', encoding="utf-8")
-check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd()))
+check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd())
+      and not any(a.startswith("--asr-model") for a in lyrics_cmd()))
 os.environ.pop("AUTOSTRUM_MODE")
 job = {"id": "y", "progress": 0.0, "log": __import__("collections").deque()}
 server.run_proc = lambda job, cmd, on_line: [on_line(s) for s in (
