@@ -4,17 +4,23 @@
 
   - packaging/make_requirements.py: wheel tag filter, lock parsing with markers, hashed lines,
     dependency markers, license names from PyPI metadata, licenses to review
-  - packaging/make_notices.py: vendor/ licenses, the lock file's package list (a package added to the
-    lock file, e.g. swift-f0, appears without code changes; a stale licenses.json fails the build)
-  - autostrum/setup_api.py: component states, PyTorch variant, plan validation, hardware rules
+  - packaging/make_notices.py: vendor/ licenses (Signalsmith Stretch; OpenSheetMusicDisplay with VexFlow and
+    the bundle's own notice; a vendor file not matching its VERSION.txt sha256 fails the build), the lock
+    file's package list (a package added to the lock file, e.g. swift-f0, appears without code changes; a
+    stale licenses.json fails the build)
+  - autostrum/setup_api.py: component states, PyTorch variant, plan validation (english / strum), hardware rules
     (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
     (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare,
     every install ends with the self-check; the self-check itself (tools/selfcheck.py, base scope, in
-    this interpreter): result kept in selfcheck.json, tracebacks only in setup.log, stale after a change
-  - tools/fetch_models.py: model selection, cache detection (HF / torch hub checkpoints), resumable
-    download against a local HTTP server (interrupted transfer, server ignoring Range, bad hash)
+    this interpreter): result kept in selfcheck.json, tracebacks only in setup.log, stale after a change;
+    vendor files checked, swift_f0 / melody / score imports listed, torchfcpe optional (skipped);
+    htdemucs_6s optional: models_ok without it, downloaded only when the plan asks (strum)
+  - tools/fetch_models.py: model selection (htdemucs_6s only with strum), cache detection (HF / torch hub
+    checkpoints), resumable download against a local HTTP server (interrupted transfer, server ignoring
+    Range, bad hash)
   - server.py: static whitelist has setup.html / about.html, analyze and 整理歌詞 (prepare_lyrics) use
-    the Whisper size from settings.json in installed mode only, lang "auto" / missing = automatic
+    the Whisper size from settings.json in installed mode only, lang "auto" / missing = automatic; the
+    strum switch without htdemucs_6s: "first use downloads it" in the job log, offline one plain sentence
   - launcher.pyw --stop: no run file -> nothing to do; never ends a process that is not ours
 """
 from __future__ import annotations
@@ -123,7 +129,20 @@ txt = out.read_text(encoding="utf-8") if out.is_file() else ""
 check("notices written", rc == 0 and txt.startswith("AutoStrum 9.9.9"))
 check("notices: vendor/signalsmith-stretch with its MIT license and VERSION.txt",
       "app\\vendor\\signalsmith-stretch - LICENSE.txt" in txt and "MIT License" in txt and "1.3.2" in txt)
+check("notices: vendor/opensheetmusicdisplay: OSMD (BSD-3-Clause) + VexFlow (MIT) + the bundle's own notice",
+      "app\\vendor\\opensheetmusicdisplay - LICENSE.txt" in txt and "OpenSheetMusicDisplay 3.0.0\nLicense: BSD-3-Clause" in txt
+      and "VexFlow 1.2.93" in txt and "app\\vendor\\opensheetmusicdisplay - opensheetmusicdisplay.min.js.LICENSE.txt" in txt
+      and "JSZip v3.10.2" in txt and "opensheetmusicdisplay 3.0.0" in txt)
 check("notices: CPython license", "PSF LICENSE AGREEMENT" in txt and "Apache License" in txt)
+bad_vendor = TMP / "vendor copy"
+shutil.copytree(ROOT / "vendor", bad_vendor)
+with open(bad_vendor / "opensheetmusicdisplay" / "opensheetmusicdisplay.min.js", "ab") as fh:
+    fh.write(b"\n// changed\n")
+try:
+    MN.main([str(pyd), str(TMP / "notices2.txt"), "--vendor", str(bad_vendor)])
+    check("vendor file differing from its VERSION.txt sha256 -> build fails", False)
+except SystemExit as e:
+    check("vendor file differing from its VERSION.txt sha256 -> build fails", "opensheetmusicdisplay.min.js" in str(e), str(e))
 rows = {ln.split()[0]: ln.split()[1:] for ln in txt.splitlines() if ln.startswith("  ") and len(ln.split()) >= 3}
 check("notices: every locked package with version + license (swift-f0 added to the lock: listed)",
       rows.get("swift-f0") == ["0.3.0", "MIT"] and rows.get("python-pptx") == ["1.0.2", "MIT"]
@@ -173,12 +192,14 @@ h = hw("NVIDIA GeForce GTX 960|472.12|2048")
 check("old driver -> cpu, flagged", h["gpu"] is None and h["old_driver"] and h["recommend"]["variant"] == "cpu")
 hw("none")
 for body, want in [({"components": ["models"]}, {"components": ["models"], "variant": "cpu", "asr": "medium",
-                                                  "english": False}),
-                   ({"components": ["analysis", "models"], "asr": "large-v3", "english": True},
-                    {"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "large-v3", "english": True})]:
+                                                  "english": False, "strum": False}),
+                   ({"components": ["analysis", "models"], "asr": "large-v3", "english": True, "strum": True},
+                    {"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "large-v3", "english": True,
+                     "strum": True})]:
     check(f"plan {body}", S.parse_plan(body) == want, str(S.parse_plan(body)))
 for bad in [{}, {"components": "base"}, {"components": ["base"], "variant": "cu126"}, {"components": ["base"], "x": 1},
-            {"components": ["base"], "asr": "tiny"}, {"components": ["base"], "english": 1}]:
+            {"components": ["base"], "asr": "tiny"}, {"components": ["base"], "english": 1},
+            {"components": ["base"], "strum": "yes"}]:
     try:
         S.parse_plan(bad)
         check(f"plan rejects {bad}", False)
@@ -280,6 +301,23 @@ cs = S.check_status()
 check("self-check kept in selfcheck.json: items, not stale, base scope only", cs and cs["ok"] and not cs["stale"]
       and not cs["full"] and {c["id"] for c in cs["checks"]} >= {"import:yt_dlp", "import:imageio_ffmpeg", "import:pptx",
                                                               "native:ffmpeg"}, str(cs)[:300])
+check("self-check: vendor files (Signalsmith Stretch, OpenSheetMusicDisplay) match their VERSION.txt sha256",
+      {c["id"]: c["ok"] for c in cs["checks"]}.get("files:vendor:opensheetmusicdisplay") is True
+      and {c["id"]: c["ok"] for c in cs["checks"]}.get("files:vendor:signalsmith-stretch") is True, str(cs)[:300])
+SC = load("selfcheck_t", ROOT / "tools" / "selfcheck.py")
+check("self-check imports swift_f0 + the melody / score modules (analysis scope)",
+      {"swift_f0", "autostrum.melody", "autostrum.score", "autostrum.exporters.score"}
+      <= {m for m, _, scope in SC.IMPORTS if scope == "analysis"})
+check("self-check: torchfcpe optional (skipped when not installed, never a failure)",
+      [m for m, _, _ in SC.OPTIONAL_IMPORTS] == ["torchfcpe"] and "torchfcpe" not in [m for m, _, _ in SC.IMPORTS])
+sk = SC.Checks(machine=False)
+sk.skip("import:x", "import", "x", "沒有安裝（選用，略過）")
+check("a skipped item passes", sk.items[0]["ok"] and sk.items[0]["skip"])
+try:
+    SC.vendor_files("no-such-library")
+    check("vendor check: a missing folder fails", False)
+except FileNotFoundError:
+    check("vendor check: a missing folder fails", True)
 check("one log line per item", sum(1 for ln in logged if ln.startswith(("✓ ", "✗ "))) == len(cs["checks"]))
 check("self-check stale when the packages change", S.check_status({"numpy": "0.0.1"})["stale"]
       and not S.check_status({**S.installed_dists(), "yt-dlp": "2099.1.1"})["stale"])
@@ -301,8 +339,10 @@ check("failed item in the status, traceback only in setup.log", cs["failed"] == 
 # ------------------------------------------------------------------ fetch_models.py
 FM = load("fetch_models_t", ROOT / "tools" / "fetch_models.py")
 ids = lambda ms: [m["id"] for m in ms]  # noqa: E731
-check("select medium", ids(FM.select("medium")) == ["whisper-medium", "align-zh", "htdemucs", "htdemucs_6s",
-                                                     "beat_this"])
+check("select medium (htdemucs_6s is optional: not by default)",
+      ids(FM.select("medium")) == ["whisper-medium", "align-zh", "htdemucs", "beat_this"], str(ids(FM.select("medium"))))
+check("select medium + strum: htdemucs_6s added", ids(FM.select("medium", strum=True)) == [
+    "whisper-medium", "align-zh", "htdemucs", "beat_this", "htdemucs_6s"] and FM.BY_ID["htdemucs_6s"]["group"] == "strum")
 check("no torch hub code download (faster-whisper brings its own VAD)", all(m["kind"] in ("hf", "url") for m in FM.MODELS))
 check("select large-v3 + english", "whisper-large-v3" in ids(FM.select("large-v3", True))
       and "align-en" in ids(FM.select("large-v3", True)) and "whisper-medium" not in ids(FM.select("large-v3", True)))
@@ -323,6 +363,44 @@ check("hf model partial", not FM.present(m))
 (snap / "955717e8.safetensors").write_bytes(b"x")
 check("hf model present (refs/main + every file)", FM.present(m))
 check("torch hub checkpoint absent", not FM.present(FM.BY_ID["beat_this"]))
+
+
+def fake_present(mid: str):
+    """Put a stand-in of a model into the caches (every file, as present() checks)."""
+    m = FM.BY_ID[mid]
+    if m["kind"] == "url":
+        (FM.torch_hub() / "checkpoints").mkdir(parents=True, exist_ok=True)
+        (FM.torch_hub() / "checkpoints" / m["file"]).write_bytes(b"x")
+        return
+    d = FM.hf_repo_dir(m["repo"])
+    (d / "refs").mkdir(parents=True, exist_ok=True)
+    (d / "refs" / "main").write_text("abc", encoding="utf-8")
+    (d / "snapshots" / "abc").mkdir(parents=True, exist_ok=True)
+    for name in m["files"]:
+        (d / "snapshots" / "abc" / name).write_bytes(b"x")
+
+
+# models_ok / the install plan with the optional htdemucs_6s (setup_api reads the same registry and caches)
+for mid in ("whisper-medium", "align-zh", "htdemucs", "beat_this"):
+    fake_present(mid)
+hw("none")
+st = S.status()
+m6 = next(m for m in st["models"] if m["id"] == "htdemucs_6s")
+check("status: every needed model there, htdemucs_6s missing -> models_ok (optional, not needed)",
+      st["models_ok"] and not m6["present"] and not m6["needed"] and m6["group"] == "strum", str(m6))
+check("strum_model_missing(): the htdemucs_6s entry while not downloaded", (S.strum_model_missing() or {}).get("id")
+      == "htdemucs_6s")
+plan_ = {"components": ["models"], "variant": "cpu", "asr": "medium", "english": False, "strum": False}
+check("install plan without strum: no model step left", "models" not in [s["id"] for s in S._steps(plan_)])
+ms = [s for s in S._steps(dict(plan_, strum=True)) if s["id"] == "models"]
+check("install plan with strum: htdemucs_6s downloaded (1 model, its size)", ms and ms[0]["label"] == "模型（1 個）"
+      and ms[0]["bytes"] == FM.BY_ID["htdemucs_6s"]["size"], str(ms))
+fake_present("htdemucs_6s")
+st = S.status()
+check("htdemucs_6s downloaded later (first strum analysis): listed as present, models_ok still true",
+      st["models_ok"] and next(m for m in st["models"] if m["id"] == "htdemucs_6s")["present"]
+      and S.strum_model_missing() is None)
+shutil.rmtree(FM.hf_repo_dir(FM.BY_ID["htdemucs_6s"]["repo"]))  # back to "not downloaded" for the server tests below
 
 payload = os.urandom(3 * 1024 * 1024 + 123)
 sha = hashlib.sha256(payload).hexdigest()
@@ -444,6 +522,40 @@ except server.JobError:
 logtxt = " | ".join(job["log"])
 check("job log: a missing optional backend is not shown as an error, a real error is",
       "選用的 madmom 沒有安裝" in logtxt and "ModuleNotFoundError" not in logtxt and "RuntimeError: broken" in logtxt, logtxt)
+
+
+def strum_job(lines, strum=True):
+    """analyze_job with a stand-in analyze.py printing `lines`: (job log, server log)."""
+    jb = {"id": "s", "progress": 0.0, "log": __import__("collections").deque()}
+    srv_log = []
+    server.run_proc = lambda job, cmd, on_line: [on_line(s) for s in lines] and 0
+    saved, server.server_log = server.server_log, srv_log.append
+    try:
+        server.analyze_job("abc", "t", strum=strum)(jb)
+    except server.JobError:
+        pass  # the stand-in writes no timeline.json
+    finally:
+        server.server_log = saved
+    return list(jb["log"]), srv_log
+
+
+OFFLINE = ["[A3] chords", "htdemucs_6s separation failed: URLError: <urlopen error [Errno 11001] getaddrinfo failed>",
+           "chord source: no_vocals (error)", "[A5] strum analysis (htdemucs_6s guitar stem)",
+           "strum analysis failed: URLError: <urlopen error [Errno 11001] getaddrinfo failed>",
+           "sections: 0/3 with a detected pattern, the rest use D-DU-UDU", "done: x"]
+jl, sl = strum_job(OFFLINE)
+size_mb = f"{FM.BY_ID['htdemucs_6s']['size'] / 2**20:.0f}"
+check("strum on, htdemucs_6s not downloaded: the job log says it is downloaded first (its size)",
+      sum(f"第一次需要下載吉他分軌模型（約 {size_mb} MB）" in x for x in jl) == 1, " | ".join(jl))
+check("offline: one plain sentence instead of the urllib errors (they go to the server log), the rest goes on",
+      sum("沒辦法下載吉他分軌模型" in x for x in jl) == 1 and not any("URLError" in x for x in jl)
+      and sum("URLError" in x for x in sl) == 2 and any(x.startswith("done:") for x in jl), " | ".join(jl))
+jl, _ = strum_job(["[A3] chords", "done: x"], strum=False)
+check("strum off: nothing said about the guitar-stem model", not any("吉他分軌模型" in x for x in jl), " | ".join(jl))
+fake_present("htdemucs_6s")
+jl, _ = strum_job(["strum analysis failed: RuntimeError: broken", "done: x"])
+check("htdemucs_6s already there: no download line, a strum error is shown as it is",
+      not any("吉他分軌模型" in x for x in jl) and any("RuntimeError: broken" in x for x in jl), " | ".join(jl))
 check("lang: missing / \"auto\" / \"\" = automatic, a code is kept",
       [server.body_lang(b) for b in ({}, {"lang": "auto"}, {"lang": ""}, {"lang": "zh"})] == ["auto", "auto", "auto", "zh"])
 try:

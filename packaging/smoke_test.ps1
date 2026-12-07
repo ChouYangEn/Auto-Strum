@@ -13,11 +13,14 @@
 
   Steps: silent install -> launcher.pyw (hidden window, no browser) -> API / page checks -> first-run
   setup of the "base" component (yt-dlp, imageio-ffmpeg; ~40 MB download)
-  [-Full: + analysis component (CPU PyTorch) + models (Whisper medium ...), ~4 GB download (NVIDIA: ~7 GB),
-   the install job's self-check (every import, ffmpeg, PyTorch / CUDA, each model run once: listed item by
-   item), tests\deps_check.py --align zh and the import line in the installed env, then the synthetic test
-   song is analysed through the API (nothing may be downloaded during the analysis) and scored with
-   tests\evaluate.py]
+  [-Full: + analysis component (CPU PyTorch) + models (Whisper medium ...; not the optional htdemucs_6s),
+   ~4 GB download (NVIDIA: ~7 GB), the install job's self-check (every import, ffmpeg, PyTorch / CUDA, SwiftF0,
+   each model run once: listed item by item), tests\deps_check.py --align zh and the import line in the
+   installed env, then the synthetic test song is analysed through the API (strum switch off: nothing may be
+   downloaded during the analysis) and scored with tests\evaluate.py; analysed again with the strum switch on
+   (its first use downloads htdemucs_6s, the timeline gets strum_analysis, the model then counts as installed
+   and the self-check tests it), and exported as a melody score PDF (system Edge / Chrome + app\vendor's
+   OpenSheetMusicDisplay) and MusicXML]
   -> browser checks (tests\setup_e2e.py --url, needs selenium + Chrome in -Python) -> launcher --stop ->
   silent uninstall -> the program folder and AUTOSTRUM_LOCAL are gone, the library is still there.
   Like any per-user install it registers itself for uninstalling (HKCU ...\Uninstall\{AppId}_is1) and puts
@@ -122,6 +125,7 @@ $p = Start-Process -FilePath $Installer -Wait -PassThru -ArgumentList @("/VERYSI
 Check "silent install (exit $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s)" ($p.ExitCode -eq 0)
 foreach ($f in "python\pythonw.exe", "app\server.py", "app\launcher.pyw", "app\packaging\components.json",
                "app\packaging\requirements-base.txt", "app\vendor\signalsmith-stretch\SignalsmithStretch.mjs",
+               "app\vendor\opensheetmusicdisplay\opensheetmusicdisplay.min.js", "app\vendor\opensheetmusicdisplay\LICENSE.txt",
                "app\packaging\licenses.json", "LICENSE.md", "THIRD-PARTY-NOTICES.txt", "unins000.exe") {
   Check "installed $f" (Test-Path (Join-Path $App $f))
 }
@@ -129,6 +133,12 @@ $notices = [IO.File]::ReadAllText((Join-Path $App "THIRD-PARTY-NOTICES.txt"), [T
 Check "notices: vendor\signalsmith-stretch + the locked packages (python-pptx, torch, whisperx)" (
   $notices.Contains("signalsmith-stretch - LICENSE.txt") -and $notices -match "(?m)^  python-pptx\s" -and
   $notices -match "(?m)^  torch\s" -and $notices -match "(?m)^  whisperx\s")
+Check "notices: vendor\opensheetmusicdisplay (OSMD BSD-3-Clause, VexFlow MIT, the bundle's own notice)" (
+  $notices.Contains("opensheetmusicdisplay - LICENSE.txt") -and $notices.Contains("OpenSheetMusicDisplay 3.0.0") -and
+  $notices.Contains("VexFlow 1.2.93") -and $notices.Contains("opensheetmusicdisplay - opensheetmusicdisplay.min.js.LICENSE.txt"))
+Check "notices: swift-f0 0.3.0 (MIT) in the package list" ($notices -match "(?m)^  swift-f0\s+0\.3\.0\s+MIT\s*$")
+$reqAna = [IO.File]::ReadAllText((Join-Path $App "app\packaging\requirements-analysis.txt"), [Text.Encoding]::UTF8)
+Check "requirements-analysis.txt: swift-f0==0.3.0 with hashes" ($reqAna -match "(?m)^swift-f0==0\.3\.0 \\\r?\n\s+--hash=sha256:[0-9a-f]{64}")
 Write-Host ("    program folder: {0:N1} MB" -f ((DirBytes $App) / 1MB))
 
 # ---- launcher
@@ -159,6 +169,8 @@ Check "setup status: base component missing at first" ($st.components.base.state
 foreach ($pg in "/", "/setup.html", "/about.html", "/player.html", "/show.html", "/export.html") { Check "GET $pg" ((Status $pg) -eq 200) }
 Check "GET /server.py is not served" ((Status "/server.py") -eq 404)
 Check "GET /vendor/signalsmith-stretch/SignalsmithStretch.mjs" ((Status "/vendor/signalsmith-stretch/SignalsmithStretch.mjs") -eq 200)
+Check "GET /vendor/opensheetmusicdisplay/... is not served (the export's browser reads it from disk)" (
+  (Status "/vendor/opensheetmusicdisplay/opensheetmusicdisplay.min.js") -eq 404)
 $ab = Api "/api/about"
 Check "about: version + models listed" ($ab.version -and $ab.models.Count -ge 7)
 Check "about: third-party notices" ((Status "/api/about/notices") -eq 200)
@@ -192,6 +204,11 @@ Write-Host ("    env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Lo
 if ($Full) {
   Check "analysis component installed ($Variant)" ($st.components.analysis.state -eq "ok" -and $st.components.analysis.variant -eq $Variant)
   Check "models complete, ready" ($st.models_ok -and $st.ready)
+  $m6 = @($st.models | Where-Object { $_.id -eq "htdemucs_6s" })[0]
+  Check "htdemucs_6s optional: not downloaded by the setup, not needed for models_ok" ($m6 -and -not $m6.present -and -not $m6.needed -and $m6.group -eq "strum")
+  Check "self-check: htdemucs_6s not checked while it is not downloaded" (-not @($st.check.checks | Where-Object { $_.id -eq "model:htdemucs_6s" }).Count)
+  $fc = @($st.check.checks | Where-Object { $_.id -eq "import:torchfcpe" })[0]
+  Check "self-check: torchfcpe (optional, not installed) listed as skipped, not failed" ($fc -and $fc.ok -and $fc.detail -match "\u7565\u904E")
   Check "torch hub checkpoint (beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "beat_this-final0.ckpt" -ErrorAction SilentlyContinue).Count -ge 1)
   Check "settings.json asr_model=$Asr" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq $Asr)
   $envPy = Join-Path $Local "env\Scripts\python.exe"
@@ -206,8 +223,10 @@ if ($Full) {
   $out = Run-Native { & $envPy -X utf8 -c $code 2>&1 | Out-String }
   Write-Host "    $($out.Trim())"
   Check "installed env: import torch, torchaudio, demucs, whisperx, beat_this, librosa, soundfile, pptx" ($LASTEXITCODE -eq 0)
-  $out = Run-Native { & $envPy -X utf8 -c "import swift_f0" 2>&1 | ForEach-Object { "$_" } | Out-String }
-  Write-Host ("    import swift_f0 (not in requirements.lock.txt yet): " + $(if ($LASTEXITCODE -eq 0) { "ok" } else { ($out.Trim() -split "`n")[-1] }))
+  $out = Run-Native { & $envPy -X utf8 -c "import swift_f0; print(swift_f0.__version__)" 2>&1 | ForEach-Object { "$_" } | Out-String }
+  Check "installed env: import swift_f0 ($($out.Trim()))" ($LASTEXITCODE -eq 0)
+  $out = Run-Native { & $envPy -X utf8 -c "import importlib.util as u; print(u.find_spec('torchfcpe') is None)" 2>&1 | ForEach-Object { "$_" } | Out-String }
+  Check "installed env: torchfcpe not installed (optional, not in the lock file)" ($out.Trim() -eq "True")
   Run-Native { & $envPy -X utf8 (Join-Path $Root "tests\deps_check.py") --align zh 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $WorkDir "deps_check.txt") | Select-Object -Last 6 | ForEach-Object { Write-Host "    $_" } }
   Check "installed env: tests\deps_check.py --align zh (nothing re-downloaded)" ($LASTEXITCODE -eq 0)
   foreach ($k in $saved.Keys) { Set-Item "Env:$k" $saved[$k] -ErrorAction SilentlyContinue; if ($null -eq $saved[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } }
@@ -240,6 +259,46 @@ if ($Full) {
       Check "tests\evaluate.py ran" ($LASTEXITCODE -eq 0)
     }
     Write-Host ("    after analysis - env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Local "env")) / 1MB), ((DirBytes (Join-Path $Local "models")) / 1MB))
+
+    # ---- the strum switch on: its first use downloads htdemucs_6s (optional in the setup), then it counts as installed
+    $t0 = Get-Date
+    $r = Api "/api/analyze" @{ slug = $slug; lyrics = $lyrics; strum = $true }
+    $j = WaitJob $r.job 60
+    $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)
+    $j.log | Out-File -Encoding utf8 (Join-Path $WorkDir "analyze_strum_log.txt")
+    Check "analysis with the strum switch on ($mins min): $($j.status) $($j.error)" ($j.status -eq "done")
+    Check "job log: first use downloads the guitar-stem model" (@($j.log | Where-Object { $_ -match "\u7B2C\u4E00\u6B21\u9700\u8981\u4E0B\u8F09\u5409\u4ED6\u5206\u8ECC\u6A21\u578B" }).Count -eq 1)
+    $bad = @($j.log | Where-Object { $_ -cmatch "Traceback|Python \u932F\u8AA4|^ERROR|separation failed|strum analysis failed" })
+    Check "strum analysis log has no errors" ($bad.Count -eq 0) ($bad -join " | ")
+    if (Test-Path $tl) {
+      $tlj = [IO.File]::ReadAllText($tl, [Text.Encoding]::UTF8) | ConvertFrom-Json
+      Check "timeline has strum_analysis (source $($tlj.strum_analysis.source), presence $($tlj.strum_analysis.guitar_presence))" (
+        $null -ne $tlj.strum_analysis -and $tlj.strum_analysis.source -in "guitar_stem", "none" -and $tlj.strum_analysis.reason -ne "error")
+    }
+    $st = Api "/api/setup/status"
+    $m6 = @($st.models | Where-Object { $_.id -eq "htdemucs_6s" })[0]
+    Check "htdemucs_6s now installed (in the model cache), models_ok + ready" ($m6.present -and $st.models_ok -and $st.ready)
+    # the self-check tests htdemucs_6s once it is there
+    $r = Api "/api/setup/check" @{}
+    $j = WaitJob $r.job 30
+    $st = Api "/api/setup/status"
+    $c6 = @($st.check.checks | Where-Object { $_.id -eq "model:htdemucs_6s" })[0]
+    Check "self-check after the download: htdemucs_6s loaded and run ($($c6.detail))" ($j.status -eq "done" -and $c6 -and $c6.ok -and $st.ready)
+
+    # ---- score export (experimental): melody PDF (system Edge / Chrome lays out OSMD from app\vendor) + MusicXML
+    foreach ($fmt in "melody_pdf", "musicxml") {
+      $t0 = Get-Date
+      $r = Api "/api/export/$slug/$fmt" @{ options = @{} }
+      $j = WaitJob $r.job 15
+      $out = Join-Path $WorkDir "export_$fmt.bin"
+      $ok = $j.status -eq "done"
+      if ($ok) { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/api/jobs/$($r.job)/file" -OutFile $out -TimeoutSec 60 }
+      $head = if (Test-Path $out) { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($out), 0, [Math]::Min(400, (Get-Item $out).Length)) } else { "" }
+      $okFile = if ($fmt -eq "melody_pdf") { $head.StartsWith("%PDF") } else { $head.Contains("score-partwise") }
+      $secs = [int]((Get-Date) - $t0).TotalSeconds
+      Check "export $fmt ($secs s, $([int]((Get-Item $out -ErrorAction SilentlyContinue).Length / 1KB)) KB): $($j.status) $($j.error)" ($ok -and $okFile)
+    }
+    Write-Host ("    after strum + export - env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Local "env")) / 1MB), ((DirBytes (Join-Path $Local "models")) / 1MB))
   } else { Check "test song mp3 ($SongMp3)" $false "not found" }
 }
 
