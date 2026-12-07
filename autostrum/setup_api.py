@@ -18,7 +18,9 @@ generated from requirements.lock.txt by packaging/make_requirements.py when the 
 
     base      requirements-base.txt                      yt-dlp, imageio-ffmpeg (+ python-pptx ...)
     analysis  requirements-torch-<cpu|cu126>.txt (PyTorch index, --no-deps) + requirements-analysis.txt
-    models    tools/fetch_models.py (Whisper medium on CPU / large-v3 on NVIDIA, alignment, demucs ...)
+    models    tools/fetch_models.py (Whisper medium on CPU / large-v3 on NVIDIA, alignment, demucs ...);
+              htdemucs_6s (strum analysis only) is optional: the first analysis with the strum switch on
+              downloads it when the setup left it out (strum_model_missing(), server.py analyze_job)
     check     tools/selfcheck.py in the env: the end of every install job (and POST /api/setup/check);
               a failed check fails the job, with the reason of each failed item on setup.html
 
@@ -298,6 +300,20 @@ def _fm():
         spec.loader.exec_module(mod)
         sys.modules["autostrum_fetch_models"] = mod
     return mod
+
+
+STRUM_MODEL = "htdemucs_6s"  # optional model (fetch_models group "strum"): only the strum analysis loads it
+
+
+def strum_model_missing() -> dict | None:
+    """The htdemucs_6s entry of tools/fetch_models.py when it is not in the model cache (the strum analysis
+    will download it, analyze.py through demucs), else None. Never raises: None when it cannot tell."""
+    try:
+        fm = _fm()
+        m = fm.BY_ID[STRUM_MODEL]
+        return None if fm.present(m) else m
+    except Exception:  # noqa: BLE001 - only decides whether to say "downloading"
+        return None
 
 
 # ------------------------------------------------------------------ hardware
@@ -591,8 +607,9 @@ def run_check(ctx: Ctx, scope: str | None = None, models: bool | None = None, as
 # ------------------------------------------------------------------ install plan
 
 def parse_plan(body: dict) -> dict:
-    """Validate POST /api/setup/install {"components":[...], "variant", "asr", "english"} (ValueError -> 400)."""
-    allowed = {"components", "variant", "asr", "english"}
+    """Validate POST /api/setup/install {"components":[...], "variant", "asr", "english", "strum"} (ValueError -> 400).
+    english / strum: also the optional English alignment model / htdemucs_6s (strum analysis), default false."""
+    allowed = {"components", "variant", "asr", "english", "strum"}
     extra = set(body) - allowed
     if extra:
         raise ValueError("未知的欄位：" + "、".join(sorted(extra))[:100])
@@ -611,10 +628,13 @@ def parse_plan(body: dict) -> dict:
     english = body.get("english", False)
     if not isinstance(english, bool):
         raise ValueError("english 必須是 true / false")
+    strum = body.get("strum", False)
+    if not isinstance(strum, bool):
+        raise ValueError("strum 必須是 true / false")
     comps = [c for c in ("base", "analysis", "models") if c in comps]
     if "analysis" in comps and "base" not in comps:
         comps.insert(0, "base")  # the analysis environment always has the base packages too
-    return {"components": comps, "variant": variant, "asr": asr, "english": english}
+    return {"components": comps, "variant": variant, "asr": asr, "english": english, "strum": strum}
 
 
 def _steps(plan: dict) -> list[dict]:
@@ -641,7 +661,8 @@ def _steps(plan: dict) -> list[dict]:
                           "disk": INSTALLED_BYTES["analysis"] + b})
     if "models" in plan["components"]:
         fm = _fm()
-        todo = [m for m in fm.select(plan["asr"], plan["english"]) if not fm.present(m)]
+        want = fm.select(plan["asr"], plan["english"], strum=plan.get("strum", False))
+        todo = [m for m in want if not fm.present(m)]
         if todo:
             b = sum(m["size"] - fm.done_bytes(m) for m in todo)
             steps.append({"id": "models", "label": f"模型（{len(todo)} 個）", "bytes": max(b, 1 << 20), "disk": b})
@@ -895,7 +916,8 @@ def _run_step(s: dict, plan: dict, ctx: Ctx, report, result: dict):
             elif not ln.startswith("@"):
                 ctx.log(ln)
 
-        cmd = [py, "-X", "utf8", "-I", FETCH_MODELS, "--machine", "--asr", plan["asr"]] + (["--english"] if plan["english"] else [])
+        cmd = [py, "-X", "utf8", "-I", FETCH_MODELS, "--machine", "--asr", plan["asr"]] \
+            + (["--english"] if plan["english"] else []) + (["--strum"] if plan.get("strum") else [])
         rc = run_cmd(ctx, cmd, on_line)
         if rc != 0:
             raise SetupError(f"有 {max(1, len(errs))} 個模型沒有下載完成（多半是網路中斷）；"
@@ -986,7 +1008,8 @@ NOTES = [
      "text": "模型在第一次設定時從 Hugging Face、PyTorch、JKU 等原始來源下載，依各自的授權使用（下表）；"
              "中、英文以外的歌詞語言，對齊模型在第一次分析該語言時才從 Hugging Face 下載（都是寬鬆授權）。"},
     {"title": "安裝包內容",
-     "text": "安裝包只含 AutoStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT，未修改）與 CPython 3.11"
+     "text": "安裝包只含 AutoStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT；匯出五線譜用的 "
+             "OpenSheetMusicDisplay，BSD-3-Clause，內含 VexFlow 等 MIT 元件；都未修改）與 CPython 3.11"
              "（python-build-standalone 組建，PSF 授權，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等），完整條文見下方"
              "「安裝包第三方授權」。其餘套件都在首次設定時從 PyPI／PyTorch 下載，"
              "完整清單（requirements.lock.txt 的每個套件與版本、授權）也列在同一份檔案的最後一節。"},
