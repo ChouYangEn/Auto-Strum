@@ -958,7 +958,7 @@ def job_busy(slug: str, kinds=("analyze", "lyrics")) -> bool:
 def body_lang(body: dict) -> str:
     """The "lang" of an analyze / lyrics request: "auto" (default) or a code of autostrum/languages.py."""
     lang = body.get("lang", "auto")
-    if lang in (None, ""):
+    if lang in (None, "", "auto"):  # the page's default (語言：自動判斷); languages.valid() only knows real codes
         return "auto"
     if not isinstance(lang, str) or not languages.valid(lang):
         raise ValueError("不支援這個語言")

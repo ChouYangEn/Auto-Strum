@@ -256,6 +256,9 @@ try:
 finally:
     server.run_proc = real_run_proc
 check("title starting with '-' passed as --title=...", seen and "--title=-dash title" in seen[0] and "--title" not in seen[0], seen)
+check("lang: 'auto' (the page's default) / missing -> auto, a code kept, anything else refused",
+      server.body_lang({"lang": "auto"}) == "auto" and server.body_lang({}) == "auto" and server.body_lang({"lang": "zh"}) == "zh"
+      and raises(lambda: server.body_lang({"lang": "<x>"}), ValueError) and raises(lambda: server.body_lang({"lang": 3}), ValueError))
 server.JOBS.clear()
 
 # ------------------------------------------------------------------ 2. HTTP (real server process)
