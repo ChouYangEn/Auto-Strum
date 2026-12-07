@@ -41,7 +41,7 @@
 | 第三輪：主旋律／鋼琴譜匯出（左手三難度、OSMD vendor、exporters/score.py） | `feat/melody-export` | （已移除） | Opus xhigh | 已合併（ff92125）；樂譜分頁主列表只多兩列 PDF | 2026-12-07 | |
 | 第三輪：安裝包補依賴（swift-f0／OSMD 授權、htdemucs_6s 改選用下載、自檢加旋律模組、重建冒煙） | `hotfix/packaging-round3` | （已移除） | Opus xhigh | 已合併（e5304a5）；CPU 117／GPU 126 PASS，安裝檔 16.0 MB | 2026-12-07 | |
 | 第三輪小尾巴：ChordPro 跳脫、離線只試一次下載、demucs Meta 位置、export_sheet_test 既有失敗 | `hotfix/round3-tails` | （已移除） | Opus high | 已合併 | 2026-12-07 | |
-| 離線分析：模型都已下載時不讓 huggingface_hub 逐檔重試（安裝版離線多等好幾分鐘） | `hotfix/offline-analysis` | `../chord_catcher-offline` | Opus high | 進行中 | 2026-12-07 | |
+| 離線分析：模型都已下載時不讓 huggingface_hub 逐檔重試（安裝版離線多等好幾分鐘） | `hotfix/offline-analysis` | （已移除） | Opus high | 已合併（4f45163）；離線 396.7 s → 27.0 s | 2026-12-07 | |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |
@@ -89,6 +89,7 @@
 - 刷法真歌標註（CP4）。
 
 - 安裝包（2026-12-07 第三輪後的新安裝檔）：`scratchpad\packaging\dist9\AutoStrum-Setup-0.1.0.exe`（重建用 `packaging/build.ps1`），請在你實測失敗的那台重裝一次；仍失敗請把小視窗「開啟記錄檔」的 `launcher.log`／`setup.log`／`server.log` 與設定頁自我檢查的結果給我。MuseScore 開 MusicXML 是否無警告也需人工確認。
+- 離線且該語言的對齊模型還沒下載時（例如第一次分析英文歌），分析最後會以 OSError 失敗，沒有白話說明（舊行為，不是這次造成）；可比照刷法給一句「需要網路下載對齊模型」，或讓伺服器事先提醒。`packaging/smoke_test.ps1 -Full` 可加一項：分析記錄要有 `offline mode` 那一行。
 - ChordPro 行首 `#` 的跳脫目前是每行歌詞第一個字一律換成全形 `＃`，即使前面已有和弦（`[F#7]＃…`）；要不要改成只在真的行首才換，看你偏好。`.mst` 遇到歌詞含 `[…]` 也有被誤讀成和弦的可能，是播放器／歌譜頁共用格式，這次沒動。
 - 第三輪人工驗收（CP-人工，2026-12-07）：(1) 不確定和弦的灰藍 `#8fa3b8`＋點線觀感；**上刷箭頭原色 `#9fb6c9` 與灰藍很接近，推測段落的上刷幾乎看不出差別**，要不要換色；(2) 練習視圖目前不標示不確定和弦（屬放映模式），要標改一行；(3) 刷法開關文案；(4) 主旋律低信心門檻：真歌約 45% 的音是灰色，請抽聽 2–3 首「原曲＋MIDI」校正；(5) 和弦信心的真歌參考解答只有《主我神》一首，建議再補 2–3 首。
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。

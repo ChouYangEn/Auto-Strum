@@ -85,6 +85,7 @@ python analyze.py song.mp3 lyrics.txt
 #                          off 時 timeline 沒有刷法欄位、和弦讀 no_vocals。首頁步驟 3 的開關就是這個選項
 #   --chord-source mix     有分軌時和弦仍只讀 no_vocals（預設 stems：開刷法分析時讀吉他／鋼琴／其他／bass 分軌）
 #   --chord-complexity full   列出辨識到的每個和弦（舊行為；預設 simple：換和弦少、少見的七和弦／slash／sus 要有明確證據）
+#   --offline auto|on|off  auto（預設）＝這次需要的模型都已下載時不連 Hugging Face，直接讀本機快取（沒網路時從每檔重試 25 秒變成直接開始）；缺模型照舊下載
 #   --force                忽略快取全部重算
 ```
 

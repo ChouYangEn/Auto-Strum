@@ -20,7 +20,7 @@
 1. **先 `git fetch`、讀 PROGRESS.md「待使用者回來時確認」**。沒有程式工作在排隊；接下來的事都要使用者先看過實物：
    - 使用者 12/07 回報舊安裝包「failed to import／failed to run model」。agent 查出並修掉三個根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤），但**沒拿到使用者的實際錯誤文字**。新安裝檔：scratchpad `packaging\dist9\AutoStrum-Setup-0.1.0.exe`（重建 `packaging/build.ps1`）。若使用者再回報失敗，先拿 `%LOCALAPPDATA%\AutoStrum\logs\` 的 `launcher.log`／`setup.log`／`server.log` 與設定頁自我檢查結果。
    - CP-人工：不確定和弦顏色觀感（上刷箭頭原色與灰藍太接近）、練習視圖要不要標、主旋律低信心門檻（真歌約 45% 灰）、MuseScore 開 MusicXML、再補 2–3 首和弦參考解答。
-2. **小尾巴**：三個已修（`34f5a95`：ChordPro 跳脫、離線只試一次下載、demucs Meta 位置、export_sheet_test 既有失敗）。進行中 `hotfix/offline-analysis`（worktree `../chord_catcher-offline`）：模型齊全時分析子行程帶 `HF_HUB_OFFLINE=1`，離線不再逐檔重試好幾分鐘 → 讀回報、合併。
+2. **小尾巴都已合併**：`34f5a95`（ChordPro 跳脫、離線只試一次下載、demucs Meta 位置、export_sheet_test 既有失敗）、`4f45163`（模型齊全時 `--offline auto` 走 HF 離線模式，離線 396.7 s → 27.0 s）。剩下未做、不擋發版的：離線且對齊模型未下載時缺白話說明；smoke_test 可加 `offline mode` 檢查（見 PROGRESS）。
 3. **發版**：CHANGELOG 的 Unreleased 已很長，`docs/development.md` 的發版檢查 → `autostrum/__init__.py` 版號 0.2.0、tag、用 `packaging/build.ps1` 建安裝檔附到 GitHub Release（README 安裝說明已指向 Releases）。遠端網址 remote 仍是舊的 `ChouYangEn0401`（redirect 可用），使用者可自行 `git remote set-url`。
 4. **第四輪候選（未規劃）**：殘響歌旋律（RMVPE 或 align.py 用起音錨定）、重複段落多數決、播放器旋律引導音、英文音節、刷法真歌標註後重新校正。
 
