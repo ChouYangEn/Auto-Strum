@@ -37,7 +37,7 @@
 | 第三輪：分析開關 UI（首頁步驟 3、download.html） | `feat/analysis-toggle` | （已移除） | Opus xhigh | 已合併（e091145）；逐像素比對：隱藏開關後與 main 相同 | 2026-12-07 | |
 | 第三輪：不確定顏色 UI（播放器、歌譜頁、樂譜匯出 `mark_unsure`） | `feat/unsure-ui` | `../chord_catcher-unsure-ui` | Opus xhigh | 進行中 | 2026-12-07 | |
 | 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | （已移除） | Opus xhigh | 已合併（c8adf28）；M-L1、M-L2 乾聲過門檻，殘響版未達（限制） | 2026-12-07 | |
-| 第三輪：FCPE 追蹤器比較（殘響退路） | `core/melody-fcpe` | `../chord_catcher-melody-fcpe` | Opus xhigh | 進行中 | 2026-12-07 | torchfcpe 已裝 |
+| 第三輪：FCPE 追蹤器比較（殘響退路） | `core/melody-fcpe` | （已移除） | Opus xhigh | 已合併（6b6065f）；不換：殘響 RPA 87.9→84.1、和聲 74.9→64.5，只留 `--tracker fcpe` 選用 | 2026-12-07 | |
 | 第三輪：主旋律／鋼琴譜匯出（左手三難度、OSMD vendor、exporters/score.py） | `feat/melody-export` | `../chord_catcher-melody-export` | Opus xhigh | 進行中 | 2026-12-07 | |
 | 第三輪：安裝包補依賴（licenses.json、swift-f0／OSMD 授權、htdemucs_6s 改選用下載） | `hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等 melody-export、melody-fcpe |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |

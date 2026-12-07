@@ -11,7 +11,8 @@
 - 主旋律（實驗，第三輪 M0＋M1）：`autostrum/melody.py` 從分析時分離的人聲與逐字時間推出主旋律（SwiftF0 追音高，沒有時改用 pYIN；一字 1–3 音；格線照真實拍點 8／16 分／三連音；
   低信心的音標灰），存成側車檔 `library/<slug>/<slug>.melody.json`（timeline 不變）；`autostrum/score.py` 自己寫 MusicXML 4.0 主旋律譜（歌詞、和弦記號、段落）與 MIDI（tempo map 跟真實拍點，可與原曲同步）；
   命令列 `python -m autostrum.melody library/<slug>`。合成歌聲 `make_test_song.py --song melody`（純合成＋TTS／PSOLA，含殘響與和聲版）、`tests/melody_unit.py`、`tests/melody_bench.py`、`docs/melody.md`。
-  實測：乾聲逐字音高 100%、起點格子 96%；殘響版 81%／72%（記錄為限制）；MusicXML 每小節時值 100%。依賴 `swift-f0==0.3.0`（MIT）
+  實測：乾聲逐字音高 100%、起點格子 96%；殘響版 81%／72%（記錄為限制）；MusicXML 每小節時值 100%。依賴 `swift-f0==0.3.0`（MIT）。
+  `--tracker fcpe` 可選用 FCPE（需自行安裝 torchfcpe，MIT，不在 requirements）；三追蹤器比較見 `docs/melody.md`，FCPE 幾乎沒有八度錯但殘響與和聲上較差，主追蹤器維持 SwiftF0
 - 和弦信心：builtin 和弦辨識的每個和弦附 `bars[i].chord_changes[j].conf`（0–1；沒有 `conf` ＝確定），低於 `CHORD_LOW` 0.45 時另附第二名 `alt`；timeline 加 `analysis.chord_confidence: 1`。
   辨識結果本身不變。校正資料 21 首（《主我神》參考解答＋合成歌）合計 6389 拍：低信心組錯誤率是其餘的 6.0 倍、AUC 0.81、標示 6%。`tests/chord_bench.py --source/--conf`、`evaluate.py` 的 `[chord conf]` 段落
 - 首頁步驟 3「🎸 吉他刷法分析」開關：預設關；分析過且有刷法的歌自動打開，否則記住上次選擇（localStorage）；已分析但沒刷法時按鈕變「▶ 補上刷法分析」，只補跑需要的步驟。
