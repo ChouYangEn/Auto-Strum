@@ -7,7 +7,8 @@
   "actual" (what sounds) applied to a whole timeline;
 - ``place_chords``: where every chord change goes in the lyrics - the ``build_mst`` rules,
   returned as data (same structure as show.html ``buildSheet``), so .mst, ChordPro, the printed
-  sheet and OpenLyrics all put a chord on the same syllable;
+  sheet and OpenLyrics all put a chord on the same syllable; optionally with each chord's
+  confidence (``chord_conf``, ``CHORD_LOW``) for the printed sheet's "unsure" marks;
 - lyric lines and blocks (sections, numbered labels, repeats) for the lyric formats.
 
 The timeline is never modified in place; ``timeline.json`` always stays in the original key.
@@ -198,9 +199,42 @@ def transform_timeline(tl: dict, v: Voicing) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ chord confidence (docs/architecture.md, A3)
+# bars[i].chord_changes[j].conf (0..1) from the builtin chord backend; no conf = certain (old timelines, other
+# backends, a bar edited / confirmed in the player). One display level: conf < CHORD_LOW is shown as unsure.
+CHORD_LOW = 0.45  # = autostrum.chords.CHORD_LOW (repeated here: this module is standard library only)
+
+
+def chord_conf(ch) -> float | None:
+    """Confidence of one chord change (0..1); None when it has none or an unusable value (= certain)."""
+    v = ch.get("conf") if isinstance(ch, dict) else None
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1:
+        return float(v)
+    return None
+
+
+def is_unsure(conf) -> bool:
+    """A chord shown as unsure (grey + dotted underline on the printed sheet)."""
+    return conf is not None and conf < CHORD_LOW
+
+
+def has_chord_confidence(tl) -> bool:
+    """The timeline has chord confidence at all (some chord change with a usable conf)."""
+    bars = tl.get("bars") if isinstance(tl, dict) else None
+    for b in bars if isinstance(bars, list) else []:
+        chs = b.get("chord_changes") if isinstance(b, dict) else None
+        if isinstance(chs, list) and any(chord_conf(ch) is not None for ch in chs):
+            return True
+    return False
+
+
 # ------------------------------------------------------------------ chord placement (the build_mst rules)
-def chord_events(bars):
-    """(time, chord) at every chord change (consecutive duplicates removed, N dropped)."""
+def chord_events(bars, with_conf: bool = False):
+    """(time, chord) at every chord change (consecutive duplicates removed, N dropped).
+
+    with_conf: (time, chord, conf) - conf = the lowest confidence of the chord changes the event
+    stands for (a chord held over several bars is one event), None when none of them has one.
+    Same rule as show.html ``chordEvents``."""
     ev, last = [], None
     for bar in bars:
         for ch in bar.get("chord_changes") or [{"at_beat": 0, "chord": bar.get("chord", "N")}]:
@@ -210,13 +244,16 @@ def chord_events(bars):
             if c in ("N", "", None):
                 last = None
                 continue
+            f = chord_conf(ch) if with_conf else None
             if c != last:
-                ev.append((t, c))
+                ev.append([t, c, f])
                 last = c
-    return ev
+            elif f is not None:
+                ev[-1][2] = f if ev[-1][2] is None else min(ev[-1][2], f)
+    return [(t, c, f) for t, c, f in ev] if with_conf else [(t, c) for t, c, _ in ev]
 
 
-def place_chords(tl: dict) -> dict:
+def place_chords(tl: dict, with_conf: bool = False) -> dict:
     """Where every chord change goes, as data (Python twin of show.html ``buildSheet``).
 
     Returns {"lines": [lyric lines with words], "groups": [...]}; groups follow the song and
@@ -232,42 +269,47 @@ def place_chords(tl: dict) -> dict:
 
     A chord in ``tokens[j]["chords"]`` is played on token j; ``tail`` chords come after the
     last word. Every chord event of ``chord_events`` appears exactly once.
+    with_conf: every chord is (chord, time, conf) instead (conf as in ``chord_events(with_conf=True)``).
     """
     ts = tl.get("time_signature", 4)
     beat = 60.0 / max(30.0, float(tl.get("tempo", 90)))
     tol = 0.6 * beat
     bar_len = beat * ts
     lines = [l for l in tl["lyrics"] if l["words"]]
-    events = chord_events(tl["bars"])
-    inline = [[] for _ in lines]  # per line: (token index | len(words) = after the line, chord, time)
+    events = chord_events(tl["bars"], with_conf=True)
+    inline = [[] for _ in lines]  # per line: (token index | len(words) = after the line, chord, time, conf)
     pre = [[] for _ in lines]     # chord-only line printed before line i (Intro / Interlude)
     post = []                     # chord-only line after the last line (Outro)
     gaps = {}                     # gap index g (= index of the following line) -> events
-    for t, c in events:
+
+    def item(c, t, f):
+        return (c, t, f) if with_conf else (c, t)
+
+    for t, c, f in events:
         i = next((k for k, l in enumerate(lines)
                   if l["words"][0]["start"] - tol <= t <= l["words"][-1]["end"] + tol), None)
         if i is not None:  # inside a sung line: before the first word starting at/after it
             w = lines[i]["words"]
             k = next((j for j, x in enumerate(w) if x["start"] >= t - tol), len(w))
-            inline[i].append((k, c, t))
+            inline[i].append((k, c, t, f))
             continue
         g = next((k for k, l in enumerate(lines) if l["words"][0]["start"] > t), len(lines))
-        gaps.setdefault(g, []).append((t, c))
+        gaps.setdefault(g, []).append((t, c, f))
     for g, evs in gaps.items():
         ns = lines[g]["words"][0]["start"] if g < len(lines) else None
         pe = lines[g - 1]["words"][-1]["end"] if g > 0 else None
-        has_start = any(k == 0 for k, _, _ in inline[g]) if g < len(lines) else True
+        has_start = any(x[0] == 0 for x in inline[g]) if g < len(lines) else True
         if ns is not None and not has_start and ns - evs[-1][0] <= bar_len + tol:
-            t, c = evs[-1]
-            inline[g].insert(0, (0, c, t))  # the chord still sounding when the line starts
+            t, c, f = evs[-1]
+            inline[g].insert(0, (0, c, t, f))  # the chord still sounding when the line starts
             evs = evs[:-1]
-        for t, c in evs:
+        for t, c, f in evs:
             if pe is not None and t - pe <= bar_len:
-                inline[g - 1].append((len(lines[g - 1]["words"]), c, t))
+                inline[g - 1].append((len(lines[g - 1]["words"]), c, t, f))
             elif g < len(lines):
-                pre[g].append((c, t))
+                pre[g].append(item(c, t, f))
             else:
-                post.append((c, t))
+                post.append(item(c, t, f))
 
     # display labels: numbered runs of the same section name (like export.compute_sections)
     run_label, seen, prev = [], {}, object()
@@ -296,8 +338,8 @@ def place_chords(tl: dict) -> dict:
             if header:
                 section = sec
         ins = {}
-        for k, c, t in inline[i]:
-            ins.setdefault(k, []).append((c, t))
+        for k, c, t, f in inline[i]:
+            ins.setdefault(k, []).append(item(c, t, f))
         w = ln["words"]
         cur["rows"].append({
             "li": i, "uncertain": bool(ln.get("uncertain")), "text": "".join(x["text"] for x in w),

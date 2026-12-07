@@ -15,13 +15,16 @@ from __future__ import annotations
 import html as _html
 import re
 
-from ..sheet import FLAT, FLAT_KEYS, SHARP, chord_events, chord_name, chord_rows, parse_chord, place_chords
+from ..sheet import FLAT, FLAT_KEYS, SHARP, chord_events, chord_name, chord_rows, is_unsure, parse_chord, place_chords
 
 FONT_PX = {"s": 16, "m": 19, "l": 23}
 FONT_LABEL = {"s": "小", "m": "中", "l": "大"}
 # A4 at 96 CSS px per inch: 210 mm = 794 px, 297 mm = 1123 px (screen width of the page / PNG width)
 PAPER = {"portrait": ("A4 portrait", 794, "A4 直式"), "landscape": ("A4 landscape", 1123, "A4 橫式")}
 FONT_STACK = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif'
+# an unsure chord on white paper (docs/export.md): grey (5.3:1 on white) + the dotted underline the pages use for
+# unsure lyrics, so it still shows on a black-and-white print. Only written when the sheet has one.
+UNSURE_CSS = ".unsure{color:#6b6b6b;text-decoration:underline dotted;text-decoration-thickness:max(1px,.09em);text-underline-offset:.16em}"
 
 
 def esc(s) -> str:
@@ -164,8 +167,22 @@ def used_chords(tl: dict) -> list[str]:
 _WS_RE = re.compile(r"^(\s*)(.*?)(\s*)$", re.S)
 
 
+def _chord_html(x) -> str:
+    """One chord name of (chord, time[, conf]); an unsure one (conf < CHORD_LOW, only when place_chords
+    was asked for the confidence) is wrapped in <span class="unsure"> (grey + dotted underline)."""
+    s = esc(x[0])
+    return f'<span class="unsure">{s}</span>' if len(x) > 2 and is_unsure(x[2]) else s
+
+
 def _chord_label(chords, cls="c") -> str:
-    return f'<span class="{cls}">{esc("  ".join(c for c, _ in chords))}</span>'
+    return f'<span class="{cls}">{"  ".join(_chord_html(x) for x in chords)}</span>'
+
+
+def _any_unsure(groups) -> bool:
+    def bad(chords):
+        return any(len(x) > 2 and is_unsure(x[2]) for x in chords)
+    return any(bad(g["chords"]) if g["kind"] == "inst" else
+               any(bad(r["tail"]) or any(bad(tk["chords"]) for tk in r["tokens"]) for r in g["rows"]) for g in groups)
 
 
 def row_html(r: dict, with_chords: bool = True) -> str:
@@ -223,7 +240,7 @@ def _meta_html(tl: dict, v) -> str:
 
 
 # ------------------------------------------------------------------ the page
-def page_css(font: str, cols: int, paper: str, footer: str, title: str) -> str:
+def page_css(font: str, cols: int, paper: str, footer: str, title: str, unsure: bool = False) -> str:
     fs = FONT_PX.get(font, FONT_PX["m"])
     size, width, _ = PAPER.get(paper, PAPER["portrait"])
     foot = f"@bottom-left{{content:{css_string(footer)};font-size:8.5pt;color:#555;font-family:{FONT_STACK}}}" if footer else ""
@@ -253,7 +270,7 @@ h1{{margin:0 0 6px;font-size:28px;line-height:1.25;letter-spacing:.02em;color:#0
 .tail{{margin-left:.35em}}
 .chordrow{{font-weight:700;font-size:.8em;line-height:1.6;color:#000}}
 .chordrow span{{display:inline-block;padding-right:1.1em;white-space:nowrap}}
-.empty{{color:#555}}
+{UNSURE_CSS + chr(10) if unsure else ""}.empty{{color:#555}}
 .foot{{margin-top:22px;padding-top:6px;border-top:1px solid #ddd;color:#555;font-size:12px}}
 @media (max-width:560px){{main{{padding:18px 14px 24px}}h1{{font-size:23px}}.sheet.cols2{{column-count:1}}}}
 @page{{size:{size};margin:14mm 14mm 16mm;{foot}
@@ -265,11 +282,15 @@ h1{{margin:0 0 6px;font-size:28px;line-height:1.25;letter-spacing:.02em;color:#0
 
 
 def render(tl: dict, voicing=None, *, font: str = "m", cols: int = 1, paper: str = "portrait",
-           show_chords: bool = True, diagrams: bool = False, labels: bool = True, footer: str = "") -> str:
+           show_chords: bool = True, diagrams: bool = False, labels: bool = True, footer: str = "",
+           mark_unsure: bool = False) -> str:
     """The sheet of a timeline whose chords are already written as they should be printed
-    (``chord_timeline(song, opts)``); ``voicing`` only words the key / capo line of the header."""
+    (``chord_timeline(song, opts)``); ``voicing`` only words the key / capo line of the header.
+    mark_unsure: chords with conf < CHORD_LOW in grey with a dotted underline (a timeline without
+    confidence gives exactly the same page either way)."""
     title = str(tl.get("title") or "")
-    sh = place_chords(tl)
+    sh = place_chords(tl, with_conf=bool(mark_unsure and show_chords))
+    unsure = bool(mark_unsure and show_chords) and _any_unsure(sh["groups"])
     body = []
     for g in sh["groups"]:
         if g["kind"] == "inst":
@@ -277,7 +298,7 @@ def render(tl: dict, voicing=None, *, font: str = "m", cols: int = 1, paper: str
                 continue
             body.append('<section class="grp inst">' + (f"<h3>{esc(g['label'])}</h3>" if labels else ""))
             for row in chord_rows(g["chords"]):
-                body.append('<div class="row chordrow">' + "".join(f"<span>{esc(c)}</span>" for c, _ in row) + "</div>")
+                body.append('<div class="row chordrow">' + "".join(f'<span class="unsure">{esc(x[0])}</span>' if len(x) > 2 and is_unsure(x[2]) else f"<span>{esc(x[0])}</span>" for x in row) + "</div>")
             body.append("</section>")
             continue
         body.append('<section class="grp lyr">' + (f"<h3>{esc(g['label'])}</h3>" if labels and g["label"] else ""))
@@ -299,7 +320,7 @@ def render(tl: dict, voicing=None, *, font: str = "m", cols: int = 1, paper: str
         '<!doctype html>\n<html lang="zh-Hant">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         '<meta name="color-scheme" content="light">\n<meta name="generator" content="AutoStrum">\n'
-        f"<title>{esc(title or '歌譜')} — 歌譜</title>\n<style>{page_css(font, cols, paper, footer, title)}</style>\n</head>\n<body>\n<main>\n"
+        f"<title>{esc(title or '歌譜')} — 歌譜</title>\n<style>{page_css(font, cols, paper, footer, title, unsure)}</style>\n</head>\n<body>\n<main>\n"
         f'<header><h1>{esc(title or "（未命名）")}</h1><div class="meta">{_meta_html(tl, voicing)}</div></header>\n'
         + diag + f'\n<div class="{cls}">\n' + "\n".join(body) + "\n</div>\n"
         + (f'<footer class="foot">{esc(footer)}</footer>\n' if footer else "")

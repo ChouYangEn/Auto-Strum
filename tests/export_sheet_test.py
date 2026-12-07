@@ -167,11 +167,13 @@ def opts_for(fid, song, **o):
 # ------------------------------------------------------------------ reading the HTML back
 class SheetParser(html.parser.HTMLParser):
     """Rows of the sheet: lyric rows as {"text", "chords": [(chord, non-space chars before it)]},
-    chord rows as [chord...], group labels; plus every tag / attribute seen."""
+    chord rows as [chord...], group labels; plus every tag / attribute seen. ``unsure``: the chords
+    marked unsure (<span class="unsure">), in document order."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.stack, self.rows, self.labels, self.tags, self.attrs = [], [], [], set(), []
+        self.unsure = []
         self.cur = None
         self.style = ""
         self.in_style = False
@@ -216,11 +218,13 @@ class SheetParser(html.parser.HTMLParser):
         if self.cur is None:
             return
         classes = [c for _, cs in self.stack for c in cs]
+        if "unsure" in self.stack[-1][1] and data.strip():
+            self.unsure.append(data.strip())
         if self.cur["kind"] == "chordrow":
             if data.strip():
                 self.cur["chords"].append(data.strip())
             return
-        if self.stack[-1][1] == ["c"]:
+        if self.stack[-1][1] == ["c"] or (self.stack[-1][1] == ["unsure"] and len(self.stack) > 1 and self.stack[-2][1] == ["c"]):
             n = len(re.sub(r"\s", "", self.cur["text"]))
             for ch in data.split():
                 self.cur["chords"].append((ch, n))
@@ -849,7 +853,219 @@ SECTIONS = [
     ("pdf", lambda c: None if NO_BROWSER else sec_pdf(c["lib"])),
     ("png", lambda c: None if NO_BROWSER else sec_png(c["lib"])),
     ("server end to end", lambda c: None if NO_SERVER else sec_server(c["lib"], c["tmp"])),
+    ("unsure chords", lambda c: sec_unsure(c["lib"], c["slugs"], c["tmp"])),
 ]
+
+
+# ------------------------------------------------------------------ unsure chords (docs/plans/2026-12-round3.md 2.2-2.3, CP-B)
+UNSURE_INK = (107, 107, 107)   # #6b6b6b on white
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio of two sRGB colours."""
+    def lum(c):
+        ch = [v / 255 for v in c]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def strip_conf(tl):
+    t = json.loads(json.dumps(tl))
+    if isinstance(t.get("analysis"), dict):
+        t["analysis"].pop("chord_confidence", None)
+    for b in t["bars"]:
+        for c in b.get("chord_changes") or []:
+            c.pop("conf", None)
+            c.pop("alt", None)
+    return t
+
+
+def conf_timeline() -> dict:
+    """The synthetic song with chord confidence: every 4th chord change below CHORD_LOW (an Intro chord too), the
+    others certain; plus unusable values (dropped, i.e. certain)."""
+    tl = synth_timeline("信心測試歌", "G")
+    tl.setdefault("analysis", {})["chord_confidence"] = 1
+    k = 0
+    for b in tl["bars"]:
+        for c in b.get("chord_changes") or []:
+            c["conf"] = 0.3 if k % 4 == 1 else 0.9
+            if k % 4 == 1:
+                c["alt"] = "Em"
+            k += 1
+    tl["bars"][0]["chord_changes"][0]["conf"] = 0.2   # the Intro
+    tl["bars"][2]["chord_changes"][0]["conf"] = "0.1"  # unusable: certain
+    tl["bars"][3]["chord_changes"][0]["conf"] = 1.5    # unusable: certain
+    return tl
+
+
+def want_unsure(tl) -> list:
+    """The chords the sheet marks, in document order (chord rows, then each lyric row's tokens and tail)."""
+    out = []
+    for g in sheet.place_chords(tl, with_conf=True)["groups"]:
+        if g["kind"] == "inst":
+            out += [c for r in sheet.chord_rows(g["chords"]) for c, _, f in r if sheet.is_unsure(f)]
+            continue
+        for r in g["rows"]:
+            out += [c for tk in r["tokens"] for c, _, f in tk["chords"] if sheet.is_unsure(f)] + [c for c, _, f in r["tail"] if sheet.is_unsure(f)]
+    return out
+
+
+def base_exports(lib, slugs, tmp):
+    """{slug/format: text} made by the exporters of the commit this branch started from (merge-base with main), or
+    (None, reason)."""
+    import io
+    import tarfile
+    try:
+        ref = subprocess.run(["git", "-C", str(ROOT), "merge-base", "HEAD", "main"], capture_output=True, text=True, check=True).stdout.strip()
+        tar = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", ref, "autostrum"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as e:
+        return None, f"no git: {e}"
+    same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", ref, "--", "autostrum"], capture_output=True).returncode == 0
+    d = tmp / "base_code"
+    d.mkdir(exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+        tf.extractall(d)
+    code = ("import sys, json\nsys.path.insert(0, sys.argv[1])\nfrom autostrum import exporters as X\nout = {}\n"
+            "for slug in sys.argv[3:]:\n    s = X.load_song(sys.argv[2], slug)\n"
+            "    for fid, o in (('html', {}), ('html', {'transpose': '2', 'capo': '3'}), ('chordpro', {}), ('mst', {})):\n"
+            "        out[slug + '/' + fid + json.dumps(o)] = X.produce(X.get(fid), s, X.parse_options(X.get(fid), s, o)).data.decode('utf-8')\n"
+            "sys.stdout.buffer.write(json.dumps(out).encode('utf-8'))\n")
+    r = subprocess.run([sys.executable, "-c", code, str(d), str(lib), *slugs], capture_output=True, cwd=str(d), timeout=300)
+    if r.returncode:
+        return None, r.stderr.decode("utf-8", "replace")[-500:]
+    return (json.loads(r.stdout.decode("utf-8")), ref[:8] + (" = this code: compared with itself" if same else "")), ""
+
+
+def sec_unsure(lib, slugs, tmp):
+    d = lib / "cf"
+    d.mkdir()
+    (d / "cf.mp3").write_bytes(b"ID3" + bytes(2000))
+    tl = conf_timeline()
+    (d / "cf.timeline.json").write_text(json.dumps(tl, ensure_ascii=False), encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps({"slug": "cf", "title": tl["title"], "duration": tl.get("duration")}, ensure_ascii=False), encoding="utf-8")
+    d2 = lib / "cfx"   # the same song without confidence
+    d2.mkdir()
+    (d2 / "cfx.mp3").write_bytes(b"ID3" + bytes(2000))
+    (d2 / "cfx.timeline.json").write_text(json.dumps(strip_conf(tl), ensure_ascii=False), encoding="utf-8")
+    (d2 / "meta.json").write_text(json.dumps({"slug": "cfx", "title": tl["title"], "duration": tl.get("duration")}, ensure_ascii=False), encoding="utf-8")
+    cf, cfx = X.load_song(lib, "cf"), X.load_song(lib, "cfx")
+    # options: only a song with chord confidence has mark_unsure (進階, on, only with chords); ChordPro never
+    fm = {f["id"]: f for f in X.describe(cf)["formats"]}
+    base = ["transpose", "capo", "chords", "font", "cols", "paper", "show_chords", "diagrams", "labels", "footer"]
+    mo = {x["id"]: x for x in fm["pdf"]["options"]}.get("mark_unsure") or {}
+    check("U-X1 options: html / pdf / png of a song with chord confidence end with mark_unsure (進階, on, shown with chords); chordpro has none",
+          [x["id"] for x in fm["pdf"]["options"]] == base + ["mark_unsure"] and [x["id"] for x in fm["html"]["options"]] == base + ["mark_unsure"]
+          and [x["id"] for x in fm["png"]["options"]] == base + ["scale", "mark_unsure"] and [x["id"] for x in fm["chordpro"]["options"]] == ["transpose", "capo", "chords"]
+          and (mo.get("label"), mo.get("type"), mo.get("default"), mo.get("section"), mo.get("when")) == ("標示不確定的和弦", "bool", True, "進階", {"id": "show_chords", "eq": True}),
+          [x["id"] for x in fm["pdf"]["options"]])
+    no = [f["id"] for f in X.describe(cfx)["formats"] for x in f["options"] if x["id"] == "mark_unsure"] \
+        + [s_ for s_ in slugs if any(x["id"] == "mark_unsure" for f in X.describe(X.load_song(lib, s_))["formats"] for x in f["options"])]
+    check("U-X2 a timeline without confidence: no mark_unsure anywhere (the option list is what it was); asking for it is refused",
+          not no and raises(lambda: X.parse_options(X.get("html"), cfx, {"mark_unsure": "1"}), ValueError, "mark_unsure"), no)
+    H = lambda song, **o: X.produce(X.get("html"), song, opts_for("html", song, **o)).data.decode("utf-8")  # noqa: E731
+    # the marks: exactly the chords place_chords puts below CHORD_LOW, same rows / syllables as without marks
+    for vo in (dict(), dict(transpose=2), dict(capo=3), dict(transpose=-3, capo=10, chords="actual")):
+        h = H(cf, **vo)
+        pr = parse_sheet(h)
+        t = X.chord_timeline(cf, opts_for("html", cf, **vo))
+        want, labels = expected_rows(t)
+        got = [({"kind": "chordrow", "chords": r["chords"]} if r["kind"] == "chordrow" else
+                {"kind": "lyl", "text": r["text"], "chords": r["chords"]}) for r in pr.rows]
+        wu = want_unsure(t)
+        check(f"U-X3 html marks == place_chords below CHORD_LOW (an Intro chord too), rows and syllables unchanged: {vo or 'default'}",
+              pr.unsure == wu and len(wu) >= 4 and got == want and pr.labels == labels and XH.UNSURE_CSS in h
+              and h.count('class="unsure"') == len(wu), (pr.unsure, wu))
+    cr = contrast(UNSURE_INK, (255, 255, 255))
+    print(f"  U-X4 contrast #6b6b6b on white: {cr:.2f}:1")
+    from autostrum import chords as AC
+    check("U-X4 the mark: #6b6b6b (>= 4.5:1 on white) + dotted underline; sheet.CHORD_LOW == chords.CHORD_LOW",
+          cr >= 4.5 and XH.UNSURE_CSS.startswith(".unsure{color:#6b6b6b;text-decoration:underline dotted") and sheet.CHORD_LOW == AC.CHORD_LOW)
+    # off / no chords / no confidence: exactly the page of the timeline without confidence
+    plain = H(cfx)
+    check("U-X5 mark_unsure off, or chords off: the same bytes as the timeline without confidence (no unsure, no extra css)",
+          H(cf, mark_unsure=False) == plain and "unsure" not in plain and H(cf, show_chords=False) == H(cfx, show_chords=False)
+          and H(cf, mark_unsure=False, transpose=2) == H(cfx, transpose=2))
+    check("U-X6 ChordPro and .mst never mark: the same bytes as without confidence",
+          X.produce(X.get("chordpro"), cf, opts_for("chordpro", cf)).data == X.produce(X.get("chordpro"), cfx, opts_for("chordpro", cfx)).data
+          and X.produce(X.get("mst"), cf, X.parse_options(X.get("mst"), cf, {})).data == X.produce(X.get("mst"), cfx, X.parse_options(X.get("mst"), cfx, {})).data)
+    url = XS.print_url(cf, opts_for("html", cf, mark_unsure=False))
+    q = dict(parse_qsl(urlsplit(url).query))
+    check("U-X7 the print fallback link carries mark_unsure (and the server accepts it)", q.get("mark_unsure") == "0"
+          and X.parse_options(X.get("html"), cf, q)["mark_unsure"] is False and "mark_unsure" not in XS.print_url(cfx, opts_for("html", cfx)), url)
+    pp = X.make_preview(X.get("pdf"), cf, opts_for("pdf", cf))
+    check("U-X8 pdf / png preview: the same marked HTML", pp["html"] == H(cf) and 'class="unsure"' in pp["html"]
+          and X.make_preview(X.get("png"), cf, opts_for("png", cf, mark_unsure=False))["html"] == H(cf, mark_unsure=False))
+    # CP-B (1): an old timeline exports exactly what main exports
+    res, err = base_exports(lib, slugs + ["cfx"], tmp)
+    if res is None:
+        print(f"  U-X9 skipped: {err}")
+    else:
+        outs, ref = res
+        bad = []
+        for key, text in outs.items():
+            slug, rest = key.split("/", 1)
+            fid, o = rest[:rest.index("{")], json.loads(rest[rest.index("{"):])
+            song = X.load_song(lib, slug)
+            if X.produce(X.get(fid), song, X.parse_options(X.get(fid), song, o)).data.decode("utf-8") != text:
+                bad.append(key)
+        check(f"U-X9 old timelines ({len(slugs) + 1} songs): html / html +2 capo 3 / chordpro / .mst byte-identical to main ({ref})",
+              not bad and len(outs) == 4 * (len(slugs) + 1), bad[:4])
+    if NO_BROWSER or headless.find_browser() is None:
+        print("  (no browser: the rendered marks are not checked)")
+        return
+    # rendered: Chrome shows the grey + dotted underline, also in greyscale; PNG with / without marks differ
+    try:
+        from selenium import webdriver
+    except ImportError:
+        webdriver = None
+    if webdriver is not None:
+        import io
+        from PIL import Image, ImageChops
+        f = tmp / "unsure.html"
+        f.write_text(H(cf), encoding="utf-8")
+        o = webdriver.ChromeOptions()
+        o.add_argument("--headless=new")
+        o.add_argument("--window-size=900,1000")
+        drv = webdriver.Chrome(options=o)
+        try:
+            drv.get(f.as_uri())
+            res = {}
+            for m in ("screen", "print"):
+                drv.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "" if m == "screen" else "print"})
+                el = drv.find_element("css selector", ".c .unsure")
+                st = drv.execute_script("const s = getComputedStyle(arguments[0]); return [s.color, s.textDecorationLine, s.textDecorationStyle]", el)
+                drv.execute_script("arguments[0].scrollIntoView({block: 'center'})", el)
+                r = drv.execute_script("const r=arguments[0].getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, devicePixelRatio]", el)
+                k = r[4]
+                box = (int((r[0] - 2) * k), int(r[1] * k), int((r[2] + 2) * k), int((r[3] + 10) * k))
+                a = Image.open(io.BytesIO(drv.get_screenshot_as_png())).convert("L").crop(box)
+                drv.execute_script("arguments[0].style.textDecorationLine = 'none'", el)
+                b = Image.open(io.BytesIO(drv.get_screenshot_as_png())).convert("L").crop(box)
+                drv.execute_script("arguments[0].style.textDecorationLine = ''", el)
+                diff = ImageChops.difference(a, b)
+                w, hh = diff.size
+                px = diff.load()
+                y = max(range(hh), key=lambda yy: sum(1 for x in range(w) if px[x, yy] > 40))
+                runs, prev = 0, False
+                for x in range(w):
+                    on = px[x, y] > 40
+                    runs += on and not prev
+                    prev = on
+                res[m] = (st, runs)
+            check("U-X10 Chrome: #6b6b6b + dotted underline on screen and in print, the dots show in greyscale",
+                  all(v[0] == ["rgb(107, 107, 107)", "underline", "dotted"] and v[1] >= 3 for v in res.values()), res)
+        finally:
+            drv.quit()
+    a = X.produce(X.get("png"), cf, opts_for("png", cf, scale=1))
+    b = X.produce(X.get("png"), cf, opts_for("png", cf, scale=1, mark_unsure=False))
+    from PIL import Image, ImageChops
+    ia, ib = Image.open(a.path if getattr(a, "path", None) else __import__("io").BytesIO(a.data)), None
+    ib = Image.open(b.path if getattr(b, "path", None) else __import__("io").BytesIO(b.data))
+    same_size = ia.size == ib.size
+    bbox = ImageChops.difference(ia.convert("L"), ib.convert("L")).getbbox() if same_size else "size"
+    check("U-X11 PNG: the marks change the image (in greyscale), nothing else moves (same size)", same_size and bbox is not None, (ia.size, ib.size, bbox))
 
 
 def main():
