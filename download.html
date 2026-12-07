@@ -157,23 +157,23 @@ async function api(path, body){
 }
 
 /* ---------------- jobs */
-function showJob(box, v){
+function showJob(box, v, note){
   box.style.display = "block";
   const bar = box.querySelector(".prog"), st = box.querySelector(".jobst"), log = box.querySelector(".log");
   bar.querySelector("i").style.width = (100 * (v.status === "done" ? 1 : v.progress || 0)).toFixed(1) + "%";
   bar.classList.toggle("err", v.status === "error"); bar.classList.toggle("ok", v.status === "done");
   st.textContent = {queued:"排隊中", running:Math.round(100*(v.progress||0)) + "%", done:"完成", error:"失敗"}[v.status] || v.status;
   const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
-  log.textContent = (v.log || []).join("\n");
+  log.textContent = (note ? [note] : []).concat(v.log || []).join("\n");
   if(stick) log.scrollTop = log.scrollHeight;
 }
-function pollJob(id, box, onEnd){
+function pollJob(id, box, onEnd, note){  // note: a line shown above the job's log
   let stop = false;
   const tick = async () => {
     if(stop) return;
     try{
       const v = await api("/api/jobs/" + id);
-      showJob(box, v);
+      showJob(box, v, note);
       if(v.status === "done" || v.status === "error"){ stop = true; onEnd(v); return; }
     }catch(e){ box.querySelector(".jobst").textContent = "連線中斷"; }
     setTimeout(tick, 700);
@@ -241,13 +241,13 @@ $("#anBtn").onclick = async () => {
   $("#anBtn").disabled = true;
   try{
     const slug = current.slug;
-    const {job} = await api("/api/analyze", {slug, lyrics});
+    const {job} = await api("/api/analyze", {slug, lyrics, strum: false});  // the strum switch is on the home page only
     pollJob(job, $("#anJob"), async v => {
       $("#anBtn").disabled = false;
       if(v.status === "error") $("#anErr").textContent = "分析失敗：" + (v.error || "");
       await loadLibrary();
       if(current && current.slug === slug){ current = LIB.find(x => x.slug === slug) || current; updateOpen(); }
-    });
+    }, "（這一頁不做吉他刷法分析；刷法分析請到首頁工作區）");
   }catch(e){ $("#anErr").textContent = e.message; $("#anBtn").disabled = false; }
 };
 
