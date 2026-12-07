@@ -103,6 +103,8 @@ EXPORTERS = [
 
 共用選項：`key_options()` → `transpose`、`capo`、`chords`（`shape` 指型／`actual` 實際音，預設指型），所有和弦格式一律用這三個參數名稱；`footer_option()` → 頁尾版權文字（預設空白）。`chord_timeline(song, opts)` 依這三個選項回傳已轉好的 timeline：沒有移調也沒有 Capo 時就是原本的 timeline（所以預設輸出與分析結果完全相同）；有 Capo 且寫指型時，`key` 改成指型的調、`capo` 寫入格數。和弦名稱與頁面顯示一致（`transpose_chord` 是 JS 的移植，e2e 對 12 個調逐一比對）。
 
+ChordPro 與 `.mst` 共用和弦放置，歌詞行相同，只有一點不同：ChordPro 閱讀器會把歌詞裡的 `[…]` 當和弦、`{…}` 當指令、行首 `#` 當註解（真歌的歌詞若是影片說明貼來的就會有），所以 `.cho` 的歌詞把 `[ ] { }` 寫成 `( )`、每行第一個字的行首 `#` 寫成全形 `＃`（`sheet.cho_lyric()`）；沒有這些字元的行與 `.mst` 逐位元組相同。`.mst` 是播放器／歌譜頁的格式，維持原樣。
+
 ### 標示不確定的和弦（`mark_unsure`）
 
 分析時每個和弦可能帶信心 `bars[i].chord_changes[j].conf`（0–1，只有內建 `builtin` 和弦辨識有；沒有＝確定，見
