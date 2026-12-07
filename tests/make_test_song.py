@@ -17,7 +17,12 @@ section's pattern / grid / style, and they also write the guitar alone (.guitar.
     python tests/make_test_song.py OUT --song strum [zh|en] [--no-vocals]   # all strum songs
     python tests/make_test_song.py OUT --song strum_pop --truth-only   # truth only, no audio
     python tests/make_test_song.py OUT --song holdout [zh|en]          # hold-out songs (not for tuning)
+    python tests/make_test_song.py OUT --song melody [--truth-only]    # melody songs (docs/melody.md)
 Writes <song>[_en].wav, .lyrics.txt, .truth.json (+ .guitar.wav)
+
+Melody songs (melody_l1, melody_l1_low, melody_l2, melody_l2_rev, melody_l2_harm; tests/melody_bench.py)
+were added later (round 3) and only add code at the end of this file: every song above keeps its
+audio and truth byte for byte. They sing a known melody (truth "melody" + <song>.f0.npz).
 """
 from __future__ import annotations
 
@@ -676,6 +681,481 @@ def make_strum_song(name, outdir, lang="zh", vocals=True, truth_only=False, log=
     return tp
 
 
+# ======================================================================= melody test songs
+# Songs with a known sung melody, for the melody transcription (autostrum/melody.py, docs/melody.md,
+# tests/melody_bench.py). Added in round 3; nothing above changes: test_song and the strum songs keep
+# their audio and truth byte for byte (this code has its own random generators and never uses the
+# module's `rng`).
+#
+#   M-L1  melody_l1, melody_l1_low: a synthetic singing voice (harmonic glottal source through vowel
+#         formants, consonant noise before the vowel, a scoop into every character, vibrato on long
+#         notes, slow drift) singing the melody below, alone (no band). _low: an octave lower (male
+#         range) at 108 BPM, where the 8 grid is the default.
+#   M-L2  melody_l2[_rev|_harm]: test_song's TTS voice, one character at a time, put on the melody by
+#         TD-PSOLA (numpy: pitch marks of the clip, grains re-spaced at the target f0, the vowel
+#         stretched to the note) over drums / bass / guitar. _rev: a hall reverb (T60 1.8 s) on the
+#         vocals; _harm: a harmony a diatonic third below in the choruses plus the reverb. The three
+#         share one performance (same seed): only the rendering differs. analyze.py runs on the mix.
+# A character's onset is where its vowel starts (the consonant comes before it, as singers do), with
+# human timing (sd 15 ms). Truth: the usual beats / chords / lyrics / sections plus "melody" (per
+# character: its notes as MIDI pitch, bar, 16th slot, length in 16ths and times); with the audio,
+# <song>.f0.npz holds the lead's f0 every 5 ms (0 = unvoiced) and the M-L2 songs write the vocals
+# exactly as mixed (<song>.vocals.wav).
+
+MELODY_SONGS = {
+    "melody_l1": {"seed": 701, "bpm": (84, 3), "voice": "synth"},
+    "melody_l1_low": {"seed": 702, "bpm": (108, 4), "voice": "synth", "transpose": -12},
+    "melody_l2": {"seed": 703, "bpm": (84, 3), "voice": "tts"},
+    "melody_l2_rev": {"seed": 703, "bpm": (84, 3), "voice": "tts", "reverb": 1.8},
+    "melody_l2_harm": {"seed": 703, "bpm": (84, 3), "voice": "tts", "reverb": 1.8, "harmony": True},
+}
+MELODY_KEY = "D"
+# M-L2 rendering version (in the truth, so tests/melody_bench.py remakes the audio when it changes).
+# 2: every character's vowel at an even level (sd 1.5 dB) - spoken TTS syllables differ by up to 15 dB
+# (unstressed ones are weak), a singer sustains them evenly; v1 kept the TTS levels.
+MELODY_RENDER = 2
+SUNG_LEVEL_SD_DB = 1.5
+MELODY_CHORDS = ["D", "A",                                            # Intro
+                 "D", "A", "Bm", "G", "Em", "A", "D", "A",            # Verse
+                 "G", "A", "Bm", "D", "G", "A", "D", "D",             # Chorus
+                 "G", "D"]                                            # Outro
+MELODY_SECTIONS = [("Intro", 0, 2), ("Verse", 2, 10), ("Chorus", 10, 18), ("Outro", 18, 20)]  # bars [a, b)
+# (section, start (bar, 16th slot), tokens): ("-", n) = a rest of n 16ths; (character, [(MIDI, 16ths)...]),
+# more than one note = a melisma. D major, D4 (62) .. D5 (74). Covers 8ths, quarters, dotted notes,
+# 16ths, ties over the bar line, a pickup into a line, and melismas of 2 and 3 notes.
+MELODY = [
+    ("Verse", (2, 0), [("-", 2), ("清", [(66, 2)]), ("晨", [(66, 2)]), ("的", [(64, 2)]), ("風", [(62, 4)]),
+                       ("吹", [(64, 2)]), ("過", [(66, 2)]), ("山", [(69, 6)]), ("岡", [(71, 2), (69, 6)])]),
+    ("Verse", (4, 0), [("-", 4), ("陽", [(62, 2)]), ("光", [(66, 2)]), ("灑", [(69, 4)]), ("在", [(71, 2)]),
+                       ("小", [(69, 2)]), ("路", [(66, 4)]), ("上", [(64, 4), (62, 4)])]),
+    ("Verse", (5, 14), [("我", [(62, 2)]), ("把", [(64, 4)]), ("心", [(67, 2)]), ("事", [(66, 2)]),
+                        ("寫", [(64, 4)]), ("成", [(62, 2)]), ("歌", [(64, 10)])]),
+    ("Verse", (8, 0), [("-", 2), ("輕", [(66, 2)]), ("輕", [(67, 2)]), ("唱", [(69, 6)]), ("給", [(66, 2)]),
+                       ("你", [(64, 2)]), ("聽", [(64, 4), (62, 8)])]),
+    ("Chorus", (10, 0), [("一", [(71, 4)]), ("起", [(69, 2)]), ("唱", [(71, 2)]), ("這", [(74, 4)]),
+                         ("首", [(73, 2)]), ("歌", [(71, 2), (69, 8)])]),
+    ("Chorus", (12, 0), [("讓", [(74, 3)]), ("旋", [(73, 1)]), ("律", [(71, 4)]), ("飛", [(71, 2)]),
+                         ("向", [(69, 2)]), ("遠", [(66, 4)]), ("方", [(69, 4), (67, 4), (66, 4)])]),
+    ("Chorus", (14, 0), [("-", 2), ("不", [(67, 2)]), ("管", [(67, 2)]), ("路", [(71, 4)]), ("有", [(69, 2)]),
+                         ("多", [(67, 2)]), ("長", [(69, 10)])]),
+    ("Chorus", (16, 0), [("有", [(66, 2)]), ("你", [(67, 2)]), ("就", [(69, 4)]), ("不", [(74, 2)]),
+                         ("害", [(73, 2)]), ("怕", [(74, 16)])]),
+]
+# vowel formants (Hz) of the synthetic voice (female; the low voice uses 0.88 x)
+VOWELS = {"a": (850, 1220, 2810, 3800), "i": (310, 2790, 3310, 4200), "u": (370, 950, 2670, 3800),
+          "e": (560, 2320, 2950, 4000), "o": (560, 1000, 2830, 3800)}
+FORMANT_BW = (80, 100, 140, 180)
+FRICATIVE_BANDS = ((3500, 9000), (2000, 6000), (900, 3500))  # s / sh / h-like
+
+
+def _char_phones(ch: str):
+    """Deterministic consonant / vowel of a character for the synthetic voice:
+    (kind "none" | "fric" | "stop", length s, fricative band index, vowel)."""
+    import zlib
+
+    c = zlib.crc32(ch.encode("utf-8"))
+    kind = ("none", "fric", "fric", "stop", "none", "fric", "stop")[c % 7]
+    length = {"none": 0.0, "fric": 0.05 + 0.01 * ((c >> 8) % 5), "stop": 0.035 + 0.005 * ((c >> 8) % 4)}[kind]
+    return kind, length, (c >> 6) % 3, "aieou"[(c >> 3) % 5]
+
+
+def perform_melody(name):
+    """Bars, lines and the sung characters of a melody song, without audio (deterministic: its own
+    generator). Every character: {"line", "word", "text", "notes": [{"midi", "bar", "slot", "dur", "g",
+    "start", "end"}]} (slot / dur / g in 16ths, g = global 16th index; start = onset with human timing)."""
+    spec = MELODY_SONGS[name]
+    rng = np.random.default_rng(spec["seed"])
+    base, swing_bpm = spec["bpm"]
+    t, bars = 1.0, []
+    for k, ch in enumerate(MELODY_CHORDS):
+        ibi = 60 / (base + swing_bpm * np.sin(2 * np.pi * k / 12))
+        bb = [t + i * ibi for i in range(4)]
+        t = bb[-1] + ibi
+        bars.append({"index": k, "start": bb[0], "end": t, "beats": bb, "chord": ch})
+
+    def slot_time(g):
+        b, s = divmod(g, 16)
+        if b >= len(bars):
+            return bars[-1]["end"]
+        bar = bars[b]
+        i, f = divmod(s, 4)
+        t1 = bar["beats"][i + 1] if i + 1 < 4 else bar["end"]
+        return bar["beats"][i] + f / 4 * (t1 - bar["beats"][i])
+
+    tr = spec.get("transpose", 0)
+    chars, lines = [], []
+    for li, (sec, (b0, s0), toks) in enumerate(MELODY):
+        g = b0 * 16 + s0
+        words = []
+        for tok, val in toks:
+            if tok == "-":
+                g += val
+                continue
+            notes = []
+            for j, (m, d) in enumerate(val):
+                jit = float(np.clip(rng.normal(0, 0.015 if j == 0 else 0.01), -0.035, 0.035))
+                notes.append({"midi": m + tr, "bar": g // 16, "slot": g % 16, "dur": d, "g": g,
+                              "start": slot_time(g) + jit, "end": slot_time(g + d)})
+                g += d
+            c = {"line": li, "word": len(words), "text": tok, "notes": notes}
+            words.append(c)
+            chars.append(c)
+        lines.append({"section": sec, "line": "".join(w["text"] for w in words), "words": words})
+    return {"bars": bars, "lines": lines, "chars": chars, "end": t}
+
+
+def melody_truth(name, perf):
+    """truth.json of a melody song (see the comment above MELODY_SONGS)."""
+    bars, r4 = perf["bars"], (lambda x: round(float(x), 4))
+    end = {id(c): c["notes"][-1]["end"] for c in perf["chars"]}
+    return {"version": 1, "song": name, "generator": f"tests/make_test_song.py --song {name}",
+            "duration": round(perf["end"] + 2.5, 3), "time_signature": 4, "key": MELODY_KEY,
+            "tempo": MELODY_SONGS[name]["bpm"][0],
+            "beats": [r4(b) for bar in bars for b in bar["beats"]], "downbeats": [r4(bar["start"]) for bar in bars],
+            "chords": [{"time": r4(bar["start"]), "bar": bar["index"], "at_beat": 0, "chord": bar["chord"]}
+                       for bar in bars],
+            "lyrics": [{"section": ln["section"], "line": ln["line"],
+                        "words": [{"text": c["text"], "start": r4(c["notes"][0]["start"]), "end": r4(end[id(c)])}
+                                  for c in ln["words"]]} for ln in perf["lines"]],
+            "sections": [{"name": nm, "start": r4(bars[a]["start"]), "end": r4(bars[b - 1]["end"])}
+                         for nm, a, b in MELODY_SECTIONS],
+            "melody_grid": 16, **({"render": MELODY_RENDER} if MELODY_SONGS[name]["voice"] == "tts" else {}),
+            "melody": [{"line": c["line"], "word": c["word"], "text": c["text"],
+                        "notes": [{"midi": n["midi"], "bar": n["bar"], "slot": n["slot"], "dur": n["dur"],
+                                   "start": r4(n["start"]), "end": r4(n["end"])} for n in c["notes"]]}
+                       for c in perf["chars"]]}
+
+
+def _voiced_spans(chars, cons):
+    """(v0, v1) of every character: from its onset to just before the next character's consonant
+    (legato), or 30 ms before its written end when a rest follows. cons[i] = consonant length of i."""
+    spans = []
+    for i, c in enumerate(chars):
+        v0 = c["notes"][0]["start"]
+        last = c["notes"][-1]
+        nxt = chars[i + 1] if i + 1 < len(chars) else None
+        if nxt is not None and nxt["notes"][0]["g"] == last["g"] + last["dur"]:
+            v1 = nxt["notes"][0]["start"] - min(cons[i + 1], 0.4 * (nxt["notes"][0]["start"] - v0)) - 0.015
+        else:
+            v1 = last["end"] - 0.03
+        spans.append((v0, max(v1, v0 + 0.06)))
+    return spans
+
+
+def _contour(c, v0, v1, rng, notes=None):
+    """MIDI pitch of a character at every sample of [v0, v1): its notes (glides of 50 ms between the
+    notes of a melisma), a scoop from 40-90 cents below at the onset, vibrato on notes longer than
+    0.45 s (25-40 cents, 5-6.2 Hz, after 0.2 s) and a slow drift (sd 4 cents)."""
+    notes = notes or c["notes"]
+    n = max(1, int(round((v1 - v0) * SR)))
+    tt = np.arange(n) / SR
+    m = np.full(n, float(notes[0]["midi"]))
+    for a, b in zip(notes, notes[1:]):
+        x = np.clip((tt - (b["start"] - v0)) / 0.05, 0, 1)
+        m += (b["midi"] - a["midi"]) * (0.5 - 0.5 * np.cos(np.pi * x))
+    m -= rng.uniform(0.4, 0.9) * np.exp(-tt / 0.045)
+    for j, nt in enumerate(notes):
+        ts = nt["start"] - v0
+        te = (notes[j + 1]["start"] - v0) if j + 1 < len(notes) else v1 - v0
+        depth, rate, ph = rng.uniform(0.25, 0.40), rng.uniform(5.0, 6.2), rng.uniform(0, 2 * np.pi)
+        if te - ts > 0.45:
+            on = np.clip((tt - ts - 0.2) / 0.25, 0, 1) * (tt < te)
+            m += depth * on * np.sin(2 * np.pi * rate * (tt - ts) + ph)
+    knots = rng.normal(0, 0.04, n // 2205 + 2)
+    m += np.interp(tt, np.arange(len(knots)) * 0.05, knots)
+    return m
+
+
+def _midi_hz(m):
+    return 440.0 * 2 ** ((np.asarray(m, float) - 69) / 12)
+
+
+def _f0_truth(spans, contours, dur, hop=0.005):
+    """The lead's f0 every `hop` s (Hz, 0 = unvoiced)."""
+    times = np.arange(int(dur / hop) + 1) * hop
+    f0 = np.zeros(len(times))
+    for (v0, v1), m in zip(spans, contours):
+        k = np.flatnonzero((times >= v0) & (times < v1))
+        idx = np.minimum(((times[k] - v0) * SR).astype(int), len(m) - 1)
+        f0[k] = _midi_hz(m[idx])
+    return times, f0
+
+
+def _sing_synth(m, vowel, low, rng):
+    """Synthetic sung vowel on the pitch curve m (MIDI per sample): harmonics (1/k) of the glottal
+    phase plus pulsed breath noise, through a cascade of four formant resonators."""
+    f0 = _midi_hz(m)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    x = np.zeros(len(m))
+    for k in range(1, max(4, int(5500 / f0.max())) + 1):
+        x += np.sin(k * ph) / k
+    x += rng.standard_normal(len(m)) * 0.04 * (0.5 + 0.5 * np.cos(ph))
+    for F, B in zip(VOWELS[vowel], FORMANT_BW):
+        F = F * (0.88 if low else 1.0)
+        r, th = np.exp(-np.pi * B / SR), 2 * np.pi * F / SR
+        x = lfilter([1 - r], [1, -2 * r * np.cos(th), r * r], x)
+    n = len(x)
+    env = np.minimum(1, np.arange(n) / (0.02 * SR)) * np.minimum(1, (n - np.arange(n)) / (0.04 * SR))
+    x *= env
+    return x / (np.sqrt(np.mean(x ** 2)) + 1e-12)
+
+
+def _consonant(kind, length, band, rng):
+    n = int(length * SR)
+    if kind == "none" or n < 8:
+        return np.zeros(0)
+    if kind == "fric":
+        lo, hi = FRICATIVE_BANDS[band]
+        x = lfilter(*butter(2, [lo / (SR / 2), min(hi, 0.45 * SR) / (SR / 2)], "band"), rng.standard_normal(n))
+        i = np.arange(n)
+        x *= np.minimum(1, i / (0.015 * SR)) * np.minimum(1, (n - i) / (0.01 * SR))
+        return 0.35 * x / (np.sqrt(np.mean(x ** 2)) + 1e-12)
+    x = np.zeros(n)  # stop: closure, burst, aspiration
+    b = int(0.6 * n)
+    tb = np.arange(n - b) / SR
+    asp = lfilter(*butter(2, [1000 / (SR / 2), 5000 / (SR / 2)], "band"), rng.standard_normal(n - b))
+    x[b:] = rng.standard_normal(n - b) * np.exp(-tb / 0.002) * 0.8 + asp * np.exp(-tb / 0.02) * 0.4
+    return x
+
+
+def _clip_marks(y):
+    """TD-PSOLA analysis of a TTS clip: (a, b) = its voiced part (longest voiced run, samples), the
+    pitch marks inside it (peaks of the low-passed clip, one period apart) and the period at each."""
+    import librosa
+    from scipy.signal import filtfilt
+
+    hop = 256
+    f0, vf, _ = librosa.pyin(y.astype(np.float32), fmin=70, fmax=500, sr=SR, frame_length=2048, hop_length=hop)
+    v = vf & np.isfinite(f0)
+    fr = np.flatnonzero(v)
+    for i in range(1, len(v) - 3):  # close gaps of up to 3 frames
+        if v[i - 1] and not v[i]:
+            j = next((k for k in range(i, min(len(v), i + 4)) if v[k]), None)
+            if j is not None:
+                v[i:j] = True
+    runs, i = [], 0
+    while i < len(v):
+        if v[i]:
+            j = i
+            while j < len(v) and v[j]:
+                j += 1
+            runs.append((i, j))
+            i = j
+        else:
+            i += 1
+    if runs:
+        i0, i1 = max(runs, key=lambda r: r[1] - r[0])
+        a, b = i0 * hop, min(len(y), i1 * hop)
+        per = SR / np.interp(np.arange(len(f0)), fr, f0[fr])
+    else:  # no voicing found: treat the last 70 % as the vowel at 220 Hz
+        a, b = int(0.3 * len(y)), len(y)
+        per = np.full(len(f0), SR / 220.0)
+    period = lambda s: float(np.interp(s / hop, np.arange(len(per)), per))  # noqa: E731
+    lp = filtfilt(*butter(4, 1000 / (SR / 2)), y)
+    p0 = period(a)
+    m = a + int(np.argmax(lp[a:a + max(2, int(p0))]))
+    marks, pers = [], []
+    while m < b:
+        p = period(m)
+        marks.append(m)
+        pers.append(p)
+        pred = int(round(m + p))
+        lo, hi = max(m + 1, pred - int(p / 4)), min(len(y) - 1, pred + int(p / 4))
+        if hi <= lo:
+            break
+        m = lo + int(np.argmax(lp[lo:hi]))
+    return a, b, np.array(marks), np.array(pers)
+
+
+def _psola(y, an, m):
+    """The voiced part of clip y re-pitched onto the MIDI curve m (one value per output sample) and
+    stretched / squeezed to len(m) samples: the first and last 40 ms keep their speed, the middle of
+    the vowel takes up the rest."""
+    a, b, marks, pers = an
+    n_out, d_in = len(m), b - a
+    f0 = _midi_hz(m)
+    h = min(0.04 * SR, d_in / 4, n_out / 4)
+
+    def warp(u):
+        if n_out <= d_in:
+            return a + u * d_in / n_out
+        if u < h:
+            return a + u
+        if u > n_out - h:
+            return b - (n_out - u)
+        return a + h + (u - h) * (d_in - 2 * h) / max(1.0, n_out - 2 * h)
+
+    pad = int(pers.max()) + 2 if len(pers) else 512
+    out = np.zeros(n_out + 2 * pad)
+    u = 0.0
+    while u < n_out and len(marks):
+        ui = int(u)
+        k = int(np.clip(np.searchsorted(marks, warp(u)), 0, len(marks) - 1))
+        if k > 0 and abs(marks[k - 1] - warp(u)) < abs(marks[k] - warp(u)):
+            k -= 1
+        mk, L = int(marks[k]), int(pers[k])
+        lo, hi = max(0, mk - L), min(len(y), mk + L + 1)
+        p_out = SR / f0[ui]
+        g = y[lo:hi] * np.hanning(hi - lo) * (p_out / pers[k])
+        pos = ui - (mk - lo) + pad
+        out[pos:pos + len(g)] += g
+        u += p_out
+    out = out[pad:pad + n_out]
+    i = np.arange(n_out)
+    out *= np.minimum(1, i / (0.005 * SR)) * np.minimum(1, (n_out - i) / (0.025 * SR))
+    return out
+
+
+def _third_below(midi):
+    """The diatonic third below in D major (harmony line)."""
+    scale = [p for p in range(36, 96) if p % 12 in (2, 4, 6, 7, 9, 11, 1)]
+    i = max(k for k, p in enumerate(scale) if p <= midi)
+    return scale[i - 2]
+
+
+def _hall_ir(rng, t60, dur=None):
+    dur = dur or 1.2 * t60
+    t = np.arange(int(dur * SR)) / SR
+    x = lfilter(*butter(1, 6000 / (SR / 2)), rng.standard_normal(len(t)) * np.exp(-6.9 * t / t60))
+    x[: int(0.025 * SR)] = 0
+    return x / np.sqrt(np.sum(x ** 2))
+
+
+def make_melody_song(name, outdir, truth_only=False, log=print):
+    """Write <name>.wav, .lyrics.txt, .truth.json, .f0.npz (+ .vocals.wav for M-L2). Returns the
+    truth path. See the comment above MELODY_SONGS."""
+    spec = MELODY_SONGS[name]
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    perf = perform_melody(name)
+    truth = melody_truth(name, perf)
+    lyr, cur = [], None
+    for ln in perf["lines"]:
+        if ln["section"] != cur:
+            lyr.append(f"[{ln['section']}]")
+            cur = ln["section"]
+        lyr.append(ln["line"])
+    (outdir / f"{name}.lyrics.txt").write_text("\n".join(lyr) + "\n", encoding="utf-8", newline="\n")
+    tp = outdir / f"{name}.truth.json"
+    tp.write_text(json.dumps(truth, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    if truth_only:
+        log(f"wrote {tp}")
+        return tp
+
+    import soundfile as sf
+    from scipy.signal import fftconvolve
+
+    from autostrum import grid as G
+
+    seed, chars, bars = spec["seed"], perf["chars"], perf["bars"]
+    dur = truth["duration"]
+    n = int(dur * SR)
+    rr = np.random.default_rng(seed + 1)  # lead contours: the same for every variant of one seed
+    if spec["voice"] == "synth":
+        phones = [_char_phones(c["text"]) for c in chars]
+        spans = _voiced_spans(chars, [p[1] for p in phones])
+        contours = [_contour(c, v0, v1, rr) for c, (v0, v1) in zip(chars, spans)]
+        vrng = np.random.default_rng(seed + 6)
+        voice = np.zeros(n)
+        low = spec.get("transpose", 0) < 0
+        for i, ((v0, v1), m, (kind, length, band, vowel)) in enumerate(zip(spans, contours, phones)):
+            add(voice, _sing_synth(m, vowel, low, vrng) * 0.3 * vrng.uniform(0.85, 1.0), v0)
+            cons = _consonant(kind, min(length, 0.4 * (v0 - spans[i - 1][0])) if i else length, band, vrng)
+            add(voice, cons * 0.3, v0 - len(cons) / SR)
+        voice += vrng.standard_normal(n) * 1e-4
+        voice *= 0.5 / np.abs(voice).max()
+        sf.write(str(outdir / f"{name}.wav"), voice, SR, subtype="PCM_16")
+        times, f0 = _f0_truth(spans, contours, dur)
+        np.savez_compressed(outdir / f"{name}.f0.npz", times=times, f0=f0)
+        log(f"wrote {outdir / name}.wav ({dur:.1f}s, synthetic voice, {sum(len(c['notes']) for c in chars)} notes),"
+            f" .f0.npz, .lyrics.txt, .truth.json")
+        return tp
+
+    # ---- M-L2: TTS characters re-pitched by PSOLA, over a band
+    with tempfile.TemporaryDirectory() as td:
+        clips = tts_chars([c["text"] for c in chars], Path(td), VOICE["zh"])
+    ans = [_clip_marks(y) for y in clips]
+    cons = [min(0.12, an[0] / SR) for an in ans]
+    spans = _voiced_spans(chars, cons)
+    contours = [_contour(c, v0, v1, rr) for c, (v0, v1) in zip(chars, spans)]
+    lead = np.zeros(n)
+    lr = np.random.default_rng(seed + 7)
+
+    def sung_gain(v):  # even sung level: the vowel's RMS to 0.1, +- SUNG_LEVEL_SD_DB
+        return 0.1 / (np.sqrt(np.mean(v ** 2)) + 1e-9) * 10 ** (lr.normal(0, SUNG_LEVEL_SD_DB) / 20)
+
+    for i, (c, (v0, v1), m) in enumerate(zip(chars, spans, contours)):
+        y, an = clips[i], ans[i]
+        voiced = _psola(y, an, m)
+        g = sung_gain(voiced)
+        voiced = voiced * g
+        lc = int(min(cons[i], 0.4 * (v0 - spans[i - 1][0]) if i else cons[i]) * SR)
+        pre = y[an[0] - lc:an[0]].copy() * g if lc > 0 else np.zeros(0)
+        if len(pre):
+            pre[: min(40, len(pre))] *= np.linspace(0, 1, min(40, len(pre)))
+            add(lead, pre * 0.5, v0 - len(pre) / SR)
+        add(lead, voiced * 0.5, v0)
+    vox = np.stack([lead, lead])
+    if spec.get("harmony"):
+        hr = np.random.default_rng(seed + 5)
+        harm = np.zeros(n)
+        for i, (c, (v0, v1)) in enumerate(zip(chars, spans)):
+            if perf["lines"][c["line"]]["section"] != "Chorus":
+                continue
+            hn = [dict(nt, midi=_third_below(nt["midi"])) for nt in c["notes"]]
+            m = _contour(c, v0, v1, hr, notes=hn) + 0.08
+            hv = _psola(clips[i], ans[i], m)
+            add(harm, hv * sung_gain(hv) * 0.5 * 0.6, v0 + 0.012)
+        vox = vox + np.stack([0.9 * harm, 1.1 * harm])
+    if spec.get("reverb"):
+        er = np.random.default_rng(seed + 4)
+        dry_e = float(np.sum(vox ** 2))
+        wet = np.stack([fftconvolve(vox[0], _hall_ir(er, spec["reverb"]))[:n],
+                        fftconvolve(vox[1], _hall_ir(er, spec["reverb"]))[:n]])
+        vox = vox + wet * np.sqrt(0.6 * dry_e / (float(np.sum(wet ** 2)) + 1e-12))
+    # band: drums, bass on the root, a strummed guitar (D-DU-UDU) on the chords of each bar
+    drng = np.random.default_rng(seed + 2)
+    kick, snare, hat, crash = _drum_kit(drng)
+    drums, bass = np.zeros(n), np.zeros(n)
+    gnotes, grng = [], np.random.default_rng(seed + 3)
+    for bar in bars:
+        bb = bar["beats"]
+        ibi = bb[1] - bb[0]
+        if bar["index"] % 4 == 0:
+            add(drums, crash, bb[0])
+        for i, b in enumerate(bb):
+            add(drums, kick if i in (0, 2) else snare, b)
+            add(drums, hat, b)
+            add(drums, hat * 0.6, b + ibi / 2)
+            add(bass, _bass_tone(_root_midi(bar["chord"]), ibi * 0.95, drng), b)
+        shape = SHAPES[bar["chord"]]
+        played = [s for s in range(6) if shape[s] is not None]
+        for k, t0 in enumerate(G.bar_slots(bar, 8, 4)):
+            sym = "D-DU-UDU"[k]
+            if sym == "-":
+                continue
+            t = float(t0 + np.clip(grng.normal(0, 0.005), -0.012, 0.012))
+            vel = (0.9 if sym == "D" else 0.6) * grng.uniform(0.9, 1.1)
+            strings = played if sym == "D" else played[::-1][:4]
+            gap = grng.uniform(0.004, 0.008)
+            for j, s in enumerate(strings):
+                gnotes.append((t + j * gap, s, OPEN_STRINGS[s] + shape[s], vel * grng.uniform(0.85, 1.0), False))
+    gtr, _ = render_guitar(gnotes, [], n, seed + 3)
+    parts = {"drums": np.stack([drums, drums]), "bass": np.stack([bass, bass]), "guitar": gtr, "vocals": vox}
+    share = {"drums": 0.2, "bass": 0.18, "guitar": 0.22, "vocals": 0.4}
+    for k, v in parts.items():
+        parts[k] = v * np.sqrt(share[k] / float(np.sum(v ** 2)))
+    mix = sum(parts.values())
+    peak = np.abs(mix).max() * 1.12
+    sf.write(str(outdir / f"{name}.wav"), (mix / peak).T, SR, subtype="PCM_16")
+    sf.write(str(outdir / f"{name}.vocals.wav"), parts["vocals"].mean(0) / peak, SR, subtype="PCM_16")
+    times, f0 = _f0_truth(spans, contours, dur)
+    np.savez_compressed(outdir / f"{name}.f0.npz", times=times, f0=f0)
+    log(f"wrote {outdir / name}.wav ({dur:.1f}s, TTS + PSOLA" + (", reverb" if spec.get("reverb") else "")
+        + (", harmony" if spec.get("harmony") else "") + "), .vocals.wav, .f0.npz, .lyrics.txt, .truth.json")
+    return tp
+
+
 def cli(argv=None):
     import argparse
 
@@ -685,13 +1165,18 @@ def cli(argv=None):
     ap.add_argument("--song", default="test_song",
                     help="test_song (default: the lyrics / chords song) | " + " | ".join(STRUM_SONGS)
                          + " | strum (all strum songs) | " + " | ".join(HOLDOUT_SONGS)
-                         + " | holdout (all hold-out songs, never used for tuning)")
+                         + " | holdout (all hold-out songs, never used for tuning) | " + " | ".join(MELODY_SONGS)
+                         + " | melody (all melody songs, zh only)")
     ap.add_argument("--no-vocals", action="store_true", help="strum songs: no TTS vocals")
-    ap.add_argument("--truth-only", action="store_true", help="strum songs: only .truth.json / .lyrics.txt")
+    ap.add_argument("--truth-only", action="store_true", help="strum / melody songs: only .truth.json / .lyrics.txt")
     ap.add_argument("--stems", action="store_true", help="test_song: also write the dry guitar (.guitar.wav)")
     a = ap.parse_args(argv)
     if a.song == "test_song":
         return main(a.outdir, a.lang, stems=a.stems)
+    if a.song == "melody" or a.song in MELODY_SONGS:
+        for nm in (list(MELODY_SONGS) if a.song == "melody" else [a.song]):
+            make_melody_song(nm, a.outdir, truth_only=a.truth_only)
+        return None
     names = list(STRUM_SONGS) if a.song == "strum" else list(HOLDOUT_SONGS) if a.song == "holdout" else [a.song]
     for nm in names:
         if nm not in STRUM_SONGS and nm not in HOLDOUT_SONGS:
