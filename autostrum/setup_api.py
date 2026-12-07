@@ -366,8 +366,56 @@ def _ram_bytes() -> int:
     return 0
 
 
+# Microsoft Visual C++ 2015-2022 runtime (x64). PyTorch, CTranslate2, ONNX Runtime, numba, scikit-learn ... import
+# msvcp140.dll (ONNX Runtime also msvcp140_1.dll); neither is part of Windows or of the bundled Python (which has
+# only vcruntime140*.dll), so on a PC without the "Visual C++ Redistributable" every analysis import fails with
+# "DLL load failed". The setup page detects that before downloading anything and links Microsoft's installer.
+VCRT_DLLS = ("msvcp140.dll", "msvcp140_1.dll")
+VCRT_MIN = (14, 40)   # VS 2022 17.10+ builds (PyTorch 2.8, ONNX Runtime 1.32) want a runtime at least this new
+VCRT_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"  # Microsoft's permanent link to the current x64 package
+
+
+def _file_version(p: Path) -> tuple | None:
+    """(major, minor, build, private) of a Windows DLL's version resource, None if it has none."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        ver = ctypes.WinDLL("version")
+        size = ver.GetFileVersionInfoSizeW(str(p), None)
+        if not size:
+            return None
+        buf = ctypes.create_string_buffer(size)
+        if not ver.GetFileVersionInfoW(str(p), 0, size, buf):
+            return None
+        ptr, n = ctypes.c_void_p(), wintypes.UINT()
+        if not ver.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(n)) or n.value < 16:
+            return None
+        ffi = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint32 * 4)).contents  # signature, struc version, MS, LS
+        return (ffi[2] >> 16, ffi[2] & 0xFFFF, ffi[3] >> 16, ffi[3] & 0xFFFF)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def vc_runtime() -> dict:
+    """{"ok", "old", "version", "missing", "url"} of the Visual C++ runtime in System32 (AUTOSTRUM_FAKE_VCRT=missing
+    or old simulates a PC without / with an outdated one)."""
+    if os.name != "nt":
+        return {"ok": True, "old": False, "version": None, "missing": [], "url": VCRT_URL}
+    sysdir = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32"
+    missing = [d for d in VCRT_DLLS if not (sysdir / d).is_file()]
+    v = _file_version(sysdir / VCRT_DLLS[0]) if VCRT_DLLS[0] not in missing else None
+    fake = (os.environ.get("AUTOSTRUM_FAKE_VCRT") or "").strip().lower()
+    if fake == "missing":
+        missing, v = list(VCRT_DLLS), None
+    elif fake == "old":
+        missing, v = [], (14, 16, 27033, 0)
+    return {"ok": not missing, "old": bool(v) and v[:2] < VCRT_MIN, "version": ".".join(map(str, v)) if v else None,
+            "missing": missing, "url": VCRT_URL}
+
+
 def hardware(refresh: bool = False) -> dict:
-    """{"gpus", "gpu" (best usable NVIDIA or None), "cpu_threads", "ram", "recommend": {variant, asr}}."""
+    """{"gpus", "gpu" (best usable NVIDIA or None), "cpu_threads", "ram", "recommend": {variant, asr}, "vcrt"}."""
     if _HW and not refresh and time.time() - _HW["t"] < 300:
         return _HW["v"]
     gpus = _nvidia_smi()
@@ -379,7 +427,7 @@ def hardware(refresh: bool = False) -> dict:
         rec = {"variant": "cpu", "asr": "medium"}
     v = {"gpus": gpus, "gpu": gpu, "old_driver": bool(gpus) and not usable,
          "min_driver": ".".join(map(str, MIN_DRIVER)), "cpu_threads": os.cpu_count() or 0,
-         "ram": _ram_bytes(), "recommend": rec}
+         "ram": _ram_bytes(), "recommend": rec, "vcrt": vc_runtime()}
     _HW.update(t=time.time(), v=v)
     return v
 
@@ -751,6 +799,12 @@ def run_install(plan: dict, ctx: Ctx) -> dict:
         raise SetupError("開發版請照 README 用 pip 安裝元件")
     configure_environment()
     est = check_space(plan)
+    vc = hardware(refresh=True)["vcrt"]
+    if "analysis" in plan["components"] and not vc["ok"]:  # every analysis import would fail: stop before 4 GB
+        raise SetupError("這台電腦沒有安裝 Microsoft Visual C++ 執行階段（PyTorch 等分析元件需要）。請先下載並執行 "
+                         f"{VCRT_URL}（微軟官方安裝程式，需要系統管理員權限），裝好後再按「開始安裝」。")
+    if "analysis" in plan["components"] and vc["old"]:
+        ctx.log(f"注意：Microsoft Visual C++ 執行階段版本較舊（{vc['version']}）；分析元件載入失敗時，請先更新：{VCRT_URL}")
     steps = _steps(plan)
     total = sum(s["bytes"] for s in steps) or 1
     ctx.log(f"開始安裝：{'、'.join(s['label'] for s in steps) or '（全部都已安裝）'}")

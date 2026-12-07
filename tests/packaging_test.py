@@ -257,6 +257,14 @@ try:
 except ValueError:
     check("folder: fixed list only", True)
 
+vc = S.vc_runtime()
+check("VC++ runtime found on this PC (msvcp140.dll + version)", vc["ok"] and vc["version"], str(vc))
+os.environ["AUTOSTRUM_FAKE_VCRT"] = "missing"
+check("VC++ runtime missing -> not ok, Microsoft's link", not S.vc_runtime()["ok"] and S.vc_runtime()["url"]
+      == "https://aka.ms/vs/17/release/vc_redist.x64.exe")
+os.environ["AUTOSTRUM_FAKE_VCRT"] = "old"
+check("VC++ runtime 14.16 -> old", S.vc_runtime()["ok"] and S.vc_runtime()["old"])
+os.environ.pop("AUTOSTRUM_FAKE_VCRT")
 hw("none")
 steps = S._steps({"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "medium", "english": False})
 check("every install ends with the self-check", steps[-1]["id"] == "check", str([s["id"] for s in steps]))

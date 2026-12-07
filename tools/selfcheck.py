@@ -131,6 +131,24 @@ def main(argv=None) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="autostrum_selfcheck_"))
     info = {"python": sys.version.split()[0], "executable": sys.executable}
 
+    # ---- the Microsoft Visual C++ runtime every analysis package needs (not part of Windows)
+    def vcrt():
+        import ctypes
+
+        for dll in ("msvcp140.dll", "msvcp140_1.dll"):
+            try:
+                ctypes.WinDLL(dll)
+            except OSError as e:
+                raise OSError(f"{dll} 載入失敗（{e}）：請安裝 Microsoft Visual C++ 執行階段 "
+                              "https://aka.ms/vs/17/release/vc_redist.x64.exe") from None
+        from autostrum.setup_api import vc_runtime
+
+        v = vc_runtime()
+        return f"{v['version'] or '?'}" + ("（版本較舊，建議更新）" if v["old"] else "")
+
+    if os.name == "nt" and a.scope == "analysis":
+        C.run("native:vcrt", "native", "Microsoft Visual C++ 執行階段", vcrt)
+
     # ---- imports, one by one
     mods = [m for m in IMPORTS if a.scope == "analysis" or m[2] == "base"]
     for mod, label, _ in mods:

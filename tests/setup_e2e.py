@@ -18,6 +18,8 @@ Documents are never touched. Checks:
     state afterwards; 重新檢查 with a failing item: the job fails, the item and its reason are listed,
     "ready" is false. The staged copy's tools/selfcheck.py is a stand-in (the dummy env has no
     yt-dlp / PyTorch): the real one runs in packaging/smoke_test.ps1 and tests/packaging_test.py.
+  - a PC without the Microsoft Visual C++ runtime (AUTOSTRUM_FAKE_VCRT=missing): the setup page links Microsoft's
+    installer and an analysis install stops at once, before downloading anything
   - about.html: version, license text, models, packages, notices (404 message in a dev copy)
   - index.html: 設定 link, the "components missing" banner in installed mode
   - 390 px / 1280 px without horizontal overflow, no severe console errors (CSP)
@@ -223,10 +225,10 @@ def stage(tmp: Path) -> Path:
     return app
 
 
-def start_server(app: Path, tmp: Path, port: int, gpu: str, token: str):
+def start_server(app: Path, tmp: Path, port: int, gpu: str, token: str, **extra):
     env = dict(os.environ, AUTOSTRUM_MODE="installed", AUTOSTRUM_LOCAL=str(tmp / "本機 資料" / "AutoStrum"),
                AUTOSTRUM_DATA=str(tmp / "文件 資料夾" / "AutoStrum"), AUTOSTRUM_FAKE_GPU=gpu,
-               AUTOSTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+               AUTOSTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **extra)
     for k in ("AUTOSTRUM_LIBRARY", "HF_HOME", "TORCH_HOME", "HF_HUB_CACHE"):
         env.pop(k, None)
     log = open(tmp / f"server-{port}.log", "w", encoding="utf-8")
@@ -414,6 +416,31 @@ def own(port: int):
             check("old driver -> CPU", j["hardware"]["gpu"] is None and j["hardware"]["old_driver"])
         finally:
             stop(srv3)
+        # ---- a PC without the Microsoft Visual C++ runtime: said up front, the analysis install stops before downloading
+        p4 = free_port()
+        srv4 = start_server(app, tmp, p4, "none", token, AUTOSTRUM_FAKE_VCRT="missing")
+        try:
+            st, j, _, _ = request(p4, "GET", "/api/setup/status")
+            check("no VC++ runtime: status says so", j["hardware"]["vcrt"]["ok"] is False
+                  and j["hardware"]["vcrt"]["url"].startswith("https://aka.ms/"))
+            st, j, _, _ = request(p4, "POST", "/api/setup/install", {"components": ["analysis"], "variant": "cpu"})
+            jid = (j or {}).get("job")
+            for _ in range(100):
+                v = request(p4, "GET", f"/api/jobs/{jid}")[1]
+                if v and v["status"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.2)
+            check("no VC++ runtime: analysis install fails at once, naming it", v and v["status"] == "error"
+                  and "Visual C++" in (v.get("error") or "") and not (local / "cache" / "pip").exists(), str(v and v.get("error")))
+            drv = make_driver()
+            try:
+                drv.get(f"http://127.0.0.1:{p4}/setup.html")
+                check("no VC++ runtime: setup page shows the download link", wait(drv, "const n = document.querySelector("
+                      "'#vcNote'); return n && !n.hidden && !!n.querySelector('a[href^=\"https://aka.ms/\"]')"))
+            finally:
+                drv.quit()
+        finally:
+            stop(srv4)
 
         # ---- quit with the launcher's token: the server exits by itself
         st, j, _, _ = request(port, "POST", "/api/quit", {}, headers={"X-AutoStrum-Control": token})

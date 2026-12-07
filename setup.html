@@ -164,6 +164,7 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
     <h2>這台電腦</h2>
     <dl class="kv" id="hw"><dt>偵測中…</dt><dd></dd></dl>
     <div class="note" id="hwNote"></div>
+    <div class="warnmsg" id="vcNote" hidden></div>
   </section>
 
   <section class="panel" id="installPanel">
@@ -308,6 +309,12 @@ function render(st){
     ["記憶體", hw.ram ? gb(hw.ram) : "?"],
     ["可用磁碟空間", gb(st.disk_free)],
   ];
+  const vc = hw.vcrt || {ok: true};
+  if(!vc.ok || vc.old) rows.push(["VC++ 執行階段", vc.ok ? `${esc(vc.version)}（較舊）` : "沒有安裝（分析元件需要）"]);
+  $("#vcNote").hidden = vc.ok && !vc.old;
+  $("#vcNote").innerHTML = (vc.ok ? "Microsoft Visual C++ 執行階段的版本較舊，分析元件可能無法載入，建議先更新："
+    : "這台電腦還沒有 Microsoft Visual C++ 執行階段，分析元件（PyTorch 等）需要它。請先下載並執行微軟官方的安裝程式（需要系統管理員權限），裝好後再按「開始安裝」：")
+    + ` <a href="${esc(vc.url)}" target="_blank" rel="noopener noreferrer">下載 VC++ 執行階段（vc_redist.x64.exe）</a>`;
   $("#hw").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
   $("#hwNote").textContent = g ? "建議安裝 NVIDIA 顯示卡版，分析最快。" :
     "沒有 NVIDIA 顯示卡也可以分析，只是比較慢（一首歌約數分鐘）。" + (hw.old_driver ? "更新顯示卡驅動程式後重新整理這頁，就能改裝顯示卡版。" : "");
