@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
-  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--unsure:#8fa3b8;
   --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
@@ -42,6 +42,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px
 .chordNow{grid-column:1/3;display:flex;align-items:center;gap:14px}
 #chordName{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;cursor:pointer;color:var(--hl);min-width:2ch}
 #chordName:hover{text-decoration:underline dotted}
+#chordName.unsure{text-decoration:underline dotted;text-underline-offset:.1em}   /* the chord being played keeps --hl */
 #chordSub{color:var(--dim);font-size:13px;line-height:1.5}
 #simpleNote{grid-column:1/3;color:var(--hl);font-size:12px;line-height:1.4}
 #diagram svg{width:100%;max-width:170px;height:auto;display:block;margin:auto}
@@ -100,6 +101,7 @@ main{max-width:1100px;margin:0 auto;padding:12px 14px 40px;display:grid;gap:12px
 .bar .s{position:absolute;right:6px;top:4px;font-size:10px;color:var(--cool)}
 .bar.cur{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
 .bar.edited .c{color:var(--ok)}
+.bar .c .unsure{color:var(--unsure);text-decoration:underline dotted;text-underline-offset:3px}   /* chord confidence < CHORD_LOW */
 .bar.inloop{background:#262b22}
 body.editing .bar{border-style:dashed}
 body.editing .bar:hover{border-color:var(--ok)}
@@ -152,6 +154,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
 .slot.pluck:not(.hit){color:var(--cool)}
 .slot.pluck .g{font-size:70%}
 .slot.weak{border-style:dashed;opacity:.6}
+#lane .slot.unsure:not(.hit){color:var(--unsure)}   /* arrows of a guessed section pattern / a weak detected stroke */
 #lane.m9 .slot{aspect-ratio:1/1.5;font-size:clamp(18px,3.2vw,30px);border-radius:8px}
 #lane.dense .slot{aspect-ratio:auto;height:clamp(48px,6.5vw,64px);font-size:clamp(16px,2.4vw,24px);border-radius:6px}
 #lane.dense .slot .bn{font-size:9px}
@@ -302,7 +305,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
       <button id="pickJson">選 timeline.json…</button>
     </div>
     <div class="st" id="loadSt"></div>
-    <p style="margin-top:14px"><kbd>空白</kbd> 播放/暫停　<kbd>←</kbd><kbd>→</kbd> 前後 5 秒　<kbd>[</kbd><kbd>]</kbd> 上/下一小節　<kbd>M</kbd> 刷法顯示模式</p>
+    <p style="margin-top:14px"><kbd>空白</kbd> 播放/暫停　<kbd>←</kbd><kbd>→</kbd> 前後 5 秒　<kbd>[</kbd><kbd>]</kbd> 上/下一小節　<kbd>M</kbd> 刷法顯示模式<br>灰藍色加點線的和弦＝不太確定，建議聽一下</p>
   </div>
 </div>
 <input id="fileAudio" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
@@ -513,19 +516,23 @@ function simplifyBars(bars, flats){
   const maj = arr => { const cnt = new Map(); let best = "N", bc = 0;
     for(const c of arr) cnt.set(c, (cnt.get(c) || 0) + 1);
     for(const c of arr){ const v = cnt.get(c); if(v > bc){ bc = v; best = c; } } return best; };
-  let carry = "N";   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
+  let carry = "N", carryConf = null;   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
   return (bars || []).map(b => {
     if(!isPlain(b)) return b;
     const n = Array.isArray(b.beats) ? b.beats.length : 0, len = Math.max(n, 1);
     const chs = ((b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat: 0, chord: b.chord ?? "N"}])
-      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord)})).sort((x, y) => x.at - y.at);
-    const seq = []; let k = 0, cur = carry;
-    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; k++; } seq.push(cur); }
-    carry = seq[len - 1];
+      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord), f: isPlain(ch) && finite(ch.conf) ? ch.conf : null}))
+      .sort((x, y) => x.at - y.at);
+    const seq = [], cf = []; let k = 0, cur = carry, curF = carryConf;
+    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; curF = chs[k].f; k++; } seq.push(cur); cf.push(curF); }
+    carry = seq[len - 1]; carryConf = cf[len - 1];
+    // chord confidence: a simplified chord keeps the lowest conf of the original chords it stands for (its beats in that half)
+    const mk = (at, c, a, z) => { let f = null; for(let i = a; i < z; i++) if(seq[i] === c && cf[i] != null) f = f == null ? cf[i] : Math.min(f, cf[i]);
+      return f == null ? {at_beat: at, chord: c} : {at_beat: at, chord: c, conf: f}; };
     let out;
-    if(b.irregular || n < 2) out = [{at_beat: 0, chord: maj(seq)}];
+    if(b.irregular || n < 2) out = [mk(0, maj(seq), 0, len)];
     else { const half = Math.ceil(len / 2), a = maj(seq.slice(0, half)), c = maj(seq.slice(half));
-      out = a === c ? [{at_beat: 0, chord: a}] : [{at_beat: 0, chord: a}, {at_beat: half, chord: c}]; }
+      out = a === c ? [mk(0, a, 0, len)] : [mk(0, a, 0, half), mk(half, c, half, len)]; }
     return Object.assign({}, b, {chord_changes: out, chord: out[0].chord});
   });
 }
@@ -543,7 +550,7 @@ function rebuildEvents(){
   curBars().forEach((b, bi) => {
     b.beats.forEach((t, k) => D.beats.push({t, bar:bi, k}));
     const ch = (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat:0, chord:b.chord || "N"}];
-    ch.forEach(c => { const ab = Math.min(c.at_beat|0, b.beats.length-1); D.events.push({t:b.beats[ab], chord:c.chord, bar:bi, at:ab}); });
+    ch.forEach(c => { const ab = Math.min(c.at_beat|0, b.beats.length-1); D.events.push({t:b.beats[ab], chord:c.chord, bar:bi, at:ab, unsure:unsureConf(c)}); });
   });
   D.events.sort((a,b) => a.t - b.t);
 }
@@ -597,12 +604,14 @@ function updateChord(t){
   const c = chordAt(tl);
   let next = null, ni = c ? c.i + 1 : 0;
   while(ni < D.events.length){ if(!c || D.events[ni].chord !== c.chord){ next = D.events[ni]; break; } ni++; }
-  const key = `${c ? c.i : -1}|${next ? next.t : -1}|${S.transpose}|${S.capo}|${c ? c.chord : ""}`;
+  const key = `${c ? c.i : -1}|${next ? next.t : -1}|${S.transpose}|${S.capo}|${c ? c.chord : ""}|${c ? c.unsure : ""}|${S.simple}`;
   if(key !== lastChordKey){
     lastChordKey = key;
     const name = c ? c.chord : "N";
-    const disp = dispChord(name), shape = shapeChord(name);
-    $("#chordName").textContent = S.capo ? shape : disp;
+    const disp = dispChord(name), shape = shapeChord(name), u = c ? c.unsure : null, cn = $("#chordName");
+    cn.textContent = S.capo ? shape : disp;
+    cn.classList.toggle("unsure", u != null);
+    cn.title = u != null ? unsureTitle(u, S.simple ? SIMPLE_LOCK : "點一下可以修改") : S.simple ? SIMPLE_LOCK : "點擊修改這一小節的和弦";
     $("#chordSub").innerHTML = S.capo ? `Capo ${S.capo} 指型<br>實際：${disp}` : (parseChord(name) ? "" : "無和弦");
     $("#diagram").innerHTML = diagramSVG(shapeFor(shape), true);
     if(next){
@@ -631,6 +640,7 @@ function buildLane(bi){
   if(!L.bad){
     const evs = new Map(); D.strums.forEach(s => { if(s.bar === bi){ if(!evs.has(s.slot)) evs.set(s.slot, []); evs.get(s.slot).push(s); } });
     const real = L.mode === "bars" ? barSlots(b, L.grid, strumTs(TL)) : null;
+    const guess = L.mode === "section" && !!L.res && L.res.source === "auto" && L.res.level !== "high";   // ◐ 推測: arrows in --unsure
     let k = 0;
     for(const nb of rowBeats){
       const row = document.createElement("div"); row.className = "laneRow" + (spaced ? " sp" : "");
@@ -638,7 +648,7 @@ function buildLane(bi){
       for(let j = 0; j < nb; j++){
         if(j && spaced) row.appendChild(beatSpacer());
         for(let q = 0; q < ppb; q++, k++){
-          const e = evs.get(k) || null, d = makeSlot(k, ppb, e, !!real && real[k] === real[k], L.mode === "bars");
+          const e = evs.get(k) || null, d = makeSlot(k, ppb, e, !!real && real[k] === real[k], L.mode === "bars", guess);
           row.appendChild(d); laneSlots[k] = d; laneEvents[k] = e;
         }
       }
@@ -883,12 +893,13 @@ function splitRows(W, count, ppb, spaced){   // beats per .laneRow: break at bea
 const rowTemplate = (nb, ppb, spaced) => spaced ? new Array(nb).fill(`repeat(${ppb}, minmax(0, 1fr))`).join(" 3px ") : `repeat(${nb * ppb}, 1fr)`;
 function beatSpacer(){ const s = document.createElement("span"); s.setAttribute("aria-hidden", "true"); return s; }
 const beatLabel = (k, ppb) => k % ppb ? BEAT_SUB.get(ppb)[k % ppb] : String(Math.floor(k / ppb) + 1);
-function makeSlot(k, ppb, evs, exists, barsMode){
+function makeSlot(k, ppb, evs, exists, barsMode, guess = false){
   const d = document.createElement("div"), g = document.createElement("span"), bn = document.createElement("span");
   let cls = "slot" + (k % ppb === 0 ? " beat" : ""), G = GLYPH.get("-"), top = null;
+  const arrow = () => G[1] === "down" || G[1] === "up";   // unsure: only the strum arrows (mute / bass / pluck keep their colours)
   if(!evs) cls += barsMode && exists ? " rest" : " ghost";
-  else if(barsMode){ top = evs.reduce((a, e) => e.conf > a.conf ? e : a); G = GLYPH.get(top.sym) || GLYPH_NONE; cls += " " + G[1] + (top.conf < 0.5 ? " weak" : ""); }
-  else { G = GLYPH.get(evs[0].sym) || GLYPH_NONE; cls += " " + G[1]; }
+  else if(barsMode){ top = evs.reduce((a, e) => e.conf > a.conf ? e : a); G = GLYPH.get(top.sym) || GLYPH_NONE; cls += " " + G[1] + (top.conf < 0.5 ? " weak" + (arrow() ? " unsure" : "") : ""); }
+  else { G = GLYPH.get(evs[0].sym) || GLYPH_NONE; cls += " " + G[1] + (guess && arrow() ? " unsure" : ""); }
   d.className = cls; g.className = "g"; g.textContent = G[0]; bn.className = "bn"; bn.textContent = beatLabel(k, ppb);
   if(top && finite(top.vel)) g.style.opacity = (0.55 + 0.45 * top.vel).toFixed(2);
   d.append(g, bn);
@@ -1076,6 +1087,20 @@ window.addEventListener("resize", () => { if(!D.sx) return; clearTimeout(D.rzT);
 /* ==== end strum ui ==== */
 
 /* ============================================================ chord chart */
+/* ==== unsure chords ==== chord confidence (docs/architecture.md): chord_changes[j].conf 0..1 (no conf = certain) and,
+   below CHORD_LOW, alt = the runner-up. One display level: --unsure + the dotted underline of unsure lyrics; the chord being
+   played keeps --hl. Applying the chord dialog rebuilds the bar without conf: that is the "I checked it" (no extra button). */
+const CHORD_LOW = 0.45;   // = autostrum/chords.py CHORD_LOW
+const unsureConf = c => isPlain(c) && finite(c.conf) && c.conf < CHORD_LOW && parseChord(c.chord) ? c.conf : null;
+const unsureTitle = (f, how) => `不太確定（信心 ${Math.round(f * 100)}%）` + (how ? "，" + how : "");
+function checkChordConf(tl){   // untrusted input: an unusable conf / alt is dropped (= certain / no suggestion), never the timeline
+  for(const b of tl.bars) if(isPlain(b) && Array.isArray(b.chord_changes)) for(const c of b.chord_changes){
+    if(!isPlain(c)) continue;
+    if("conf" in c && !(finite(c.conf) && c.conf >= 0 && c.conf <= 1)) delete c.conf;
+    if("alt" in c && !(typeof c.alt === "string" && c.alt.length <= 24 && parseChord(c.alt))) delete c.alt;
+  }
+}
+/* ==== end unsure chords ==== */
 function barText(b){
   const ch = b.chord_changes || [{at_beat:0, chord:b.chord}]; const n = b.beats.length;
   if(ch.length === 1) return vis(ch[0].chord);
@@ -1095,13 +1120,16 @@ function renderChart(){
   const words = []; D.lines.forEach(l => l.words.forEach(w => words.push(w)));
   let wi = 0;
   const loop = D.loop, CB = curBars();
+  const how = S.simple ? "" : document.body.classList.contains("editing") ? "點一下可以修改" : "按「✎ 編輯和弦」後點一下可以修改";
+  const span = (c, bi) => { const u = D.edited.has(bi) ? null : unsureConf(c);   // an edited bar is certain (it has no conf anyway)
+    return u == null ? `<span>${vis(c.chord)}</span>` : `<span class="unsure" title="${esc(unsureTitle(u, how))}">${vis(c.chord)}</span>`; };
   TL.bars.forEach((b, bi) => {
     let txt = ""; while(wi < words.length && words[wi].start < b.end){ if(words[wi].start >= b.start - 0.15) txt += words[wi].text; wi++; }
     const d = document.createElement("div"); d.className = "bar" + (D.edited.has(bi) ? " edited" : "") + (bi === D.curBar ? " cur" : "")
       + (loop && b.start >= loop.a - 0.01 && b.start < loop.b - 0.01 ? " inloop" : "");
     d.dataset.i = bi;
     const cb = CB[bi] || b, ch = cb.chord_changes || [{chord:cb.chord}];
-    d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => `<span>${vis(c.chord)}</span>`).join("")}</div>`
+    d.innerHTML = `<div class="n">${bi + 1}${b.pickup ? " (弱起)" : ""}</div><div class="c">${ch.map(c => span(c, bi)).join("")}</div>`
       + `<div class="t">${txt.replace(/[<>&]/g, "") || "&nbsp;"}</div>` + (secStarts.has(bi) ? `<div class="s">${esc(secStarts.get(bi))}${secMark.get(bi) || ""}</div>` : "");
     d.onclick = () => { if(document.body.classList.contains("editing")) openEditor(bi); else { audio.currentTime = b.start; D.curLine = -2; resetSynthCursor(); } };
     box.appendChild(d);
@@ -1119,11 +1147,11 @@ function openEditor(bi){
   $("#edHelp").innerHTML = `本小節 ${b.beats.length} 拍。輸入 1 個和弦＝整小節；2 個＝前後半小節；`
     + `${b.beats.length} 個＝每拍一個（用 <b>.</b> 表示延續）。以目前畫面的調輸入（${esc(where)}）。<br>N＝無和弦。`;
   $("#edInput").value = barText(b);
-  const dl = $("#chordList"); if(!dl.childElementCount){
-    const k = shapeKey(), set = new Set(); D.events.forEach(e => set.add(vis(e.chord)));
-    ["","m","7","maj7","m7","sus4","sus2"].forEach(q => (FLAT_KEYS.has(k) ? FLAT : SHARP).forEach(r => set.add(r + q)));
-    dl.innerHTML = [...set].map(s => `<option value="${esc(s)}">`).join("");
-  }
+  // the chord list, rebuilt per bar: the runner-up (alt) of an unsure chord of this bar comes first
+  const k = shapeKey(), set = new Set((b.chord_changes || []).filter(c => unsureConf(c) != null && typeof c.alt === "string").map(c => vis(c.alt)));
+  D.events.forEach(e => set.add(vis(e.chord)));
+  ["","m","7","maj7","m7","sus4","sus2"].forEach(q => (FLAT_KEYS.has(k) ? FLAT : SHARP).forEach(r => set.add(r + q)));
+  $("#chordList").innerHTML = [...set].map(s => `<option value="${esc(s)}">`).join("");
   $("#editDlg").showModal(); setTimeout(() => $("#edInput").select(), 30);
 }
 function applyEdit(){
@@ -1523,7 +1551,7 @@ function checkTL(tl){
     const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
   }
   if(tl.strum != null && !/^[DUBX-]{2,16}$/i.test(String(tl.strum))) delete tl.strum;
-  checkStrum(tl);
+  checkStrum(tl); checkChordConf(tl);
   return tl;
 }
 /* ?audio= / ?timeline= may only point at this server, never at another site */
@@ -1638,7 +1666,8 @@ function setSimple(on){
   toast(S.simple ? "簡化和弦：每小節最多換 2 次、只用基本和弦" : "已關閉簡化和弦");
 }
 $("#simpleBtn").onclick = () => setSimple(!S.simple);
-$("#editBtn").onclick = () => { const on = document.body.classList.toggle("editing"); $("#editBtn").classList.toggle("on", on); toast(on ? "編輯模式：點小節改和弦" : "已離開編輯模式"); };
+$("#editBtn").onclick = () => { const on = document.body.classList.toggle("editing"); $("#editBtn").classList.toggle("on", on); toast(on ? "編輯模式：點小節改和弦" : "已離開編輯模式");
+  if(TL) renderChart(); };   // the hint of an unsure chord says how to edit it
 $("#chordName").onclick = () => { if(!TL) return; const c = chordAt(now() - (S.latency + lagMs() * audio.playbackRate)/1000 + S.lead/1000); openEditor(c ? c.bar : Math.max(0, D.curBar)); };
 $("#edOk").onclick = applyEdit; $("#edCancel").onclick = () => $("#editDlg").close();
 $("#edInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); applyEdit(); } });

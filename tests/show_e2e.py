@@ -978,5 +978,308 @@ def keys_tests():
 
 keys_tests()
 
+
+# ==== unsure chords on the sheet page (docs/plans/2026-12-round3.md 2.2-2.3, CP-B; US-01..US-10)
+def rgb_of(css):
+    """[r, g, b] of a computed colour "rgb(1, 2, 3)" / "rgba(1, 2, 3, 0.5)"."""
+    return [float(x) for x in css[css.index("(") + 1:css.index(")")].split(",")[:3]]
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio of two sRGB colours."""
+    def lum(c):
+        ch = [v / 255 for v in c]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# the background an element is drawn on: its own and its ancestors' background colours composited (rgba layers too)
+EFFBG = """const layers = []; for(let e = arguments[0]; e; e = e.parentElement){
+  const m = getComputedStyle(e).backgroundColor.match(/[\\d.]+/g).map(Number); if(m.length < 4) m.push(1);
+  if(m[3] > 0) layers.push(m); if(m[3] >= 1) break; }
+let c = [255, 255, 255]; for(const l of layers.reverse()) c = c.map((v, i) => v * (1 - l[3]) + l[i] * l[3]); return c;"""
+
+
+def gray(c):
+    """The grey level of a colour (PIL "L": ITU-R 601-2 luma)."""
+    return c[0] * 299 / 1000 + c[1] * 587 / 1000 + c[2] * 114 / 1000
+
+
+def dotted_in_gray(d, el):
+    """The dotted underline of el still shows in a greyscale screenshot: the grey crop with the decoration and without it
+    (same colour) differ, and the row that differs most holds separate dots (>= 2 runs; a solid line is one). Returns (ok, detail)."""
+    import io
+    from PIL import Image, ImageChops
+    d.execute_script("arguments[0].scrollIntoView({block: 'center'})", el)
+    d.execute_async_script("const cb=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(cb));")
+    r = d.execute_script("const r=arguments[0].getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, devicePixelRatio]", el)
+    k = r[4]
+    box = (int((r[0] - 2) * k), int(r[1] * k), int((r[2] + 2) * k), int((r[3] + 14) * k))
+    shot = lambda: Image.open(io.BytesIO(d.get_screenshot_as_png())).convert("L").crop(box)  # noqa: E731
+    a = shot()
+    d.execute_script("arguments[0].style.textDecorationLine = 'none'", el)
+    d.execute_async_script("const cb=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(cb));")
+    b = shot()
+    d.execute_script("arguments[0].style.textDecorationLine = ''", el)
+    diff = ImageChops.difference(a, b)
+    w, h = diff.size
+    px = diff.load()
+    rows = [sum(1 for x in range(w) if px[x, y] > 40) for y in range(h)]
+    y = max(range(h), key=rows.__getitem__)
+    runs, prev = 0, False
+    for x in range(w):
+        on = px[x, y] > 40
+        runs += on and not prev
+        prev = on
+    return rows[y] > 0 and runs >= 2, f"{runs} dots in the greyscale row {y} of {h}"
+
+
+def git_base(path):
+    """(ref, same): the commit this branch started from (merge-base with main) and whether the page there is the page here
+    (after the merge, or before any change: then the comparison is with itself and proves nothing)."""
+    import subprocess
+    try:
+        ref = subprocess.run(["git", "-C", str(ROOT), "merge-base", "HEAD", "main"], capture_output=True, text=True, check=True).stdout.strip()
+        same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", ref, "--", path], capture_output=True).returncode == 0
+        return ref, same
+    except (OSError, subprocess.CalledProcessError):
+        return None, False
+
+
+def strip_conf_strum(tl):
+    """An old timeline: no chord confidence, no strum analysis."""
+    t = json.loads(json.dumps(tl))
+    t.pop("strum_analysis", None)
+    if isinstance(t.get("analysis"), dict):
+        t["analysis"].pop("chord_confidence", None)
+    for s in t.get("sections", []):
+        s.pop("strum", None)
+        s.pop("strum_user", None)
+    for b in t["bars"]:
+        b.pop("strum", None)
+        for c in b.get("chord_changes") or []:
+            c.pop("conf", None)
+            c.pop("alt", None)
+    return t
+
+
+def unsure_labels(tl):
+    """(chord, time) of every chord the sheet marks: place_chords(with_conf=True) below CHORD_LOW, readable chords only."""
+    from autostrum.sheet import is_unsure, parse_chord
+    out = []
+    for g in place_chords(tl, with_conf=True)["groups"]:
+        xs = g["chords"] if g["kind"] == "inst" else [x for r in g["rows"] for x in [c for tk in r["tokens"] for c in tk["chords"]] + r["tail"]]
+        out += [(c, round(t, 4)) for c, t, f in xs if is_unsure(f) and parse_chord(c)]
+    return sorted(out)
+
+
+def unsure_sheet_tests():
+    import io
+    import subprocess
+    import tempfile
+    from PIL import Image, ImageChops
+    from autostrum.sheet import parse_chord
+    tmpu = Path(tempfile.mkdtemp(prefix="autostrum_unsure_show_"))
+    old = strip_conf_strum(TL)
+    bars = old["bars"]
+    single = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 1
+              and parse_chord(b["chord_changes"][0]["chord"])]
+    two = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 2
+           and b["chord_changes"][1]["at_beat"] == 2 and parse_chord(b["chord_changes"][1]["chord"])]
+    if len(single) < 5 or not two:
+        check("US-00 the timeline has 5 one-chord bars and a half-bar change to mark", False, (len(single), len(two)))
+        return
+    ub, db, xb, ib1, ib2 = single[2], single[3], single[4], single[0], single[1]
+    hb = two[0]
+    conf = json.loads(json.dumps(old))
+    conf.setdefault("analysis", {})["chord_confidence"] = 1
+    for b in conf["bars"]:
+        for c in b.get("chord_changes") or []:
+            c["conf"] = 0.9
+    other = lambda c: "Bm" if not str(c).startswith("B") else "G"  # noqa: E731
+    conf["bars"][ub]["chord_changes"][0].update(conf=0.31, alt=other(conf["bars"][ub]["chord_changes"][0]["chord"]))
+    conf["bars"][hb]["chord_changes"][1].update(conf=0.2, alt=other(conf["bars"][hb]["chord_changes"][1]["chord"]))
+    X = conf["bars"][db]["chord_changes"][0]["chord"]
+    Y = "Am7" if str(X).startswith("E") else "Em7"
+    conf["bars"][db]["chord_changes"] = [{"at_beat": 0, "chord": X, "conf": 0.9}, {"at_beat": 3, "chord": Y, "conf": 0.3, "alt": "C"}]
+    conf["bars"][xb]["chord_changes"][0].update(conf=0.3, alt='<img src=x onerror="document.body.dataset.pwned=1">')
+    conf["bars"][ib1]["chord_changes"][0]["conf"] = "0.2"
+    conf["bars"][ib2]["chord_changes"][0]["conf"] = -0.1
+    for b in conf["bars"]:
+        for c in b.get("chord_changes") or []:
+            if c["chord"] == "N":
+                c.update(conf=0.1, alt="D")
+    want = unsure_labels(conf)
+    pconf, pold = tmpu / "conf.timeline.json", tmpu / "old.timeline.json"
+    pconf.write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
+    pold.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+
+    o = webdriver.ChromeOptions()
+    o.add_argument("--headless=new")
+    o.add_argument("--window-size=1280,900")
+    o.add_argument("--allow-file-access-from-files")
+    o.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+    u = webdriver.Chrome(options=o)
+    ujs = u.execute_script
+
+    def fr(n=2):
+        u.execute_async_script("const cb=arguments[arguments.length-1]; let n=arguments[0]; (function f(){ if(n--<=0) cb(); else requestAnimationFrame(f); })();", n)
+
+    def open_page(page, tl_file):
+        u.get(page.as_uri())
+        ujs("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=false)")
+        u.find_element(By.ID, "fileJson").send_keys(str(tl_file))
+        u.find_element(By.ID, "fileAudio").send_keys(str(audio))
+        for _ in range(80):
+            if ujs("return !!TL && audio.readyState >= 1"):
+                break
+            time.sleep(0.1)
+        ujs("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=true); window.scrollTo(0, 0)")
+        fr(3)
+
+    def media(m):
+        u.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": m})
+        fr(2)
+
+    def dom_unsure():
+        return sorted((c, round(t, 4)) for c, t in ujs("return [...document.querySelectorAll('#sheet .cl.unsure')].map(e => [e.dataset.c, +e.dataset.t])"))
+
+    try:
+        open_page(ROOT / "show.html", pconf)
+        got = dom_unsure()
+        titles = ujs("return [...document.querySelectorAll('#sheet .cl.unsure')].map(e => e.title)")
+        check("US-01 sheet: exactly the chords place_chords(with_conf) puts below CHORD_LOW are marked (incl. chord-only rows), with a hint",
+              got == want and len(want) >= 3 and all(t.startswith("不太確定（信心 ") for t in titles)
+              and "不太確定（信心 31%）" in titles and ujs("return CHORD_LOW") == 0.45, f"{got} vs {want}")
+        el = u.find_element(By.CSS_SELECTOR, "#sheet .cl.unsure")
+        norm = u.find_element(By.CSS_SELECTOR, "#sheet .cl:not(.unsure)")
+        col, bg = rgb_of(ujs("return getComputedStyle(arguments[0]).color", el)), ujs(EFFBG, el)
+        ncol = rgb_of(ujs("return getComputedStyle(arguments[0]).color", norm))
+        deco = ujs("const s=getComputedStyle(arguments[0]); return [s.textDecorationLine, s.textDecorationStyle]", el)
+        cr = contrast(col, bg)
+        print(f"  US-02 contrast --unsure {col} on the sheet {[round(v) for v in bg]}: {cr:.2f}:1 (a normal chord {ncol}: {contrast(ncol, bg):.2f}:1)")
+        check("US-02 screen: --unsure #8fa3b8 (contrast >= 4.5:1), dimmer than a normal chord also in grey, dotted underline",
+              col == [143, 163, 184] and cr >= 4.5 and gray(col) < gray(ncol) and deco == ["underline", "dotted"], f"{cr:.2f} {deco}")
+        ok, det = dotted_in_gray(u, el)
+        check("US-03 screen: the dotted underline shows in greyscale", ok, det)
+        # print: white paper, #6b6b6b + the dotted underline
+        media("print")
+        pcol, pbg = rgb_of(ujs("return getComputedStyle(arguments[0]).color", el)), ujs(EFFBG, el)
+        pdeco = ujs("const s=getComputedStyle(arguments[0]); return [s.textDecorationLine, s.textDecorationStyle]", el)
+        pn = rgb_of(ujs("return getComputedStyle(arguments[0]).color", norm))
+        pcr = contrast(pcol, pbg)
+        print(f"  US-04 print contrast {pcol} on {[round(v) for v in pbg]}: {pcr:.2f}:1")
+        ok, det = dotted_in_gray(u, el)
+        check("US-04 print: #6b6b6b on white (contrast >= 4.5:1), normal chords black, the dotted underline shows in greyscale",
+              pcol == [107, 107, 107] and pbg == [255, 255, 255] and pcr >= 4.5 and pn == [0, 0, 0] and pdeco == ["underline", "dotted"] and ok,
+              f"{pcr:.2f} {pdeco} {det}")
+        media("")
+        check("US-07 bad conf / alt dropped on load, nothing injected", not ujs("return document.querySelectorAll('img').length")
+              and not ujs("return document.body.dataset.pwned || null")
+              and ujs("return ['conf' in TL.bars[arguments[0]].chord_changes[0], 'conf' in TL.bars[arguments[1]].chord_changes[0],"
+                      " 'alt' in TL.bars[arguments[2]].chord_changes[0]]", ib1, ib2, xb) == [False, False, False])
+        # projection (every view, every slide): never marked
+        u.find_element(By.ID, "projBtn").click()
+        fr(2)
+        res = {}
+        for v in ("audience", "band", "practice"):
+            res[v] = ujs("""setView(arguments[0]); let n = 0, cl = 0, bad = [];
+                const ref = document.createElement('span'); ref.style.color = 'var(--pch)'; document.querySelector('#proj').append(ref);
+                const pch = getComputedStyle(ref).color; ref.remove();
+                for(let i = 0; i < SLIDES.length; i++){ gotoSlide(i, false);
+                  n += document.querySelectorAll('#proj .unsure, #proj [title^="不太確定"]').length;
+                  document.querySelectorAll('#pSlide .cl, #pSlide .pchords span').forEach(e => { cl++; const s = getComputedStyle(e);
+                    if(s.textDecorationLine !== 'none' || s.color !== pch) bad.push(e.textContent); }); }
+                return [n, cl, bad.length];""", v)
+        check("US-05 放映模式 (會眾 / 樂團 / 練習, every slide): no unsure mark, the chords keep the projection colour, no underline",
+              all(r[0] == 0 and r[2] == 0 for r in res.values()) and res["band"][1] > 0 and res["practice"][1] > 0 and res["audience"][1] == 0, str(res))
+        ujs("setView('audience')")
+        u.find_element(By.ID, "pExit").click()
+        fr(2)
+        # 簡化和弦: the sheet of the simplified bars marks what place_chords marks on them; the dropped chord leaves no mark
+        u.find_element(By.ID, "simpleBtn").click()
+        fr(2)
+        sbars = ujs("return curBars()")
+        swant = unsure_labels(dict(conf, bars=sbars))
+        sgot = dom_unsure()
+        t_ub, t_db3 = round(bars[ub]["beats"][0], 4), round(bars[db]["beats"][3], 4)
+        check("US-06 簡化和弦: marks == place_chords on the simplified bars; the simplified chord of an unsure one stays marked, a dropped one leaves none",
+              sgot == swant and any(t == t_ub for _, t in sgot) and not any(t == t_db3 for _, t in sgot) and sbars[db]["chord_changes"][0].get("conf") == 0.9,
+              f"{sgot} vs {swant}")
+        u.find_element(By.ID, "simpleBtn").click()
+        fr(2)
+        u.set_window_size(1280, 900)
+        ujs("document.querySelector('#sheet .cl.unsure').scrollIntoView({block: 'center'})")
+        fr(2)
+        u.save_screenshot(str(shots / f"{prefix}_unsure_leadsheet_1280x900.png"))
+        (shots / f"{prefix}_unsure_print.pdf").write_bytes(base64.b64decode(u.print_page()))
+        errs = [x for x in u.get_log("browser") if x["level"] == "SEVERE"]
+        check("US-09 unsure chords: no severe console errors", not errs, str(errs)[:300])
+        # CP-B (1): an old timeline (no conf, no strum) looks exactly like main: screen, print, mobile
+        ref, same = git_base("show.html")
+        if ref is None:
+            print("  US-10 skipped: no git (the page of main is not available)")
+        else:
+            # both pages side by side in one folder (Chrome may rasterise a page at another path a little differently)
+            cmp_dir = tmpu / "cmp"
+            cmp_dir.mkdir()
+            (cmp_dir / "main.html").write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:show.html"], capture_output=True, check=True).stdout)
+            shutil.copyfile(ROOT / "show.html", cmp_dir / "branch.html")
+
+            def grab():   # the same pixels twice in a row: Chrome may still be rasterising (e.g. right after a resize)
+                prev = None
+                for _ in range(15):
+                    im = Image.open(io.BytesIO(u.get_screenshot_as_png())).convert("RGB")
+                    if prev is not None and prev.size == im.size and ImageChops.difference(prev, im).getbbox() is None:
+                        return im
+                    prev = im
+                    time.sleep(0.2)
+                return im
+
+            def shots_of(page):
+                u.set_window_size(1280, 900)
+                open_page(page, pold)
+                time.sleep(2.2)   # no toast left
+                out = [grab()]
+                ujs("window.scrollTo(0, 600)")
+                fr(2)
+                out.append(grab())
+                media("print")
+                ujs("window.scrollTo(0, 0)")
+                fr(2)
+                out.append(grab())
+                media("")
+                u.set_window_size(390, 844)
+                time.sleep(0.3)
+                ujs("window.scrollTo(0, 0)")
+                fr(3)
+                out.append(grab())
+                u.set_window_size(1280, 900)
+                return out
+            # headless Chrome sometimes anti-aliases a rounded corner differently from one load to the next (the same page too):
+            # a view passes when some render of main and some render of this branch are pixel-identical (up to 3 each)
+            ra, rb = [shots_of(cmp_dir / "main.html")], [shots_of(cmp_dir / "branch.html")]
+
+            def same_view(i):
+                return any(x[i].size == y[i].size and ImageChops.difference(x[i], y[i]).getbbox() is None for x in ra for y in rb)
+            while not all(same_view(i) for i in range(len(ra[0]))) and len(ra) < 3:
+                ra.append(shots_of(cmp_dir / "main.html"))
+                rb.append(shots_of(cmp_dir / "branch.html"))
+            a, b = ra[0], rb[0]
+            diffs = [None if same_view(i) else ImageChops.difference(a[i], b[i]).getbbox() if a[i].size == b[i].size else "size" for i in range(len(a))]
+            print(f"  US-10 renders per page: {len(ra)}")
+            for i, y in enumerate(b):
+                y.save(shots / f"{prefix}_unsure_old_{i}.png")
+            check(f"US-10 an old timeline (no conf, no strum): pixel-identical to main ({ref[:8]}{' = this page: compared with itself' if same else ''}): sheet, scrolled, print, mobile",
+                  diffs == [None, None, None, None], str(diffs))
+    finally:
+        u.quit()
+        shutil.rmtree(tmpu, ignore_errors=True)
+
+
+unsure_sheet_tests()
+
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)
