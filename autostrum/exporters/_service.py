@@ -566,7 +566,43 @@ def validate_timeline(tl) -> dict:
                 out[k] = clean_text(out[k], n)
             else:
                 del out[k]
+    _clean_chord_confidence(out)
     return out
+
+
+def _clean_chord_confidence(out: dict) -> None:
+    """Chord confidence (analyze.py, docs/architecture.md): chord_changes[j].conf (0..1) and .alt (a chord name),
+    analysis.chord_confidence (1). Optional - a missing one means certain - so an unusable value is dropped
+    instead of refusing the file. The bars are copied where something is dropped (the caller's dict stays)."""
+    an = out.get("analysis")
+    if isinstance(an, dict) and "chord_confidence" in an and an["chord_confidence"] != 1:
+        out["analysis"] = {k: v for k, v in an.items() if k != "chord_confidence"}
+
+    def ok_conf(c):
+        return "conf" not in c or (_num(c["conf"]) and 0 <= c["conf"] <= 1)
+
+    def ok_alt(c):  # a chord name (D, F#m7, Bb/D ...): no markup can come through it
+        return "alt" not in c or (isinstance(c["alt"], str) and _CHORD_NAME.fullmatch(c["alt"]) is not None)
+
+    bars = out["bars"]
+    for i, b in enumerate(bars):
+        ch = b.get("chord_changes")
+        if not ch or all(ok_conf(c) and ok_alt(c) for c in ch):
+            continue
+        if bars is out["bars"]:
+            bars = out["bars"] = list(bars)
+        new = []
+        for c in ch:
+            c = dict(c)
+            if not ok_conf(c):
+                del c["conf"]
+            if not ok_alt(c):
+                del c["alt"]
+            new.append(c)
+        bars[i] = dict(b, chord_changes=new)
+
+
+_CHORD_NAME = re.compile(r"[A-G][A-Za-z0-9#/+()-]{0,15}")
 
 
 def clean_title(s) -> str:

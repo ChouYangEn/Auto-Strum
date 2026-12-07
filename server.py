@@ -16,8 +16,9 @@ when a download is requested). The library folder comes from autostrum/paths.py 
                                         "filename","tag_title","tag_artist","youtube_match" (description = the file's
                                         embedded lyrics)
     library/<slug>/thumb.jpg           the video's thumbnail (16:9 JPEG, long side <= 480 px), shown on the library card
-    library/<slug>/<slug>.lyrics.txt   written by /api/analyze (analyze.py rewrites it when the lyrics had no
-                                        [Section] headers: cleaned + in sung order; the original -> .lyrics.raw.txt)
+    library/<slug>/<slug>.lyrics.txt   written by /api/analyze when the text changed (analyze.py rewrites it when the
+                                        lyrics had no [Section] headers: cleaned + in sung order; the original ->
+                                        .lyrics.raw.txt)
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
     library/<slug>/<slug>.timeline.orig.json  the analysis result, kept when a corrected timeline was uploaded
     library/<slug>/<slug>.reference.json  cleaned reference chords (POST /api/reference)
@@ -30,12 +31,13 @@ API:
     POST /api/upload    (raw bytes, Content-Type: application/octet-stream, X-Filename: <percent-encoded name>)
                                            -> {"job": id, "slug"}   a local mp3 / mp4 ... -> library/local_<hash>/
     POST /api/identify  {"slug"[,"query"]} -> {"query","source","acoustid","candidates"}  YouTube original of a local file
-    POST /api/analyze   {"slug","lyrics"[,"lang"]}  -> {"job": id}   job result = null, or
-                                           {"arranged": true,"sung_order","dropped"} if the lyrics were rewritten
+    POST /api/analyze   {"slug","lyrics"[,"lang","strum"]}  -> {"job": id}   job result = null, or
+                                           {"arranged": true,"sung_order","dropped"} if the lyrics were rewritten;
+                                           strum: true = analyze.py --strum-analysis on (default false = off)
     POST /api/lyrics/prepare {"slug","raw"[,"lang"]} -> {"job": id}   job result = arranged lyrics text (not saved)
     POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
     GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
-    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags ("lyrics","has_raw_lyrics","thumb" ...) (+ YouTube
+    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags ("lyrics","has_raw_lyrics","has_strum","thumb" ...) (+ YouTube
                                               description and thumb.jpg, fetched if missing and ?fetch=1)
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/languages                    -> [{"code","name"}] lyrics languages that can be aligned (languages.py)
@@ -641,7 +643,7 @@ def import_job(slug: str, src: Path, filename: str):
 
 # ------------------------------------------------------------------ analysis
 
-STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done:", 0.98)]
+STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("[A5]", 0.90), ("done:", 0.98)]
 # lines analyze.py / tools/prepare_lyrics.py print when they cleaned and ordered raw lyrics (no [Section]
 # headers) with the ASR: "sung order: Verse 1 → Chorus → ..." and "not heard in the recording (dropped): a | b"
 SUNG_ORDER_RE = re.compile(r"sung order:\s*(.*)")
@@ -698,11 +700,39 @@ def run_proc(job: dict, cmd: list, on_line) -> int:
     return proc.wait()
 
 
-def analyze_job(slug: str, title: str | None, lang: str = "auto"):
+def save_lyrics(d: Path, slug: str, lyrics: str) -> bool:
+    """/api/analyze: write <slug>.lyrics.txt unless it already holds this text (line endings and surrounding
+    whitespace aside). An unchanged file keeps its time, so analyze.py's align.json (cached when newer than the
+    lyrics) still holds and A4 is not run again, e.g. when only the strum switch changed; the original kept next
+    to it (<slug>.lyrics.raw.txt: analyze.py arranged these lyrics) still describes it. Returns True if written."""
+    text = lyrics.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
+    p = d / f"{slug}.lyrics.txt"
+    try:
+        old = p.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        old = None
+    if old is not None and old.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n" == text:
+        return False
+    p.write_text(text, encoding="utf-8")
+    # analyze.py writes a new one if it rewrites these lyrics; an old one would describe other text
+    (d / f"{slug}.lyrics.raw.txt").unlink(missing_ok=True)
+    return True
+
+
+def body_strum(body: dict) -> bool:
+    """The "strum" switch of an analyze request: true / false, missing = false (the page's default)."""
+    strum = body.get("strum", False)
+    if not isinstance(strum, bool):
+        raise ValueError("strum 必須是 true 或 false")
+    return strum
+
+
+def analyze_job(slug: str, title: str | None, lang: str = "auto", strum: bool = False):
     def fn(job):
         d = LIBRARY / slug
+        # --strum-analysis always explicit: the server never depends on analyze.py's default
         cmd = [sys.executable, "-u", str(ANALYZE), str(d / f"{slug}.mp3"), str(d / f"{slug}.lyrics.txt"),
-               "--out-dir", str(d), f"--lang={lang}"]
+               "--out-dir", str(d), f"--lang={lang}", f"--strum-analysis={'on' if strum else 'off'}"]
         if title:
             cmd.append(f"--title={title}")  # "--title", "-x" would make argparse read "-x" as an option
         asr = paths.load_settings().get("asr_model") if paths.is_installed() else None
@@ -1144,6 +1174,26 @@ def thumb_path(d: Path, slug: str) -> str | None:
     return f"/library/{slug}/{THUMB_NAME}" if (d / THUMB_NAME).is_file() else None
 
 
+_HAS_STRUM: dict[str, tuple] = {}  # timeline path -> ((mtime_ns, size), has strum_analysis)
+
+
+def timeline_has_strum(p: Path) -> bool:
+    """True when the timeline holds a strum analysis (analyze.py --strum-analysis on: "strum_analysis", also when
+    it found no guitar). The file is read once per version (mtime + size)."""
+    try:
+        st = p.stat()
+    except OSError:
+        return False
+    sig = (st.st_mtime_ns, st.st_size)
+    hit = _HAS_STRUM.get(str(p))
+    if hit and hit[0] == sig:
+        return hit[1]
+    tl = read_json(p)
+    has = isinstance(tl, dict) and "strum_analysis" in tl
+    _HAS_STRUM[str(p)] = (sig, has)
+    return has
+
+
 def song_view(slug: str, fetch: bool = False) -> dict | None:
     d = song_dir(slug)
     if not (d / f"{slug}.mp3").exists():
@@ -1167,6 +1217,7 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
     out.update({
         "audio": f"/library/{slug}/{slug}.mp3",
         "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
+        "has_strum": timeline_has_strum(tl),  # the last analysis ran with the strum switch on
         "thumb": thumb_path(d, slug),
         "has_lyrics": lyr.exists(),
         "lyrics": lyr.read_text(encoding="utf-8") if lyr.exists() else "",
@@ -1746,6 +1797,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if not isinstance(lyrics, str) or not lyrics.strip():
                     raise ValueError("請先貼上歌詞")
+                strum = body_strum(body)
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
                 lang = body_lang(body)
@@ -1756,12 +1808,9 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         meta["lang"] = lang
                     write_meta(d, meta)
-                text = lyrics.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
-                (d / f"{slug}.lyrics.txt").write_text(text, encoding="utf-8")
-                # analyze.py writes a new one if it rewrites these lyrics; an old one would describe other text
-                (d / f"{slug}.lyrics.raw.txt").unlink(missing_ok=True)
+                save_lyrics(d, slug, lyrics)
                 job = new_job("analyze", slug)
-                run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title"), lang))
+                run_job(job, ANALYZE_SEM, analyze_job(slug, read_meta(d).get("title"), lang, strum))
                 return self._json({"job": job["id"]})
             if path == "/api/lyrics/prepare":
                 slug, raw = body.get("slug"), body.get("raw")

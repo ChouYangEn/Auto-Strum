@@ -94,6 +94,18 @@ SIMPLE = {
 HARM_STEMS = ("guitar", "piano", "other")
 BASS_STEM = "bass"
 CHORD_STEMS = HARM_STEMS + (BASS_STEM,)
+# Chord confidence (builtin only; it never changes a label, see docs/architecture.md). Per frame the margin
+# of the chosen chord over the best other chord on the scores the last Viterbi pass decoded, a chord being
+# its family (root + major / minor: 7ths, sus, inversions and slash basses of D are all "D"), so that the
+# runner-up is a chord a player would actually play instead; per Viterbi segment the mean margin (clipped
+# to +-CONF_CLIP) through a logistic, CONF[complexity] = (margin at conf 0.5, scale); per half bar in
+# snap_to_bars: the share of the half the chord covers x the time-weighted confidence of its segments
+# there; a chord over a whole bar keeps the smaller half. Calibrated on the songs with a chord answer
+# (tests/chord_bench.py --conf, table in docs/architecture.md): it is a ranking for the one display level
+# CHORD_LOW, not a probability. "simple" decodes with key / vocabulary bonuses, so its margins run higher.
+CONF = {"simple": (0.03, 0.04), "full": (-0.03, 0.04)}
+CONF_CLIP = 0.3
+CHORD_LOW = 0.45   # the one display level: a chord with conf < CHORD_LOW is shown as unsure
 
 
 def _note_activations(y, sr, hop, log=print, tuning=None):
@@ -248,6 +260,7 @@ def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
     em = np.vstack([em, np.where(silent, 2.0, -0.3)[None]])
     labels = labels + ["N"]
 
+    score = em  # what the last Viterbi pass decoded: the confidence is measured on it
     if not simple:
         path = _viterbi(em, SWITCH_PEN)
     else:
@@ -271,17 +284,54 @@ def _recognise(notes, Ht, Hb, sr, hop, duration, complexity="simple"):
             vb = SIMPLE["vocab_bonus"] * np.minimum(1.0, fam_share / vs) + (
                 SIMPLE["vocab_var_bonus"] * np.minimum(1.0, share[:-1] / vs))
             extra += np.append(vb, SIMPLE["vocab_bonus"] + SIMPLE["vocab_var_bonus"])[:, None]
-            path = _viterbi(em + extra, pen)
+            score = em + extra
+            path = _viterbi(score, pen)
 
     F = len(path)
-    segs, start = [], 0
+    runs, start = [], 0
     for f in range(1, F + 1):
         if f == F or path[f] != path[start]:
-            t0 = float(t_frames[start])
-            t1 = float(t_frames[f]) if f < F else duration
-            segs.append((t0, t1, labels[path[start]]))
+            runs.append((start, f))
             start = f
+    conf = _segment_confidence(score, path, runs, _chord_family(roots, quals), labels, complexity)
+    segs = []
+    for (a, b), (c, alt) in zip(runs, conf):
+        t0 = float(t_frames[a])
+        t1 = float(t_frames[b]) if b < F else duration
+        segs.append((t0, t1, labels[path[a]], c, alt))
     return segs
+
+
+def _chord_family(roots, quals):
+    """Chord family per state (+ N, the last state): root + major / minor (sus and 7 count as major), the
+    unit of the confidence margin - and of the vocabulary prior of "simple"."""
+    return np.array([int(r) + 12 * (q in ("m", "m7")) for r, q in zip(roots, quals)] + [24])
+
+
+def _segment_confidence(score, path, runs, fam, labels, complexity="simple"):
+    """Per run of the Viterbi path (frames [a, b)): (confidence 0..1, runner-up label).
+    margin per frame = best score of the chosen chord's family - best score of any other family;
+    confidence = logistic of the run's mean margin (clipped to +-CONF_CLIP; CONF[complexity]); runner-up =
+    the family that is second most often over the run, named by its best-scoring state there."""
+    F = score.shape[1]
+    best = np.full((25, F), -np.inf)
+    for k in np.unique(fam):
+        best[k] = score[fam == k].max(0)
+    fr = np.arange(F)
+    sel = fam[path]
+    top = best[sel, fr]
+    best[sel, fr] = -np.inf
+    rival = best.argmax(0)
+    margin = np.clip(top - best[rival, fr], -CONF_CLIP, CONF_CLIP)
+    mid, scale = CONF[complexity]
+    out = []
+    for a, b in runs:
+        c = 1.0 / (1.0 + np.exp(-(float(margin[a:b].mean()) - mid) / scale))
+        r = int(np.bincount(rival[a:b]).argmax())
+        states = np.flatnonzero(fam == r)
+        alt = labels[int(states[np.argmax(score[states, a:b].sum(1))])]
+        out.append((round(float(c), 4), alt))
+    return out
 
 
 # Krumhansl-Kessler profiles (as chordutil.estimate_key), z-scored, for the local key of "simple"
@@ -341,10 +391,17 @@ def _local_diatonic(path, pcs, bass_pc, win):
 BACKENDS = {"chordino": _chordino, "madmom": _madmom, "autochord": _autochord, "builtin": _builtin}
 
 
+def normalize_segments(segs):
+    """normalize_label on every segment's label (and the builtin's runner-up label)."""
+    return [(s, e, normalize_label(l), *rest[:1], *(normalize_label(a) for a in rest[1:2]))
+            for s, e, l, *rest in segs]
+
+
 def detect_chords(path, duration, backend="auto", log=print, stems=None, complexity="simple"):
     """path: the mix (no_vocals.wav). stems: None, or {name: wav path} with CHORD_STEMS for
     --chord-source stems, which only the builtin backend reads (the others get path).
-    Returns (segments, backend name); the source was the stems iff stems and name == "builtin"."""
+    Returns (segments, backend name); the source was the stems iff stems and name == "builtin".
+    A segment is (start, end, label); the builtin backend adds (confidence 0..1, runner-up label)."""
     order = ["chordino", "madmom", "autochord", "builtin"] if backend == "auto" else [backend]
     last = None
     for name in order:
@@ -352,10 +409,10 @@ def detect_chords(path, duration, backend="auto", log=print, stems=None, complex
             if name == "builtin":
                 segs = _builtin(path, duration, log, stems=stems, complexity=complexity)
             else:
-                segs = BACKENDS[name](path, duration, log)
+                segs = [tuple(s[:3]) for s in BACKENDS[name](path, duration, log)]
             if not segs:
                 raise RuntimeError("no chords returned")
-            segs = [(s, e, normalize_label(l)) for s, e, l in segs]
+            segs = normalize_segments(segs)
             log(f"  chord backend: {name} ({len(segs)} segments)")
             return segs, name
         except Exception as e:  # noqa: BLE001
@@ -368,7 +425,7 @@ def detect_chords(path, duration, backend="auto", log=print, stems=None, complex
 def _coverage(segs, a, b):
     """{label: seconds of [a, b] it covers}."""
     acc = defaultdict(float)
-    for s, e, lab in segs:
+    for s, e, lab, *_ in segs:
         ov = min(e, b) - max(s, a)
         if ov > 0:
             acc[lab] += ov
@@ -382,10 +439,36 @@ def _majority(segs, a, b):
     return max(acc.items(), key=lambda kv: kv[1])[0]
 
 
+def _part_confidence(segs, a, b, lab):
+    """Confidence of chord lab over [a, b] (segments with a confidence): the share of [a, b] it covers x the
+    time-weighted confidence of its segments there. Also the runner-up: the chord covering the next largest
+    share (at least a quarter), else the runner-up its segments name most. Returns (conf, alt or None)."""
+    cov, wc, alts = defaultdict(float), 0.0, defaultdict(float)
+    for s, e, l, c, alt in segs:
+        ov = min(e, b) - max(s, a)
+        if ov > 0:
+            cov[l] += ov
+            if l == lab:
+                wc += ov * c
+                alts[alt] += ov
+    if b <= a:
+        return 0.0, None
+    other = sorted(((v, l) for l, v in cov.items() if l not in (lab, "N")), reverse=True)
+    if cov.get(lab, 0.0) <= 0:  # a whole-bar chord that does not sound in this half at all
+        return 0.0, other[0][1] if other else None
+    conf = wc / (b - a)  # = (held / (b - a)) x (wc / held): share covered x time-weighted segment confidence
+    alt = other[0][1] if other and other[0][0] >= 0.25 * (b - a) else max(alts.items(), key=lambda kv: kv[1])[0]
+    return conf, alt
+
+
 def snap_to_bars(segs, bars, complexity="simple"):
     """Per half bar take the chord with the longest coverage; merge if the bar is uniform.
     complexity "simple": a bar is split only when each half's chord covers at least
-    SIMPLE["split_cover"] of its half; otherwise the whole bar gets its majority chord."""
+    SIMPLE["split_cover"] of its half; otherwise the whole bar gets its majority chord.
+    Segments with a confidence (the builtin backend) give every chord change "conf" (0..1, two decimals; per
+    half bar, see _part_confidence; over two halves the smaller one) and, below CHORD_LOW, "alt" = the
+    runner-up chord when it is another chord. The chords themselves never depend on it."""
+    scored = bool(segs) and all(len(s) >= 5 for s in segs)
     for bar in bars:
         b = bar["beats"]
         n = len(b)
@@ -404,6 +487,16 @@ def snap_to_bars(segs, bars, complexity="simple"):
         for at, lab in labs[1:]:
             if lab != changes[-1]["chord"]:
                 changes.append({"at_beat": at, "chord": lab})
+        if scored:
+            for i, ch in enumerate(changes):
+                end_at = changes[i + 1]["at_beat"] if i + 1 < len(changes) else n
+                # the halves this chord covers: a whole-bar chord takes the less certain half
+                got = [_part_confidence(segs, s, e, ch["chord"]) for at, s, e in parts
+                       if ch["at_beat"] <= at < end_at]
+                conf, alt = min(got, key=lambda x: x[0])
+                ch["conf"] = round(conf, 2)
+                if ch["conf"] < CHORD_LOW and alt not in (None, "N", ch["chord"]):
+                    ch["alt"] = alt
         bar["chord"] = changes[0]["chord"]
         bar["chord_changes"] = changes
     return bars

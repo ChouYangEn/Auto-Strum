@@ -8,11 +8,18 @@ mix otherwise; other backends always get the mix. analyze.py: the chords.json ca
 the source and --chord-complexity, and --chord-source stems falls back to the mix without usable
 htdemucs_6s stems. --chord-complexity simple vs full on synthetic note activations: short blips,
 weak 7ths and weak slash basses are smoothed away only in simple, the local key follows a
-modulation, and a bar is split only when each half's chord holds its half.
+modulation, and a bar is split only when each half's chord holds its half. Chord confidence (builtin):
+segments carry (conf, runner-up), a near tie between two chord families is below chords.CHORD_LOW, inversions
+are one chord, a half bar's conf = share covered x time-weighted segment conf, a whole-bar chord keeps the
+smaller half, alt only below the threshold, the chords never change; an uploaded timeline keeps good conf /
+alt and drops bad ones. analyze.py: one chords cache per source (chords.json / chords.stems.json),
+--strum-analysis defaults to off.
 """
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import sys
 import tempfile
 from collections import defaultdict
@@ -60,7 +67,7 @@ def write(d: Path, name, y):
 
 def majority(segs, a, b):
     acc = defaultdict(float)
-    for s, e, lab in segs:
+    for s, e, lab, *_ in segs:
         acc[lab] += max(0.0, min(e, b) - max(s, a))
     return max(acc.items(), key=lambda kv: kv[1])[0] if acc else None
 
@@ -156,7 +163,7 @@ def act(slots, frames=20):
 
 
 def rec(notes, H, cx):
-    return [lab for _, _, lab in C._recognise(notes, H, H, 22050, 2048, H.shape[1] * 2048 / 22050, complexity=cx)]
+    return [lab for _, _, lab, *_ in C._recognise(notes, H, H, 22050, 2048, H.shape[1] * 2048 / 22050, complexity=cx)]
 
 
 D_, G_, A_, Bm_ = ([62, 66, 69], 38), ([67, 71, 74], 43), ([69, 73, 76], 45), ([71, 74, 78], 47)
@@ -203,6 +210,74 @@ C.snap_to_bars(segs, bar, complexity="simple")
 check("snap simple: a half held by a plurality only -> one chord for the bar",
       full_ch == ["D", "G"] and [c["chord"] for c in bar[0]["chord_changes"]] == ["D"],
       str((full_ch, bar[0]["chord_changes"])))
+
+# ---- chord confidence (builtin): never changes a chord; margin -> segment conf; coverage x conf per half bar
+for cx in ("full", "simple"):
+    notes, H = act([D_, G_, A_, Bm_] * 4)
+    segs5 = C._recognise(notes, H, H, 22050, 2048, H.shape[1] * 2048 / 22050, complexity=cx)
+    check(f"{cx}: builtin segments carry (conf 0..1, runner-up)", all(len(s) == 5 and 0 <= s[3] <= 1 and isinstance(s[4], str)
+                                                                     for s in segs5), str(segs5[:2]))
+    check(f"{cx}: a clean progression is certain", min(s[3] for s in segs5) >= C.CHORD_LOW, str([s[3] for s in segs5]))
+# _segment_confidence on a hand-made score: C clearly ahead, then C barely ahead of Cm (one family each:
+# C and C/E are both "C")
+fam = np.array([0, 0, 12, 24])
+score = np.zeros((4, 20))
+score[0, :10], score[1, :10], score[2, :10] = 1.0, 0.95, 0.2  # C/E close behind C: same chord, no doubt
+score[1, 10:], score[2, 10:] = 0.52, 0.5
+score[3] = -0.3
+got = C._segment_confidence(score, np.array([0] * 10 + [1] * 10), [(0, 10), (10, 20)], fam, ["C", "C/E", "Cm", "N"], "simple")
+check("segment conf: a clear margin ~1, a near tie below CHORD_LOW with the rival as runner-up",
+      got[0][0] > 0.99 and got[1][0] < C.CHORD_LOW and got[1][1] == "Cm", str(got))
+check("segment conf: inversions are one chord (C/E is not C's rival)", got[0][1] == "Cm", str(got))
+# snapping: conf per half bar = share covered x time-weighted segment conf, a whole-bar chord keeps the smaller
+# half, alt only below CHORD_LOW; the chords are exactly those of the same segments without a confidence
+bar8 = lambda: [{"beats": [0.0, 1.0, 2.0, 3.0], "end": 4.0}]  # noqa: E731
+segs = [(0.0, 2.0, "D", 0.9, "Bm"), (2.0, 3.0, "G", 0.8, "Em"), (3.0, 3.4, "A", 0.5, "F#m"), (3.4, 4.0, "G", 0.6, "Em")]
+for cx in ("full", "simple"):
+    b5, b3 = bar8(), bar8()
+    C.snap_to_bars(segs, b5, complexity=cx)
+    C.snap_to_bars([s[:3] for s in segs], b3, complexity=cx)
+    check(f"snap {cx}: chords identical with and without a confidence",
+          [(c["at_beat"], c["chord"]) for c in b5[0]["chord_changes"]] == [(c["at_beat"], c["chord"]) for c in b3[0]["chord_changes"]]
+          and all("conf" not in c for c in b3[0]["chord_changes"]), str((b5, b3)))
+b = bar8()
+C.snap_to_bars(segs, b, complexity="full")
+# D holds its half at 0.9; G holds 1.6 s of 2 s: (1.0 * 0.8 + 0.6 * 0.6) / 2 = 0.58
+check("snap: conf = share x time-weighted segment conf per half",
+      b[0]["chord_changes"] == [{"at_beat": 0, "chord": "D", "conf": 0.9}, {"at_beat": 2, "chord": "G", "conf": 0.58}],
+      str(b[0]["chord_changes"]))
+b = bar8()
+C.snap_to_bars([(0.0, 2.0, "D", 0.9, "Bm"), (2.0, 4.0, "D", 0.3, "Bm")], b, complexity="full")
+check("snap: a whole-bar chord keeps the smaller half, alt below CHORD_LOW",
+      b[0]["chord_changes"] == [{"at_beat": 0, "chord": "D", "conf": 0.3, "alt": "Bm"}], str(b[0]["chord_changes"]))
+b = bar8()
+C.snap_to_bars([(0.0, 2.0, "D", 0.9, "Bm"), (2.0, 3.0, "G", 0.9, "Em"), (3.0, 4.0, "Em", 0.9, "G")], b, complexity="simple")
+check("snap simple: a bar left whole (weak split) -> the half it does not hold makes it 0, the other chord is alt",
+      b[0]["chord_changes"] == [{"at_beat": 0, "chord": "D", "conf": 0.0, "alt": "G"}], str(b[0]["chord_changes"]))
+check("normalize_segments: label and runner-up normalised, 3-tuples kept",
+      C.normalize_segments([(0, 1, "Cmaj", 0.5, "Amin"), (1, 2, "C")]) == [(0, 1, "C", 0.5, "Am"), (1, 2, "C")],
+      str(C.normalize_segments([(0, 1, "Cmaj", 0.5, "Amin"), (1, 2, "C")])))
+# analyze.py: one cache file per source, so --strum-analysis off -> on -> off finds the mix chords again
+with tempfile.TemporaryDirectory() as td:
+    w = Path(td)
+    check("chords cache: chords.json (no_vocals) and chords.stems.json (6s stems)",
+          analyze.chord_cache(w, None) == w / "chords.json" and analyze.chord_cache(w, {"guitar": "g.wav"}) == w / "chords.stems.json")
+# an uploaded timeline (exporters.validate_timeline): the confidence fields are optional, bad values dropped
+from autostrum.exporters import validate_timeline  # noqa: E402
+
+up = {"duration": 8.0, "lyrics": [], "analysis": {"chord_backend": "builtin", "chord_confidence": "yes"},
+      "bars": [{"start": 0.0, "beats": [0.0, 1.0, 2.0, 3.0], "chord_changes": [
+          {"at_beat": 0, "chord": "D", "conf": 0.8}, {"at_beat": 2, "chord": "G", "conf": 0.3, "alt": "F#m7/C#"}]},
+               {"start": 4.0, "beats": [4.0, 5.0, 6.0, 7.0], "chord_changes": [
+          {"at_beat": 0, "chord": "A", "conf": 1.5, "alt": "<b>x</b>"},
+          {"at_beat": 2, "chord": "Bm", "conf": "low", "alt": 7}]}]}
+orig = json.dumps(up)
+v = validate_timeline(up)
+check("validate_timeline: good conf / alt kept, bad ones (markup, out of range) dropped, chord_confidence must be 1",
+      v["bars"][0] == up["bars"][0] and v["bars"][1]["chord_changes"] == [{"at_beat": 0, "chord": "A"}, {"at_beat": 2, "chord": "Bm"}]
+      and "chord_confidence" not in v["analysis"] and json.dumps(up) == orig, json.dumps(v["bars"][1]))
+m = re.search(r'"--strum-analysis", default="(\w+)"', (ROOT / "analyze.py").read_text(encoding="utf-8"))
+check("analyze.py: --strum-analysis defaults to off", m is not None and m.group(1) == "off", m and m.group(0))
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

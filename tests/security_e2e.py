@@ -856,5 +856,92 @@ finally:
     slog.close()
     shutil.rmtree(tmp, ignore_errors=True)
 
+# ------------------------------------------------------------------ 3. analysis switch (strum) + unchanged lyrics
+print("== analysis switch")
+tmp3 = Path(tempfile.mkdtemp(prefix="autostrum_sec3_"))
+lib3 = tmp3 / "library"
+s3 = lib3 / "song3"
+s3.mkdir(parents=True)
+(s3 / "song3.mp3").write_bytes(b"ID3" + b"\0" * 64)
+(s3 / "meta.json").write_text(json.dumps({"slug": "song3", "title": "song3", "duration": 6}), encoding="utf-8")
+seen = []
+real_run_proc = server.run_proc
+server.run_proc = lambda job, cmd, on_line: seen.append(cmd) or 0
+try:
+    for on in (False, True):
+        with contextlib.suppress(Exception):  # no timeline.json is written: JobError after the command
+            server.analyze_job("song1", None, "auto", on)(server.new_job("analyze", "song1"))
+    with contextlib.suppress(Exception):
+        server.analyze_job("song1", None)(server.new_job("analyze", "song1"))
+finally:
+    server.run_proc = real_run_proc
+    server.JOBS.clear()
+flags = [[a for a in c if a.startswith("--strum-analysis")] for c in seen]
+check("analyze_job: --strum-analysis always explicit (off / on / default off)",
+      flags == [["--strum-analysis=off"], ["--strum-analysis=on"], ["--strum-analysis=off"]], str(flags))
+check("strum: missing -> false, booleans kept, anything else refused",
+      server.body_strum({}) is False and server.body_strum({"strum": True}) is True and server.body_strum({"strum": False}) is False
+      and all(raises(lambda v=v: server.body_strum({"strum": v}), ValueError) for v in ("true", "on", 1, 0, None, [], {})))
+check("STAGES has [A5] between [A3] and done", [t for t, _ in server.STAGES] == ["[A1]", "[A2]", "[A4]", "[A3]", "[A5]", "done:"]
+      and dict(server.STAGES)["[A3]"] < dict(server.STAGES)["[A5]"] < dict(server.STAGES)["done:"])
+# the same lyrics again (other line endings / surrounding blanks): the file and its time stay, the kept original too
+lt, raw3 = s3 / "song3.lyrics.txt", s3 / "song3.lyrics.raw.txt"
+first = server.save_lyrics(s3, "song3", "[Verse]\nline one\nline two")
+raw3.write_text("raw text as pasted", encoding="utf-8")
+os.utime(lt, (1_000_000_000, 1_000_000_000))
+again = server.save_lyrics(s3, "song3", "\r\n[Verse]\r\nline one\r\nline two\r\n\r\n")
+check("save_lyrics: unchanged lyrics not rewritten (mtime kept, .lyrics.raw.txt kept)",
+      first and not again and lt.stat().st_mtime == 1_000_000_000 and raw3.exists())
+changed = server.save_lyrics(s3, "song3", "[Verse]\nline one\nline 2")
+check("save_lyrics: other lyrics written, the old original dropped",
+      changed and lt.read_text(encoding="utf-8") == "[Verse]\nline one\nline 2\n" and not raw3.exists())
+tl3 = s3 / "song3.timeline.json"
+tl3.write_text(json.dumps(timeline()), encoding="utf-8")
+no = server.timeline_has_strum(tl3)
+tl3.write_text(json.dumps(dict(timeline(), strum_analysis={"version": 1, "source": "none", "reason": "no_guitar"})), encoding="utf-8")
+check("has_strum: false without strum_analysis, true with it (re-read when the file changes)",
+      no is False and server.timeline_has_strum(tl3) is True and server.timeline_has_strum(s3 / "nothing.json") is False)
+tl3.unlink()
+P3 = P + 9  # free of the other tests' default ports (8794-8798)
+slog3 = open(tmp3 / "server.log", "w", encoding="utf-8")
+srv3 = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(P3), "--quiet", "--library", str(lib3)],
+                        cwd=str(ROOT), env=dict(os.environ, PYTHONIOENCODING="utf-8"), stdout=slog3, stderr=slog3)
+try:
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{P3}/api/library", timeout=1).read()
+            break
+        except OSError:
+            time.sleep(0.1)
+
+    def post3(obj):
+        c = http.client.HTTPConnection("127.0.0.1", P3, timeout=10)
+        try:
+            c.request("POST", "/api/analyze", body=json.dumps(obj).encode(), headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            return r.status, r.read()
+        finally:
+            c.close()
+
+    before = lt.read_text(encoding="utf-8")
+    bad = [(v, st) for v in ("true", "on", 1, 0, None, [], {"x": 1}) for st, _ in [post3({"slug": "song3", "lyrics": "x", "strum": v})]
+           if st != 400]
+    check("/api/analyze: a non-boolean strum is 400, no job, lyrics untouched",
+          not bad and lt.read_text(encoding="utf-8") == before, str(bad))
+    c3 = http.client.HTTPConnection("127.0.0.1", P3, timeout=10)
+    c3.request("GET", "/api/song/song3")
+    r3 = c3.getresponse()
+    sv = json.loads(r3.read())
+    c3.close()
+    check("/api/song: has_strum false before any analysis", r3.status == 200 and sv.get("has_strum") is False, str(sv.get("has_strum")))
+finally:
+    srv3.terminate()
+    try:
+        srv3.wait(5)
+    except subprocess.TimeoutExpired:
+        srv3.kill()
+    slog3.close()
+    shutil.rmtree(tmp3, ignore_errors=True)
+
 print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAIL: ' + ', '.join(fails)}")
 sys.exit(1 if fails else 0)

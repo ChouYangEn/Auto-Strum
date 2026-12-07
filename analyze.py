@@ -12,10 +12,10 @@ autostrum/lyrics_prep.py), writes the result back to lyrics.txt (the original is
 <stem>.lyrics.raw.txt) and aligns that. auto = arrange unless the text already is in that form
 ([Section] headers and nothing to drop); on = always; off = align the text as given.
 Steps: A1 vocal separation, A2 beats / bars, A4 lyrics alignment, A3 chords (--chord-source stems,
-the default: on the htdemucs_6s stems that A5 also uses; on no_vocals when there are none or with
---chord-source mix), A5 strum analysis
-(htdemucs_6s guitar stem -> strokes per bar + a pattern per section, see docs/strum.md;
---strum-analysis off leaves the timeline exactly as without it).
+the default: on the htdemucs_6s stems that A5 also uses; on no_vocals when there are none, with
+--strum-analysis off or with --chord-source mix), A5 strum analysis, only with --strum-analysis on
+(htdemucs_6s guitar stem -> strokes per bar + a pattern per section, see docs/strum.md; the default off
+writes no strum fields at all). The builtin chord backend also rates every chord (conf 0..1).
 """
 from __future__ import annotations
 
@@ -73,6 +73,12 @@ def chord_key(args, stems):
     never reuses the other setting's chords."""
     return (args.chord_backend + _code("chords") + ("|stems" if stems else "")
             + "|" + getattr(args, "chord_complexity", "simple"))
+
+
+def chord_cache(work: Path, stems) -> Path:
+    """One chords cache per source: chords.json (no_vocals) and chords.stems.json (the 6s stems), so turning
+    --strum-analysis on and off again (the A3 source follows it) finds the other source's chords still cached."""
+    return work / ("chords.stems.json" if stems else "chords.json")
 
 
 def chord_stems(audio: Path, work: Path, device: str, args):
@@ -252,8 +258,9 @@ def main(argv=None):
     ap.add_argument("--demucs-model", default="htdemucs")
     ap.add_argument("--shifts", type=int, default=1, help="demucs test-time shifts (quality vs time)")
     ap.add_argument("--strum", default=DEFAULT_STRUM)
-    ap.add_argument("--strum-analysis", default="on", choices=["on", "off"],
-                    help="A5: detect strums on the htdemucs_6s guitar stem (off: no strum fields in the timeline)")
+    ap.add_argument("--strum-analysis", default="off", choices=["on", "off"],
+                    help="A5: detect strums on the htdemucs_6s guitar stem, and read the chords from its stems "
+                         "(slower; off, the default: no strum fields in the timeline, chords from no_vocals)")
     ap.add_argument("--capo", type=int, default=0)
     ap.add_argument("--force", action="store_true", help="ignore caches")
     args = ap.parse_args(argv)
@@ -387,15 +394,16 @@ def main(argv=None):
             stems, why = chord_stems(audio, work, device, args)
             log("  chord source: " + ("htdemucs_6s guitar+piano+other / bass" if stems else f"no_vocals ({why})"))
         ckey = chord_key(args, stems)
+        cpath = chord_cache(work, stems)
         deps = [rest] + (list(stems.values()) if stems else [])
-        cc = None if args.force else _cache(work / "chords.json", deps, key=ckey)
+        cc = None if args.force else _cache(cpath, deps, key=ckey)
         if cc:
-            log(f"  [cache] chords.json ({cc['backend']})")
+            log(f"  [cache] {cpath.name} ({cc['backend']})")
             segs, chord_backend = [tuple(s) for s in cc["segments"]], cc["backend"]
         else:
             segs, chord_backend = detect_chords(rest, duration, args.chord_backend, log=log, stems=stems,
                                                 complexity=args.chord_complexity)
-            _save(work / "chords.json", {"segments": segs, "backend": chord_backend}, key=ckey)
+            _save(cpath, {"segments": segs, "backend": chord_backend}, key=ckey)
         # --chord-complexity is a builtin option: other backends are snapped as before
         complexity = args.chord_complexity if chord_backend == "builtin" else "full"
         snap_to_bars(segs, bars, complexity=complexity)
@@ -405,6 +413,8 @@ def main(argv=None):
             chord_src["chord_source"] = "stems"
         elif stems:
             log(f"  chord backend {chord_backend} reads one file: no_vocals")
+        if any("conf" in c for b in bars for c in b["chord_changes"]):
+            chord_src["chord_confidence"] = 1  # bars[i].chord_changes[j].conf (0..1, no conf = certain) and alt
     timings["A3_chords"] = time.time() - t0
 
     # ---------------- key + spelling
@@ -420,6 +430,8 @@ def main(argv=None):
         for b in bars:
             for c in b["chord_changes"]:
                 c["chord"] = respell(c["chord"], key)
+                if "alt" in c:
+                    c["alt"] = respell(c["alt"], key)
             b["chord"] = b["chord_changes"][0]["chord"]
     log(f"  key: {key or '-'}")
     sections = compute_sections(lyrics, bars, duration)

@@ -10,7 +10,7 @@
 |---|---|---|
 | A1 人聲分離 | Demucs htdemucs（PyTorch 模型） | 本機 GPU / CPU |
 | A2 節拍 | beat_this（PyTorch 模型）；選用 madmom | 本機 |
-| A3 和弦 | 內建 `builtin`（純 numpy 訊號處理 + Viterbi，不是神經網路）；選用 Chordino / madmom / autochord；讀 A5 的 htdemucs_6s 分軌（`--chord-source stems`） | 本機 |
+| A3 和弦 | 內建 `builtin`（純 numpy 訊號處理 + Viterbi，不是神經網路）；選用 Chordino / madmom / autochord；開刷法分析時讀 A5 的 htdemucs_6s 分軌（`--chord-source stems`）；每個和弦附信心 | 本機 |
 | A4 歌詞整理＋對齊 | faster-whisper（Whisper large-v3，內建 Silero VAD）找句子位置、排演唱順序 + wav2vec2 CTC 對齊模型（經 WhisperX 載入） | 本機 |
 | 播放器／歌譜 | 純前端 JavaScript | 瀏覽器內，不上傳 |
 
@@ -42,13 +42,15 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
           ─► timeline.json / .lrc / .ass / .mst，Krumhansl key-finding 估調
 ```
 
-- A5 刷法分析（`--strum-analysis`）：htdemucs_6s 分出吉他軌 → 吉他存在度 → 逐小節刷點 → 段落代表刷法，詳見 [strum.md](strum.md)。
+- A5 刷法分析（`--strum-analysis on|off`，預設 `off`；首頁步驟 3 的開關，`/api/analyze` 的 `strum`）：htdemucs_6s 分出吉他軌 → 吉他存在度 → 逐小節刷點 → 段落代表刷法，詳見 [strum.md](strum.md)。
+  開關打開時和弦也改讀這次分離的分軌（下一條）。伺服器在歌詞沒變時不重寫 `lyrics.txt`，所以只切換開關重新分析時 A1／A2／A4 都命中快取。
 - A3 和弦來源（`--chord-source stems|mix`，預設 `stems`）：`stems` 讀 A5 那一次 htdemucs_6s 分離（同一份快取；A3 先分離，A5 直接用，`--force` 也只分一次）。
   高音 chroma 來自 guitar + piano + other 相加（不含鼓），低音 chroma 來自 bass 分軌（根音與 slash 和弦），兩者用同一個調音估計；
   之後的 NMF 近似採譜、模板、先驗與 Viterbi 參數和 `mix` 完全相同，沒有為分軌另外調參。只有 `builtin` 讀分軌，Chordino／madmom／autochord 只吃一個檔案，照舊讀 no_vocals。
-  退回 no_vocals 的情況：`--strum-analysis off`（沒有 6s 分離）、吉他存在度低於 A5 的門檻（以鋼琴／pad 為主的歌，6s 分出的和聲軌常只剩幾 % 的能量，例如合成測試歌與《skfvueij950》）、分離失敗。
+  退回 no_vocals 的情況：`--strum-analysis off`（**預設**，也是首頁「吉他刷法分析」開關關著時；沒有 6s 分離）、吉他存在度低於 A5 的門檻（以鋼琴／pad 為主的歌，6s 分出的和聲軌常只剩幾 % 的能量，例如合成測試歌與《skfvueij950》）、分離失敗。
   實際讀了分軌時 timeline 的 `analysis.chord_source` 是 `"stems"`；沒有這個欄位＝讀 no_vocals，所以 `--chord-source mix` 與各種退回的輸出和加入這個選項前逐位元組相同（只差計時）。
-  `chords.json` 的快取鍵包含實際讀的來源，切換來源一定重算。
+  和弦快取依來源分兩個檔：`chords.json`（no_vocals）與 `chords.stems.json`（分軌）；鍵仍含 backend、`chords.py` 原始碼、來源與複雜度。
+  所以開關「關 → 開 → 關」時，第二次只多算分軌的和弦（與 6s 分離、A5），第三次 `[cache] chords.json` 直接命中。
   量測（majmin／exact／root，%）：《主我神》對參考解答 88.0／53.7／88.9 → 89.1／59.4／89.7；刷法合成歌三首 86／62／94 → 94／78／96；
   刷法留出集六首 81／46／84 → 89／61／94（逐首 majmin 與 root 都持平或上升，exact 只有 strum_folk_v2 少 1 個）；合成測試歌中英文沒有 6s 認得的吉他，退回 no_vocals，結果不變。
   另一首真歌《hr9ZyP1SElE》沒有參考解答，34% 的拍子和弦改變，好壞未知。不合用時加 `--chord-source mix` 回到舊行為。
@@ -67,6 +69,36 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
 
   18 種的是 fUijjKO3lYU：D 大調、最後轉 F 大調，兩段各自的和弦都在（F 段的 Gm、C/E 沒被 D 大調的偏好壓掉）。合成歌全是調內和弦，所以調性獎勵在這裡特別有利；
   真歌的借用和弦（例如 D 大調的 Gm）只要整首常出現就會留著，偶爾出現一次的則可能被改成調內和弦，需要時用 `--chord-complexity full` 或在播放器修改。
+- A3 和弦信心（只有 `builtin`；`simple`、`full` 都有）：每個和弦多一個 `conf`（0–1，兩位小數），給畫面標示「不太確定」用。**不改變任何和弦**：
+  21 首（曲庫 9 首真歌＋test_song、11 首合成歌）× 來源（mix／stems，有分軌的才有 stems）× 複雜度共 74 組，6402 個區段、4382 個小節的和弦與加入前逐一相同。timeline 欄位（全部是新增，`version` 維持 1）：
+
+  ```json
+  "analysis": {"chord_backend": "builtin", "chord_complexity": "simple", "chord_confidence": 1, ...},
+  "bars": [{"chord": "Em", "chord_changes": [
+      {"at_beat": 0, "chord": "Em", "conf": 0.82},
+      {"at_beat": 2, "chord": "C",  "conf": 0.31, "alt": "Am"}]}]
+  ```
+
+  - 沒有 `conf`＝確定（舊 timeline、其他 backend、播放器裡改過的小節）。`alt` 只在 `conf < CHORD_LOW` 時出現：同一個半小節裡佔了至少四分之一的另一個和弦，否則是分數第二名的和弦家族（不會是 N 或同一個和弦）。上傳的 timeline（`validate_timeline()`）裡不合法的 `conf`／`alt`／`chord_confidence` 會被刪掉，不會整份拒收。
+  - 顯示門檻只有一級：`chords.CHORD_LOW = 0.45`，`conf < 0.45` 才標示。`.mst`／`.lrc`／`.ass`／ChordPro／OpenLyrics／PPTX 等匯出都不寫信心。
+  - 算法：Viterbi 解碼用的分數矩陣（`simple` 是加了調性／和弦表獎勵的最後一輪）上，每一格取「選中和弦的**家族**（根音＋大小調：七和弦、sus、轉位、slash 都算同一家）最高分 − 其他家族最高分」；
+    每個 Viterbi 區段取這個差距的平均（截在 ±0.3），經 logistic 映到 0–1（`chords.CONF`：`simple` 中點 0.03、尺度 0.04；`full` 中點 −0.03、尺度 0.04，`simple` 有額外獎勵、差距整體較大）；
+    每個半小節：`conf` ＝ 該和弦佔這個半小節的時間比例 × 它的區段信心依時間加權平均（兩個和弦搶同一個半小節自然變低）；整小節一個和弦時取兩半的較小值（`simple` 沒拆開的小節，另一半是別的和弦時就是 0）。
+  - 它是為了這一個門檻校正的**排序分數**，不是機率。校正（`tests/chord_bench.py --conf`，逐拍、根音＋大小調層級；合成歌對標準答案，《主我神》對 709 拍參考解答）：
+
+    | 複雜度／來源 | 拍數 | 錯的拍 | 標示 | 標示組錯誤率／其餘 | 比值（≥ 2.0） | AUC（≥ 0.70） |
+    |---|---|---|---|---|---|---|
+    | `simple`／mix（預設，開關關） | 1654 | 254 | 9% | 0.64／0.11 | 5.96 | 0.84 |
+    | `simple`／stems（開關開） | 1515 | 102 | 4% | 0.39／0.05 | 7.39 | 0.85 |
+    | `full`／mix | 1687 | 219 | 7% | 0.41／0.11 | 3.80 | 0.74 |
+    | `full`／stems | 1533 | 117 | 3% | 0.46／0.06 | 7.35 | 0.83 |
+    | 合計 | 6389 | 692 | 6% | 0.50／0.08 | 6.00 | 0.81 |
+
+    分開看：`simple` 留出集 比值 8.2、AUC 0.87；《主我神》4.3／0.82（mix 4.5／0.82）；`full` 留出集 4.7／0.79。
+    每首被標示的和弦比例：曲庫 9 首真歌在各自有的設定下都在 6–27%（《主我神》8–12%）；合成歌多半 0–10%（錯得少就標得少），
+    最高是留出集 strum_pop_v2 的 `simple`／mix 36%——那一版有 38% 的拍子是錯的。中點與尺度是用全部有答案的資料、在「標示比例不超過 30%」的條件下挑 AUC 高的一組，留出集也在其中，所以留出集的數字偏樂觀。
+  - 和規劃書的差異：規劃寫「同根音同性質的轉位算一組、區段取中位數」。實測這樣 `simple` 的 AUC 只有 0.73–0.76（同樣的標示比例），因為 D／Dmaj7、Em／Em7 這種同一家族的分數很接近、卻不算錯；
+    改成家族、取截尾平均後 0.84。抓不到的錯：整段都被同一個錯和弦穩定解釋的（例如把 Bm 一路聽成 D，分數差距大）：留出集 `simple`／mix 116 個錯拍裡有 64 個沒被標示。
 - 拍點整理（`beats.py` `fit_beats`）：beat_this 的原始拍點常漏拍、重複、跳兩倍速；以動態規劃同時決定保留哪些偵測、兩點間補幾拍、每拍在小節中的位置。
   仍無法歸入拍號的小節標 `irregular: true`，補出的拍列在 `beats_est`。
 - 歌詞整理（`autostrum/lyrics_prep.py`）：貼上的常常是整段 YouTube 說明欄（歌名、詞曲、©／CCLI、英文翻譯、每段只列一次），
@@ -169,6 +201,6 @@ Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能�
 - GPU 記憶體峰值約 6 GB（Whisper large-v3 float16）。顯卡較小可用 `--asr-model medium` 或 `small`；ASR 只用來找句子位置，模型小一點影響不大。
 - CPU 上 Whisper 用 int8；最慢的是 A4。`--no-asr` 可省掉 ASR，但少了時間窗保護，也不會整理歌詞順序。
 - 實測（RTX 4060 8 GB）：3.5–5 分鐘的歌 ASR 約 30–100 秒（第一首含模型載入），有 `asr.json` 快取時整理歌詞不到 1 秒；A4 整體約 40–70 秒。
-- 上表 A3 是只讀 no_vocals 的時間。預設 `--chord-source stems` 要讀四個分軌、多做一次 HPSS／CQT／NMF，實測約 1.9 倍（7 分 23 秒的歌 26 → 50 秒、
+- 上表 A3 是只讀 no_vocals 的時間（預設：刷法分析關）。打開刷法分析（`--strum-analysis on`）時 `--chord-source stems` 要讀四個分軌、多做一次 HPSS／CQT／NMF，實測約 1.9 倍（7 分 23 秒的歌 26 → 50 秒、
   另一首 17 → 31 秒，量測時機器同時在跑其他工作）；htdemucs_6s 分離若還沒有快取，也改算在 A3（原本算在 A5）。
 - 首次執行另需下載約 4.5 GB 模型。

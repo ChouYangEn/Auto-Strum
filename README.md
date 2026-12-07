@@ -81,9 +81,10 @@ python analyze.py song.mp3 lyrics.txt
 #                          auto（預設）＝已有 [段落] 標頭且沒有要清的行時不整理
 #   --min-confidence 0.25  行信心（0–1）低於此值 → 內插並標 uncertain
 #   --beat-backend / --chord-backend   強制指定 backend
-#   --chord-source mix     和弦只讀 no_vocals（舊行為；預設 stems 讀吉他／鋼琴／其他／bass 分軌）
+#   --strum-analysis on    吉他刷法分析（預設 off）：多跑一次 htdemucs_6s 分軌，偵測每段刷法，和弦也改讀分軌（較準、較慢）；
+#                          off 時 timeline 沒有刷法欄位、和弦讀 no_vocals。首頁步驟 3 的開關就是這個選項
+#   --chord-source mix     有分軌時和弦仍只讀 no_vocals（預設 stems：開刷法分析時讀吉他／鋼琴／其他／bass 分軌）
 #   --chord-complexity full   列出辨識到的每個和弦（舊行為；預設 simple：換和弦少、少見的七和弦／slash／sus 要有明確證據）
-#   --strum-analysis off   不做刷法分析（也會讓和弦改讀 no_vocals）
 #   --force                忽略快取全部重算
 ```
 
