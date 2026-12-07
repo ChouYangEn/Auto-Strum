@@ -14,6 +14,9 @@ Checks: home + tutorial, library cards and badges, card / workspace thumbnails (
 nothing moves when the picture loads; an older YouTube song's ♪ box fetches it - the ?fetch=1 answer is faked, no
 network), workspace stepper lock/unlock states,
 「從影片說明帶入」 error path, 「整理歌詞」 job → textarea + undo, analyze end-to-end,
+step 3's 「🎸 吉他刷法分析」 switch (the only new control; off by default, remembered in localStorage, on for a song
+whose analysis has strum = has_strum, 「▶ 補上刷法分析」 when it is on and the song has none, "strum" in the
+/api/analyze body - faked first, then the real analysis runs with it on; nothing else moves on the page),
 reference → summary + compare report (+ only-mismatch filter, library accuracy badge),
 step-5 links, 390 px / 1280 px layouts without horizontal overflow, file:// message.
 """
@@ -172,6 +175,36 @@ def step_class(n):
     return js("return document.querySelector('#s'+arguments[0]).className", n)
 
 
+STRUM_LS = "autostrum.home.strum"
+
+
+def strum_state():
+    """[switch checked, analyze button text, localStorage value]"""
+    return js("return [document.querySelector('#strumChk').checked, document.querySelector('#anBtn').textContent, "
+              "localStorage.getItem(arguments[0])]", STRUM_LS)
+
+
+def set_strum(on):
+    js("const c = document.querySelector('#strumChk'); if(c.checked !== arguments[0]) c.click()", on)
+
+
+def song_api(slug):
+    return json.loads(urllib.request.urlopen(f"{BASE}/api/song/{slug}").read())
+
+
+# /api/analyze answered here (400, so no job starts): window.__an collects the request bodies
+FAKE_ANALYZE = """window.__an = []; const real = window.__realFetch = window.fetch;
+    window.fetch = (u, o) => { if(String(u) === '/api/analyze'){ __an.push(JSON.parse(o.body));
+      return Promise.resolve(new Response(JSON.stringify({error: 'test: not started'}), {status: 400, headers: {'Content-Type': 'application/json'}})); }
+      return real(u, o); };"""
+# the same, but the request goes through to the server
+SPY_ANALYZE = """window.__an = []; const real = window.__realFetch = window.fetch;
+    window.fetch = (u, o) => { if(String(u) === '/api/analyze') __an.push(JSON.parse(o.body)); return real(u, o); };"""
+# boxes of the workspace and the library: the strum switch (last in the analyze button's row) must not move any of them
+GEO = """return ['#ws','#s1','#s2','#s3','#s4','#s5','#anBtn','#anHint','#anErr','#library'].map(s => {
+    const r = document.querySelector(s).getBoundingClientRect(); return [s, r.left, r.top, r.width, r.height]; })"""
+
+
 try:
     viewport(1280, 900)
     drv.get(BASE + "/")
@@ -220,7 +253,8 @@ try:
     js("document.querySelector('#t-show').open = true")
     check("tutorial covers shortcuts", "PageDown" in js("return document.querySelector('#t-show').innerText"))
     tut = js("return document.querySelector('#tut').textContent")
-    for kw in ("start.bat", "YouTube", "整理歌詞", "4.5 GB", "35 秒", "2.5 分鐘", "觀眾視窗", "library/", "yt-dlp", "匯出"):
+    for kw in ("start.bat", "YouTube", "整理歌詞", "4.5 GB", "35 秒", "2.5 分鐘", "觀眾視窗", "library/", "yt-dlp", "匯出",
+               "🎸 吉他刷法分析", "補上刷法分析"):
         check(f"tutorial mentions {kw}", kw in tut)
     check("desktop: no horizontal overflow", no_overflow())
     shot("desktop_tutorial")
@@ -245,11 +279,53 @@ try:
               js("const t = document.querySelector('#wsThumb'); return !t.hidden && !t.querySelector('img') && !t.classList.contains('fetch') && !t.title"))
         check("unanalyzed: step 2 current", "cur" in step_class(2), step_class(2))
         check("unanalyzed: analyze disabled without lyrics", js("return document.querySelector('#anBtn').disabled"))
+        h = js("const b = document.querySelector('#anBtn').getBoundingClientRect(), e = document.querySelector('#anHint'), r = e.getBoundingClientRect(),"
+               " l = document.querySelector('#strumLab').getBoundingClientRect(); return [e.hidden, e.textContent, r.left - b.right, l.left - r.right]")
+        check("no lyrics: the hint right of the button (where it was), the strum switch after it",
+              h[:2] == [False, "請先在步驟 2 填好歌詞"] and abs(h[2] - 8) < 0.5 and abs(h[3] - 8) < 0.5, str(h))
         check("unanalyzed: step 4 locked", "locked" in step_class(4))
         check("unanalyzed: step 5 locked + link off", "locked" in step_class(5) and "off" in js("return document.querySelector('#goPlayer').className"))
         js("const t=document.querySelector('#lyrics'); t.value='第一句\\n第二句'; t.dispatchEvent(new Event('input'))")
         check("typing lyrics enables analyze + prepare", not js("return document.querySelector('#anBtn').disabled || document.querySelector('#prepBtn').disabled"))
         check("line counter", "2 行歌詞" in js("return document.querySelector('#lyrCount').textContent"))
+
+        # ---- step 3: the strum switch (the one new control), off by default, remembered
+        ctl = js("return [...document.querySelectorAll('#s3 fieldset button, #s3 fieldset input, #s3 fieldset select, "
+                 "#s3 fieldset textarea, #s3 fieldset a')].map(e => e.id)")
+        check("step 3: one control besides the analyze button: the strum switch", ctl == ["anBtn", "strumChk"], str(ctl))
+        sw = js("""const c = document.querySelector('#strumChk'), l = c.closest('label');
+                   return [c.type, l.id, l.textContent.trim(), l.title, l.parentElement === document.querySelector('#anBtn').parentElement,
+                           l === l.parentElement.lastElementChild]""")
+        check("switch: a checkbox labelled 🎸 吉他刷法分析, last in the analyze button's row, tooltip explains the cost",
+              sw[0] == "checkbox" and sw[1] == "strumLab" and sw[2] == "🎸 吉他刷法分析（較慢，和弦也更準）"
+              and sw[3].startswith("多跑一次吉他分軌：偵測每段刷法，和弦改讀分軌。4 分鐘的歌約多") and sw[4] and sw[5], str(sw))
+        b = js("const b = document.querySelector('#anBtn').getBoundingClientRect(), l = document.querySelector('#strumLab').getBoundingClientRect();"
+               "return [b.top, b.bottom, (l.top + l.bottom) / 2, l.left - b.right]")
+        check("desktop: switch on the analyze button's row, 8 px right of it (the empty hint takes no room)",
+              b[0] < b[2] < b[1] and abs(b[3] - 8) < 0.5, str(b))
+        check("switch off by default (nothing remembered yet), button 「▶ 分析」", strum_state() == [False, "▶ 分析", None], str(strum_state()))
+        set_strum(True)
+        check("switch on: remembered, an unanalyzed song still shows 「▶ 分析」", strum_state() == [True, "▶ 分析", "1"], str(strum_state()))
+        js(FAKE_ANALYZE)
+        click("#anBtn")
+        wait("window.__an.length === 1 && document.querySelector('#anErr').textContent", 5)
+        set_strum(False)
+        click("#anBtn")
+        wait("window.__an.length === 2", 5)
+        an = js("return window.__an")
+        check("/api/analyze body carries the switch as a boolean strum (on, then off)",
+              len(an) == 2 and an[0].get("strum") is True and an[1].get("strum") is False
+              and all(a.get("slug") == other[0] and a.get("lyrics") == "第一句\n第二句" for a in an), str(an))
+        js("window.fetch = window.__realFetch; document.querySelector('#anErr').textContent = ''")
+        set_strum(True)
+        drv.refresh()
+        check("reload: switch comes back on (localStorage)", wait("document.querySelector('#s1').classList.contains('done')", 10)
+              and wait("document.querySelector('#strumChk').checked", 5) and strum_state()[2] == "1", str(strum_state()))
+        set_strum(False)
+        drv.refresh()
+        check("reload: switch comes back off", wait("document.querySelector('#s1').classList.contains('done')", 10)
+              and strum_state()[:1] == [False] and strum_state()[2] == "0", str(strum_state()))
+        js("const t=document.querySelector('#lyrics'); t.value='第一句\\n第二句'; t.dispatchEvent(new Event('input'))")
         shot("desktop_ws_unanalyzed")
         viewport(1280, 900)
 
@@ -298,6 +374,23 @@ try:
     check("step 5 player link", "player.html?audio=%2Flibrary%2Ftest_song" in js("return document.querySelector('#goPlayer').href"))
     check("step 5 show link", "show.html?audio=" in js("return document.querySelector('#goShow').href"))
 
+    # ---- strum switch on a song analyzed without strum (an old timeline: has_strum false), last choice off
+    check("/api/song: test_song's timeline has no strum (has_strum false)", song_api("test_song").get("has_strum") is False)
+    check("analyzed without strum: switch off, 「↻ 重新分析」 (as before)", strum_state()[:2] == [False, "↻ 重新分析"], str(strum_state()))
+    with_sw = js(GEO)
+    js("document.querySelector('#strumLab').style.display = 'none'")
+    without_sw = js(GEO)
+    js("document.querySelector('#strumLab').style.display = ''")
+    check("desktop: the switch moves nothing (workspace, steps, library at the same place as without it)",
+          with_sw == without_sw, str([(a, b) for a, b in zip(with_sw, without_sw) if a != b][:3]))
+    check("no strum wording anywhere outside step 3 and the tutorial (no new badge on the cards)",
+          "刷法" not in js("return document.querySelector('#library').innerText + document.querySelector('#s1').innerText"
+                         " + document.querySelector('#s2').innerText + document.querySelector('#s4').innerText + document.querySelector('#s5').innerText"))
+    set_strum(True)
+    check("switch on, the song has no strum: button 「▶ 補上刷法分析」", strum_state()[:2] == [True, "▶ 補上刷法分析"], str(strum_state()))
+    set_strum(False)
+    check("switch off again: 「↻ 重新分析」", strum_state()[:2] == [False, "↻ 重新分析"], str(strum_state()))
+
     click("#descBtn")
     check("description: no-URL song shows error", wait("document.querySelector('#lyrErr').textContent.length > 0", 15),
           js("return document.querySelector('#lyrErr').textContent"))
@@ -320,17 +413,41 @@ try:
               (lib / "test_song" / "test_song.lyrics.txt").read_text(encoding="utf-8") == LYRICS)
         js("const t=document.querySelector('#lyrics'); t.value=arguments[0]; t.dispatchEvent(new Event('input'))", LYRICS)
 
+    tl_path = lib / "test_song" / "test_song.timeline.json"
     if not args.skip_analyze:
-        tl_mtime = (lib / "test_song" / "test_song.timeline.json").stat().st_mtime
+        tl_mtime = tl_path.stat().st_mtime
+        set_strum(True)  # 「▶ 補上刷法分析」: the real analysis runs with strum on
+        js(SPY_ANALYZE)
         click("#anBtn")
         check("analyze job starts", wait("!document.querySelector('#anJob').hidden", 5))
-        check("analyze button disabled while running", js("return document.querySelector('#anBtn').disabled"))
+        check("analyze button + strum switch disabled while running",
+              js("return document.querySelector('#anBtn').disabled && document.querySelector('#strumChk').disabled"))
         ok = wait("document.querySelector('#anJob .jobst').textContent === '完成' || document.querySelector('#anErr').textContent", 900)
         check("analyze finishes", ok and not js("return document.querySelector('#anErr').textContent"),
               js("return document.querySelector('#anErr').textContent"))
-        check("timeline rewritten", (lib / "test_song" / "test_song.timeline.json").stat().st_mtime > tl_mtime)
-        check("analyze log shown", "analyze.py" in js("return document.querySelector('#anJob .log').textContent"))
+        check("analyze request: strum true", [a.get("strum") for a in js("return window.__an")] == [True], str(js("return window.__an")))
+        js("window.fetch = window.__realFetch")
+        check("timeline rewritten", tl_path.stat().st_mtime > tl_mtime)
+        log = js("return document.querySelector('#anJob .log').textContent")
+        check("analyze log shown, with the strum step [A5]", "analyze.py" in log and "[A5]" in log)
         check("steps done after analyze", wait("document.querySelector('#s3').classList.contains('done') && !document.querySelector('#anBtn').disabled", 10))
+        check("after the strum analysis: has_strum, switch still on, 「↻ 重新分析」",
+              wait("W.song && W.song.has_strum === true", 10) and strum_state()[:2] == [True, "↻ 重新分析"]
+              and "strum_analysis" in json.loads(tl_path.read_text(encoding="utf-8")), str(strum_state()))
+    else:  # what a strum analysis leaves in the timeline (docs/strum.md; no guitar found still counts)
+        t = json.loads(tl_path.read_text(encoding="utf-8"))
+        t["strum_analysis"] = {"version": 1, "source": "none", "reason": "no_guitar"}
+        tl_path.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+
+    # ---- a song analyzed with strum (has_strum): the switch opens on, whatever the last choice was
+    js("localStorage.setItem(arguments[0], '0')", STRUM_LS)
+    drv.refresh()
+    check("/api/song: has_strum true", song_api("test_song").get("has_strum") is True)
+    check("analyzed with strum, last choice off: switch on, 「↻ 重新分析」",
+          wait("document.querySelector('#s3').classList.contains('done') && document.querySelector('#strumChk').checked", 15)
+          and strum_state() == [True, "↻ 重新分析", "0"], str(strum_state()))
+    set_strum(False)
+    check("switch off on a song with strum: still 「↻ 重新分析」 (no new button)", strum_state() == [False, "↻ 重新分析", "0"], str(strum_state()))
 
     # ---- reference + compare
     js("document.querySelector('#refRaw').value = arguments[0]", REF)
@@ -445,6 +562,9 @@ try:
     check("mobile workspace: no horizontal overflow", no_overflow(), js("return document.documentElement.scrollWidth"))
     check("mobile workspace head: smaller thumbnail 80x45",
           js("const r = document.querySelector('#wsThumb').getBoundingClientRect(); return [r.width, r.height]") == [80, 45])
+    lay = js("const b = document.querySelector('#anBtn').getBoundingClientRect(), l = document.querySelector('#strumLab').getBoundingClientRect(),"
+             " f = document.querySelector('#s3 fieldset').getBoundingClientRect(); return [b.bottom, l.top, l.left, l.right, f.left, f.right]")
+    check("mobile 390 px: the strum switch wraps under the analyze button, inside the step", lay[1] >= lay[0] and lay[2] >= lay[4] and lay[3] <= lay[5], str(lay))
     js("document.querySelector('#ws').scrollIntoView()")
     shot("mobile_ws")
     viewport(390, 844)
@@ -459,6 +579,26 @@ try:
     check("file:// shows 請用 start.bat 啟動", wait("!document.querySelector('#noServer').hidden")
           and "start.bat" in js("return document.querySelector('#noServer').innerText"))
     drv.save_screenshot(str(shots / "home_file_url.png"))
+
+    # ---- download.html (the old one-page version): analyzes without strum, its log points to the home page
+    # (/api/analyze and the job answered here: nothing runs)
+    drv.get(BASE + "/download.html")
+    wait("document.querySelectorAll(\"#lib .item[data-slug='demo_unanalyzed'] .pick\").length === 1", 10)
+    click("#lib .item[data-slug='demo_unanalyzed'] .pick")
+    wait("document.querySelector('#song').style.display === 'block'", 5)
+    js("document.querySelector('#lyrics').value = '第一句'")
+    js("""window.__an = []; const real = window.fetch;
+          const J = x => Promise.resolve(new Response(JSON.stringify(x), {status: 200, headers: {'Content-Type': 'application/json'}}));
+          window.fetch = (u, o) => { const s = String(u);
+            if(s === '/api/analyze'){ __an.push(JSON.parse(o.body)); return J({job: 'fakejob'}); }
+            if(s === '/api/jobs/fakejob') return J({id: 'fakejob', kind: 'analyze', status: 'error', progress: 0.05, log: ['執行 analyze.py …'], error: 'test'});
+            return real(u, o); };""")
+    click("#anBtn")
+    ok = wait("document.querySelector('#anJob .log').textContent.includes('執行 analyze.py')", 5)
+    dlog = js("return document.querySelector('#anJob .log').textContent")
+    check("download.html: /api/analyze with strum false; the log's first line sends strum analysis to the home page",
+          ok and js("return __an") == [{"slug": "demo_unanalyzed", "lyrics": "第一句", "strum": False}]
+          and dlog.split("\n")[0] == "（這一頁不做吉他刷法分析；刷法分析請到首頁工作區）", f"{js('return __an')} {dlog!r}")
 
     # ---- nav links on the other pages
     for page in ("player.html", "show.html", "download.html"):
