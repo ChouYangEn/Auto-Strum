@@ -189,6 +189,11 @@ var
   D: String;
 begin
   D := LocalDir();
+  { AUTOSTRUM_LOCAL pointing at some other folder (e.g. D:\): leave it alone }
+  if CompareText(ExtractFileName(RemoveBackslashUnlessRoot(D)), 'AutoStrum') <> 0 then begin
+    Log('not removing ' + D + ': the folder is not named AutoStrum');
+    exit;
+  end;
   DeleteAsciiModels(D);
   { only what AutoStrum itself creates there - never the whole folder blindly }
   RemoveTree(D + '\env');

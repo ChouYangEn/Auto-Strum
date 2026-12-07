@@ -1011,8 +1011,8 @@ def setup_status() -> dict:
     st = SETUP.status()
     with JOBS_LOCK:
         act = [j for j in JOBS.values() if j["kind"] in ("setup", "ytdlp") and j["status"] in ("queued", "running")]
-        st["busy"] = any(j["status"] in ("queued", "running") and j["kind"] in ("analyze", "lyrics", "download", "import", "export")
-                         for j in JOBS.values())
+        st["busy"] = any(j["status"] in ("queued", "running")
+                         and j["kind"] in ("analyze", "lyrics", "download", "import", "export") for j in JOBS.values())
     st["job"] = {"id": act[0]["id"], "kind": act[0]["kind"]} if act else None
     return st
 
