@@ -37,7 +37,7 @@ Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn040
 
 ## 第三方套件
 
-Python 套件由使用者自己 `pip install`，模型第一次執行時自動下載（授權見下方「語音模型」），本專案不轉散布；唯一放在 repo 內的第三方程式碼是下面「放在 repo 內」那一列。
+Python 套件由使用者自己 `pip install`，模型第一次執行時自動下載（授權見下方「語音模型」），本專案不轉散布；放在 repo 內的第三方程式碼只有下面「放在 repo 內」那幾列。
 主要依賴都是寬鬆授權，與本專案的非商業授權不衝突：
 
 | 套件 | 授權 |
@@ -56,6 +56,7 @@ Python 套件由使用者自己 `pip install`，模型第一次執行時自動�
 | 程式碼 | 授權 | 位置 | 用途 |
 |---|---|---|---|
 | [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.3.2（npm `signalsmith-stretch`，Web Audio／WASM 版；內含 Signalsmith Linear 與 Emscripten 產生的載入程式，皆 MIT） | MIT | `vendor/signalsmith-stretch/`（`LICENSE.txt` 全文、`VERSION.txt` 來源與 sha256，檔案未修改） | 播放器與歌譜頁的音檔即時變調（[transpose-capo.md](transpose-capo.md)） |
+| [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) 3.0.0（npm `opensheetmusicdisplay` 的瀏覽器 build `opensheetmusicdisplay.min.js`）；bundle 內含 [VexFlow](https://github.com/0xfe/vexflow) 1.2.93（MIT）與 JSZip 3.10.2（MIT／GPL-3.0 雙授權，**依 MIT 使用**）、pako、loglevel、typescript-collections、lie、immediate、setImmediate（皆 MIT） | BSD-3-Clause（OSMD）＋ MIT | `vendor/opensheetmusicdisplay/`（`LICENSE.txt`＝各部分授權全文、上游的 `opensheetmusicdisplay.min.js.LICENSE.txt`、`VERSION.txt` 來源／integrity／sha256，檔案未修改） | 匯出頁的主旋律譜／鋼琴譜：匯出工作讓系統 Edge／Chrome 以 file:// 載入它，把 MusicXML 排成 SVG（[export.md](export.md)「五線譜」）；伺服器不對外提供 |
 
 再放第三方程式碼進 repo 時同樣要附授權檔與來源版本，且不可放入 GPL 等會要求整個專案改授權的程式碼。安裝包要帶 `vendor/` 整個資料夾。
 
