@@ -64,7 +64,7 @@ Python 套件由使用者自己 `pip install`，模型第一次執行時自動�
 
 Windows 安裝包（[packaging.md](packaging.md)）實際轉散布的只有 AutoStrum 本身、`vendor/`（未修改）與 python-build-standalone 的 CPython 3.11（未修改，PSF 授權，內含 OpenSSL、SQLite、zlib、libffi、XZ、mpdecimal、Expat、Tcl/Tk 與 pip）。PyTorch、其他 Python 套件（含 imageio-ffmpeg 帶的 GPLv3 ffmpeg 執行檔，只以子行程呼叫）、NVIDIA CUDA 執行庫（只有選 NVIDIA 版時）與模型都由使用者電腦上的首次設定直接從原始來源下載，不在安裝檔裡。
 
-- **`THIRD-PARTY-NOTICES.txt`**：建置時由 `packaging/make_notices.py` 產生，放在安裝目錄，關於頁（`about.html`，`GET /api/about/notices`）也看得到。內容是上面這些轉散布元件的授權全文，最後一節列出 `requirements.lock.txt` 的**全部套件**（目前 126 個）的版本與授權，標明它們不在安裝檔內、由首次設定下載。這份清單來自 `packaging/make_requirements.py` 依 PyPI metadata 寫的 `licenses.json`；lock 檔與 `licenses.json` 對不上（少套件、版本不同、多出來）時建置失敗，所以 lock 檔加了套件，下次建置就會自動列進去。關於頁另外列出使用者電腦上實際裝好的每個套件與其 metadata 上的授權。
+- **`THIRD-PARTY-NOTICES.txt`**：建置時由 `packaging/make_notices.py` 產生，放在安裝目錄，關於頁（`about.html`，`GET /api/about/notices`）也看得到。內容是上面這些轉散布元件的授權全文，最後一節列出 `requirements.lock.txt` 的**全部套件**（目前 127 個，含主旋律用的 swift-f0 0.3.0，MIT）的版本與授權，標明它們不在安裝檔內、由首次設定下載。這份清單來自 `packaging/make_requirements.py` 依 PyPI metadata 寫的 `licenses.json`；lock 檔與 `licenses.json` 對不上（少套件、版本不同、多出來）時建置失敗，所以 lock 檔加了套件，下次建置就會自動列進去。關於頁另外列出使用者電腦上實際裝好的每個套件與其 metadata 上的授權。
 - **建置時列出待人工確認的授權**：`make_requirements.py` 會把 copyleft、非商業、專有或 PyPI 上沒寫授權的套件印成 `REVIEW license: 名稱==版本: 授權`。目前的結論（2026-12，lock 檔版本）：
 
 | 套件 | PyPI metadata | 結論 |
@@ -74,6 +74,8 @@ Windows 安裝包（[packaging.md](packaging.md)）實際轉散布的只有 Auto
 | pyannote-core、pyannote-database、pyannote-metrics、pyannote-pipeline、pyannoteai-sdk | 沒有標示 | 套件內的 `LICENSE` 是 MIT（pyannote-audio 本身標 MIT） |
 | sphn 0.2.1（demucs） | 沒有標示 | 套件內的 `LICENSE` 是 Apache-2.0 |
 | torchcodec 0.7.0（whisperx、pyannote-audio） | 沒有標示 | 套件內的 `LICENSE` 是 BSD-3-Clause |
+
+swift-f0（MIT）不在上表：PyPI metadata 就寫 MIT，建置不會列出（2026-12-07 建置確認）；選用的 torchfcpe 不在 lock 檔，安裝版不裝。`vendor/opensheetmusicdisplay/` 的授權（OSMD BSD-3-Clause、內含 VexFlow 等 MIT 元件，與 bundle 自己的 `opensheetmusicdisplay.min.js.LICENSE.txt`）也收進 `THIRD-PARTY-NOTICES.txt`。
 
 `licenses.json` 是每次建置自動產生的，**沒有手動填寫的欄位**：PyPI 沒標授權的套件在 `THIRD-PARTY-NOTICES.txt` 裡顯示為 `(see PyPI)`，實際授權以各套件自己安裝的授權檔（`env\Lib\site-packages\<套件>-<版本>.dist-info\`）為準，上表就是照那些檔案確認的。lock 檔升級版本後要重新確認一次。certifi（MPL-2.0）與 tqdm（MPL-2.0 AND MIT）不會被列出，但同樣是未修改、附授權的獨立套件。
 

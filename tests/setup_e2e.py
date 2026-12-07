@@ -12,8 +12,9 @@ temp folder and AUTOSTRUM_CONTROL_TOKEN set. Nothing is downloaded; the real %LO
 Documents are never touched. Checks:
   - API: status / estimate / plan validation (400), cu126 refused without an NVIDIA card, same-origin
     rules (403), POST /api/quit token (403 / 200 + the server exits), static whitelist, CSP hashes
+  - the optional htdemucs_6s (strum analysis): not needed for models_ok, downloaded only with "strum"
   - setup.html (headless Chrome): hardware, CPU-only choice with AUTOSTRUM_FAKE_GPU=none, the NVIDIA
-    choice with a fake GPU, live estimate, the "base" install job end to end (venv creation + pip
+    choice with a fake GPU, live estimate, the 吉他刷法分析模型 checkbox (off by default), the "base" install job end to end (venv creation + pip
     with --require-hashes from the local wheel + the self-check), progress, per-step results + log,
     state afterwards; 重新檢查 with a failing item: the job fails, the item and its reason are listed,
     "ready" is false. The staged copy's tools/selfcheck.py is a stand-in (the dummy env has no
@@ -280,10 +281,17 @@ def own(port: int):
         st, _, _, _ = request(port, "POST", "/api/setup/check", {}, headers={"Origin": "http://evil.example"})
         check("check from another origin -> 403", st == 403)
         check("estimate: CPU packages + models < 4.5 GB", j and j["download"] < 4.5 * 2**30, str(j and j["download"]))
+        m6 = next((m for m in request(port, "GET", "/api/setup/status")[1]["models"] if m["id"] == "htdemucs_6s"), None)
+        e0 = request(port, "POST", "/api/setup/estimate", {"components": ["models"]})[1]
+        e1 = request(port, "POST", "/api/setup/estimate", {"components": ["models"], "strum": True})[1]
+        check("htdemucs_6s optional: not needed, downloaded only with strum (its size more)",
+              m6 and not m6["needed"] and m6["group"] == "strum" and e1["download"] - e0["download"] == m6["size"],
+              f"{m6} {e0 and e0['download']} {e1 and e1['download']}")
         for body, name in [({"components": ["x"]}, "unknown component"), ({"components": []}, "empty"),
                            ({"components": ["base"], "variant": "rocm"}, "unknown variant"),
                            ({"components": ["base"], "asr": "tiny"}, "unknown asr"),
                            ({"components": ["base"], "english": "yes"}, "english not bool"),
+                           ({"components": ["base"], "strum": 1}, "strum not bool"),
                            ({"components": ["base"], "cmd": "calc"}, "extra field"),
                            ({"components": ["analysis"], "variant": "cu126"}, "cu126 without NVIDIA")]:
             st, j, _, _ = request(port, "POST", "/api/setup/install", body)
@@ -334,6 +342,14 @@ def own(port: int):
             check("setup: medium chosen", drv.execute_script(
                 "return document.querySelector('input[name=asr][value=medium]').checked"))
             check("setup: estimate shown", wait(drv, "return document.querySelector('#est').textContent.includes('預計下載')"))
+            check("setup: 吉他刷法分析模型 unchecked by default, htdemucs_6s not in the model list",
+                  wait(drv, "return document.querySelector('#modelList li') !== null")
+                  and drv.execute_script("return !document.querySelector('#cStrum').checked && "
+                                         "![...document.querySelectorAll('#modelList li')].some(l => l.textContent.includes('htdemucs_6s'))"))
+            drv.execute_script("const c = document.querySelector('#cStrum'); c.checked = true; c.dispatchEvent(new Event('change'))")
+            check("setup: ticking it lists htdemucs_6s", wait(drv, "return [...document.querySelectorAll('#modelList li')]"
+                                                                  ".some(l => l.textContent.includes('htdemucs_6s'))"))
+            drv.execute_script("const c = document.querySelector('#cStrum'); c.checked = false; c.dispatchEvent(new Event('change'))")
             check("setup: 1280 px no horizontal overflow", no_overflow(drv, 1280))
             check("setup: 390 px no horizontal overflow", no_overflow(drv, 390))
             drv.set_window_size(1280, 1000)

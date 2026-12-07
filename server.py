@@ -33,7 +33,8 @@ API:
     POST /api/identify  {"slug"[,"query"]} -> {"query","source","acoustid","candidates"}  YouTube original of a local file
     POST /api/analyze   {"slug","lyrics"[,"lang","strum"]}  -> {"job": id}   job result = null, or
                                            {"arranged": true,"sung_order","dropped"} if the lyrics were rewritten;
-                                           strum: true = analyze.py --strum-analysis on (default false = off)
+                                           strum: true = analyze.py --strum-analysis on (default false = off);
+                                           without htdemucs_6s in the model cache its first use downloads it
     POST /api/lyrics/prepare {"slug","raw"[,"lang"]} -> {"job": id}   job result = arranged lyrics text (not saved)
     POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
     GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
@@ -652,6 +653,13 @@ DROPPED_RE = re.compile(r"not heard.*?\(dropped\):\s*(.*)")
 # the installer) and logs "... unavailable: ModuleNotFoundError ..." before using the built-in one. In the job log
 # that reads like a failure on every analysis; show what it means instead (the original line goes to the server log)
 OPTIONAL_BACKEND_RE = re.compile(r"(beat|chord) backend (\w+) unavailable: ModuleNotFoundError: No module named '([\w.]+)'")
+# analyze.py's lines when the htdemucs_6s separation (A3 chord stems, A5 strum) fails; with the model not downloaded
+# yet that is a failed download (offline): analyze_job shows one plain sentence instead of e.g. a urllib error
+STEMS6_FAILED_RE = re.compile(r"(htdemucs_6s separation failed|strum analysis failed): ")
+# ... and the downloaders' own noise meanwhile (server log only): huggingface_hub's retry warnings, hf_xet's hint,
+# torch.hub's line when demucs falls back to Meta's server after Hugging Face failed
+DOWNLOAD_NOISE_RE = re.compile(r"thrown while requesting \w+ https?://huggingface\.co/|^Retrying in \d+s \[Retry \d+/\d+\]"
+                               r"|hf_xet|Xet Storage|^Downloading: \"https://dl\.fbaipublicfiles\.com/")
 
 
 def arranged_result(job: dict, line: str) -> bool:
@@ -739,12 +747,30 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto", strum: bool = 
         if asr in SETUP.ASR_MODELS:  # installed version: the Whisper size chosen in setup.html
             cmd.append(f"--asr-model={asr}")
         job_log(job, "執行 analyze.py …")
+        # htdemucs_6s is optional in the installer's setup: the first strum analysis downloads it (demucs, from
+        # Hugging Face into the model cache); offline, the strum part is skipped and the rest finishes
+        m6 = SETUP.strum_model_missing() if strum else None
+        if m6:
+            job_log(job, f"第一次需要下載吉他分軌模型（約 {m6['size'] / 2**20:.0f} MB），之後就不用再下載")
+        said = {"6s": False}
 
         def on_line(part):
             m = OPTIONAL_BACKEND_RE.search(part)
             if m:
                 server_log(f"[job {job['id']}] {part}")
                 part = f"（選用的 {m.group(3)} 沒有安裝，{'節拍' if m.group(1) == 'beat' else '和弦'}改用其他方法；這不是錯誤）"
+            elif m6 and DOWNLOAD_NOISE_RE.search(part):
+                server_log(f"[job {job['id']}] {part}")
+                return  # retries / fallbacks while downloading the model: the outcome is said below (or not needed)
+            elif m6 and STEMS6_FAILED_RE.match(part):
+                server_log(f"[job {job['id']}] {part}")
+                if SETUP.strum_model_missing() is None:
+                    job_log(job, part)  # downloaded after all: some other error, shown as it is
+                elif not said["6s"]:  # the download failed (A3 and A5 both try: say it once)
+                    said["6s"] = True
+                    job_log(job, "沒辦法下載吉他分軌模型（請確認網路連線）：這次先不做刷法分析，和弦改用一般方式，"
+                                 "其餘照常完成；連上網路後再分析一次即可")
+                return
             job_log(job, part)
             arranged_result(job, part)  # raw lyrics were cleaned / ordered and <slug>.lyrics.txt rewritten
             for tag, p in STAGES:

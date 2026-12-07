@@ -5,8 +5,12 @@
                                      [--packages licenses.json --lock requirements.lock.txt]
 
 The installer redistributes: AutoStrum (LICENSE.md, installed next to this file), the unmodified
-third-party files its pages load (vendor/<name>/ with LICENSE.txt + VERSION.txt, e.g. Signalsmith
-Stretch, MIT) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR).
+third-party files its pages and exporters load (vendor/<name>/ with LICENSE.txt + VERSION.txt, e.g.
+Signalsmith Stretch, MIT; OpenSheetMusicDisplay, BSD-3-Clause, with VexFlow and the other MIT parts
+it bundles) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR).
+Every vendor folder needs a LICENSE.txt; its other license files (e.g. a bundle's own
+<file>.LICENSE.txt) follow it, and the files its VERSION.txt lists with a sha256 must match (else
+SystemExit: a vendor file was changed without updating VERSION.txt).
 This collects the vendor licenses, CPython's LICENSE.txt (its Windows layout already appends bzip2,
 Tcl/Tk and Tix), the licenses of the other libraries compiled into it (OpenSSL, SQLite, zlib,
 libffi, XZ, mpdecimal, Expat) and of the packages it bundles (pip and everything it vendors).
@@ -23,6 +27,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -124,6 +129,28 @@ def norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def vendor_licenses(d: Path) -> list[Path]:
+    """LICENSE.txt of a vendor folder first, then its other license files (e.g. foo.min.js.LICENSE.txt)."""
+    if not (d / "LICENSE.txt").is_file():
+        raise SystemExit(f"{d} has no LICENSE.txt")
+    more = sorted(p for p in d.iterdir() if p.is_file() and p.name != "LICENSE.txt"
+                  and re.search(r"(LICENSE|LICENCE|COPYING|NOTICE)[^\\/]*\.(txt|md)$", p.name, re.I))
+    return [d / "LICENSE.txt"] + more
+
+
+def check_vendor(d: Path) -> int:
+    """The "<sha256>  <file>" lines of a vendor folder's VERSION.txt must match its files. Returns how many."""
+    ver = d / "VERSION.txt"
+    if not ver.is_file():
+        return 0
+    want = re.findall(r"^([0-9a-f]{64})\s+(\S+)\s*$", read(ver), re.M)
+    bad = [fn for sha, fn in want
+           if not (d / fn).is_file() or hashlib.sha256((d / fn).read_bytes()).hexdigest() != sha]
+    if bad:
+        raise SystemExit(f"vendor/{d.name}: files differ from the sha256 in its VERSION.txt: {', '.join(bad)}")
+    return len(want)
+
+
 def lock_versions(lock: Path) -> dict[str, str]:
     """{normalized name: version} of every `name==version [; marker]` line of a lock file."""
     out = {}
@@ -204,9 +231,9 @@ def main(argv=None) -> int:
         raise SystemExit("Apache-2.0 text (pip's vendored packaging/LICENSE.APACHE) not found")
 
     vendors = sorted(d for d in a.vendor.iterdir() if d.is_dir()) if a.vendor and a.vendor.is_dir() else []
+    vendor_lic = {d: vendor_licenses(d) for d in vendors}
     for d in vendors:
-        if not (d / "LICENSE.txt").is_file():
-            raise SystemExit(f"{d} has no LICENSE.txt")
+        check_vendor(d)
     names = ", ".join(d.name for d in vendors) or "none"
     out = [f"AutoStrum {a.version} - third-party notices for the Windows installer".strip(), RULE, """
 What the installer contains:
@@ -229,7 +256,8 @@ AutoStrum's "關於與授權" page (about.html) lists every package installed th
 
     for d in vendors:
         head = read(d / "VERSION.txt").strip() + "\n\n" if (d / "VERSION.txt").is_file() else ""
-        out.append(section(f"app\\vendor\\{d.name} - LICENSE.txt", head + read(d / "LICENSE.txt")))
+        for i, f in enumerate(vendor_lic[d]):  # VERSION.txt (source, sha256) heads the folder's first section
+            out.append(section(f"app\\vendor\\{d.name} - {f.name}", (head if i == 0 else "") + read(f)))
 
     out.append(section("CPython - LICENSE.txt (python\\LICENSE.txt)", read(lic)))
     for title, text, extra in BUILT_IN:

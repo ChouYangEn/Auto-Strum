@@ -199,6 +199,8 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
           <small>較準；建議有 8 GB 以上顯示卡記憶體時使用。</small></span></label>
         <label><input type="checkbox" id="cEn"><span>英文歌詞對齊模型（約 360 MB）
           <small>只分析中文歌可以不裝。</small></span></label>
+        <label><input type="checkbox" id="cStrum"><span>吉他刷法分析模型（htdemucs_6s，約 52 MB）
+          <small>首頁打開「吉他刷法分析」時才用到；沒裝的話，第一次使用時會自動下載。</small></span></label>
       </div>
       <ul class="models" id="modelList"></ul>
     </div>
@@ -283,7 +285,8 @@ function plan(){
   if($("#cModels").checked) comps.push("models");
   const v = document.querySelector('input[name=variant]:checked');
   const a = document.querySelector('input[name=asr]:checked');
-  return {components: comps, variant: v ? v.value : "cpu", asr: a ? a.value : "medium", english: $("#cEn").checked};
+  return {components: comps, variant: v ? v.value : "cpu", asr: a ? a.value : "medium", english: $("#cEn").checked,
+          strum: $("#cStrum").checked};
 }
 
 function render(st){
@@ -341,7 +344,11 @@ function render(st){
     const r = document.querySelector(`input[name=asr][value="${st.settings.asr_model || hw.recommend.asr}"]`);
     if(r) r.checked = true;
   }
-  if(!render.didEn){ render.didEn = true; $("#cEn").checked = st.models.some(m => m.group === "english" && m.present); }
+  if(!render.didEn){
+    render.didEn = true;
+    $("#cEn").checked = st.models.some(m => m.group === "english" && m.present);
+    $("#cStrum").checked = st.models.some(m => m.group === "strum" && m.present);
+  }
   // default checkboxes: skip what is already installed
   if(!render.didChecks){
     render.didChecks = true;
@@ -363,6 +370,7 @@ function renderModels(){
   if(!ST) return;
   const p = plan();
   $("#modelList").innerHTML = ST.models.filter(m => m.group !== "asr" || m.asr === p.asr).filter(m => m.group !== "english" || p.english)
+    .filter(m => m.group !== "strum" || p.strum)
     .map(m => `<li class="${m.present ? "ok" : ""}">${esc(m.label)}　<span>${gb(m.size)}</span>${m.present ? "　已下載" : ""}</li>`).join("");
 }
 

@@ -1,11 +1,15 @@
 #!/usr/bin/env python
 """Download the analysis models ahead of time, resumably, into the caches the libraries read.
 
-    python tools/fetch_models.py [--asr auto|medium|large-v3] [--english] [--only ID ...]
+    python tools/fetch_models.py [--asr auto|medium|large-v3] [--english] [--strum] [--only ID ...]
                                  [--list] [--check] [--machine]
 
 Without arguments: the models one analysis needs (Whisper for rough positions, the Chinese
-alignment model, htdemucs + htdemucs_6s, beat_this); --english adds the English alignment model.
+alignment model, htdemucs, beat_this); --english adds the English alignment model, --strum the
+6-source Demucs htdemucs_6s that only the strum analysis uses (analyze.py --strum-analysis on: the
+home page's 刷法 switch). Without it, the first analysis with the switch on downloads htdemucs_6s
+itself (demucs fetches it from Hugging Face into the same cache), so the installer's first-run
+setup leaves it out unless its checkbox is ticked.
 The voice activity detector comes with faster-whisper (an ONNX file inside the package), so no
 torch hub download is needed. Already complete models are skipped, so re-running after a network
 failure continues where it stopped (Hugging Face: *.incomplete blobs; others: *.part files + Range).
@@ -64,7 +68,8 @@ MODELS: list[dict] = [
      "files": {"htdemucs.yaml": None,
                "955717e8.safetensors": "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"},
      "size": 84025461},
-    {"id": "htdemucs_6s", "label": "吉他分軌 Demucs htdemucs_6s（刷法分析）", "group": "core",
+    # optional (group "strum"): only analyze.py --strum-analysis on loads it, and downloads it on first use
+    {"id": "htdemucs_6s", "label": "吉他分軌 Demucs htdemucs_6s（刷法分析）", "group": "strum",
      "kind": "hf", "repo": "adefossez/HTDemucs-6s", "license": "MIT",
      "files": {"htdemucs_6s.yaml": None,
                "5c90dfd2.safetensors": "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"},
@@ -165,13 +170,17 @@ def _size(p: Path) -> int:
         return 0
 
 
-def select(asr: str, english: bool = False, only=None) -> list[dict]:
-    """The models one analysis needs with this Whisper size (+ English alignment)."""
+# groups of MODELS: "core" + the chosen "asr" = what every analysis needs; "english" and "strum" are optional
+def select(asr: str, english: bool = False, only=None, strum: bool = False) -> list[dict]:
+    """The models one analysis needs with this Whisper size (+ English alignment, + htdemucs_6s for the
+    strum analysis)."""
     if only:
         return [BY_ID[i] for i in only]
     out = [m for m in MODELS if m["group"] == "core" or (m["group"] == "asr" and m["asr"] == asr)]
     if english:
         out += [m for m in MODELS if m["group"] == "english"]
+    if strum:
+        out += [m for m in MODELS if m["group"] == "strum"]
     return out
 
 
@@ -380,6 +389,8 @@ def main(argv=None) -> int:
     ap.add_argument("--asr", default="auto", choices=("auto",) + ASR_MODELS,
                     help="Whisper size (auto: the installed version's setting, else large-v3 like analyze.py)")
     ap.add_argument("--english", action="store_true", help="also the English alignment model")
+    ap.add_argument("--strum", action="store_true",
+                    help="also htdemucs_6s (strum analysis; otherwise downloaded on its first use)")
     ap.add_argument("--only", nargs="+", choices=sorted(BY_ID), metavar="ID", help="just these models")
     ap.add_argument("--list", action="store_true", help="list the models and where they go")
     ap.add_argument("--check", action="store_true", help="print which models are present (JSON) and exit")
@@ -388,7 +399,7 @@ def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     asr = default_asr() if args.asr == "auto" else args.asr
-    models = select(asr, args.english, args.only)
+    models = select(asr, args.english, args.only, strum=args.strum)
     if args.check:
         print(json.dumps({m["id"]: present(m) for m in MODELS}))
         return 0

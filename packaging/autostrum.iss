@@ -2,7 +2,8 @@
 ;   {#StageDir}\python\                  CPython 3.11 (python-build-standalone, unmodified; *.pdb, include\, libs\ removed)
 ;   {#StageDir}\app\                     server.py, analyze.py, launcher.pyw, pages, autostrum\, tools\,
 ;                                        packaging\ (hash-locked requirements, components.json, autostrum.ico), LICENSE.md,
-;                                        vendor\ (third-party files the pages load, unmodified, with their LICENSE.txt)
+;                                        vendor\ (third-party files the pages and the score export load - Signalsmith
+;                                        Stretch, OpenSheetMusicDisplay - unmodified, with their LICENSE.txt)
 ;   {#StageDir}\LICENSE.md, THIRD-PARTY-NOTICES.txt
 ; Per-user install without administrator rights ({localappdata}\Programs\AutoStrum by default).
 ; Uninstalling removes the program and %LOCALAPPDATA%\AutoStrum (Python packages, models, logs, settings);
