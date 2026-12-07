@@ -14,7 +14,7 @@
 | `POST /api/upload`（檔案本身）→ `{"job","slug"}` | 匯入本機的音訊／影片檔（mp3、mp4、m4a、wav、flac、ogg、opus、aac、wma、m4v、mov、mkv、webm、avi）。Body 是檔案原始位元組，`Content-Type: application/octet-stream`，檔名放在 `X-Filename`（UTF-8 百分比編碼），`Content-Length` ≤ `--max-upload`。串流寫到 `library/.uploads/`，背景工作（`kind: "import"`）用內建 ffmpeg 轉成 `library/local_<sha1 前 10 碼>/<slug>.mp3`（mp3 只重新封裝、不重新壓縮；影片只取聲音），讀取檔案標籤（歌名、歌手、內嵌歌詞 → `description`），再找 YouTube 原曲（見下一列）。同一個檔案再匯入一次是同一首歌；原始檔轉完就刪 |
 | `POST /api/identify {"slug"[,"query"]}` → `{"query","source","acoustid","candidates"}` | 只限本機匯入的歌：在 YouTube 找原曲。沒給 `query` 時依序用 AcoustID（選用）、檔案標籤、檔名組搜尋字；`source` 是 `acoustid`／`tags`／`filename`／`user`。`candidates`：`video_id`、`title`、`uploader`、`duration`、`thumbnail`、`url`、`duration_match`（長度差 ≤ 3 秒或 2%）、`score`、`best`（最多一個）。結果存在 `meta.json` 的 `youtube_match`。不會自動換掉音檔：使用者選了再用 `/api/download` 下載 |
 | `POST /api/analyze {"slug","lyrics"[,"lang"]}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py --lang --title`；`lang` 是 `auto`（預設）或 `/api/languages` 的代碼，不是 `auto` 時記在 `meta.json` 的 `lang`。歌詞沒有 `[段落]` 標頭或還有要清掉的行（標題、製作名單、翻譯…）時，分析會先整理（`--arrange auto`）：整理後的歌詞**寫回** `<slug>.lyrics.txt`（原文留在 `<slug>.lyrics.raw.txt`），job 的 log 會有 `arranging: N lyric lines (zh) after cleaning`、（有的話）`ASR: K of N segments dropped as hallucination / smear`、`second pass: K line(s) found in long stretches the first pass left unmatched`、`sung order: Verse 1 → Chorus → …`、`not heard in the recording (dropped): 行 \| 行`、`arranged lyrics written to <slug>.lyrics.txt (the text as given: <slug>.lyrics.raw.txt)`；完成後 `GET /api/song/<slug>` 的歌詞就是整理後的（同時刪掉舊的 `<slug>.lyrics.raw.txt`）；改寫過時 job 的 `result` 是 `{"arranged": true, "sung_order": "Verse 1 → Chorus → …", "dropped": ["沒聽到的行", …]}`，沒改寫時是 `null` |
-| `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、清掉標題／製作名單／翻譯／連結說明行、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py --title=<meta 的歌名>`，共用 `<slug>_work` 的人聲分離與 ASR 快取 `asr.json`）；log 依序有 `N lyric lines (zh) after cleaning`、人聲分離進度、`ASR: faster-whisper large-v3 (cuda, float16)` 或 `[cache] asr.json`、`sung order: …`、（有的話）`not heard in the recording (dropped): 行 \| 行`；結果在 job 的 `result`，**不會自動存檔** |
+| `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、清掉標題／製作名單／翻譯／連結說明行、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py --title=<meta 的歌名>`，共用 `<slug>_work` 的人聲分離與 ASR 快取 `asr.json`）；log 依序有 `N lyric lines (zh) after cleaning`、人聲分離進度、`ASR: faster-whisper large-v3 (cuda, float16)`（安裝版用設定頁選的 Whisper 大小，與分析相同，以 `--asr-model` 傳入）或 `[cache] asr.json`、`sung order: …`、（有的話）`not heard in the recording (dropped): 行 \| 行`；結果在 job 的 `result`，**不會自動存檔** |
 | `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（如 Chordify 和弦格 HTML），存 `<slug>.reference.json` |
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
 | `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
@@ -39,6 +39,25 @@
 
 匯出架構與如何新增格式見 [export.md](export.md)。匯出 API 另有 409（格式目前不能用，例如缺元件）。
 
+## 安裝版：設定與關於
+
+`setup.html`、`about.html` 與 Windows 啟動器用（`autostrum/setup_api.py`；安裝包整體見 [packaging.md](packaging.md)）。所有 GET 都要同站（Origin 沒有或是本伺服器，且 `Sec-Fetch-Site` 是 `same-origin`／`none`／沒有，否則 403），不接受查詢參數（400）；POST 照一般規則（Host、Origin、`application/json`）。開發版也能呼叫，但只回報自己這個 Python 環境、不會安裝任何東西。
+
+| 端點 | 說明 |
+|---|---|
+| `GET /api/setup/status` | `version`、`installed`（安裝版模式）、`can_install`；`hardware`：`gpus`、`gpu`（可用的 NVIDIA 卡或 `null`）、`old_driver`、`min_driver`、`cpu_threads`、`ram`、`recommend {"variant","asr"}`、`vcrt {"ok","old","version","missing","url"}`；`disk_free`；`settings {"variant","asr_model"}`；`components.base {"state","download","yt_dlp"}`、`components.analysis {"state","variant","torch","download":{"cpu","cu126"}}`（`state`：`ok`／`missing`／`partial`／`outdated`）；`models[]`（`id`、`label`、`size`、`group`、`asr`、`present`、`needed`、`license`、`note`）、`models_ok`；`check`（上次自我檢查：`time`、`ok`、`stale`、`full`、`device`、`failed`、`checks[]` 每項 `id`／`group`／`label`／`ok`／`detail`／`error`，沒有 traceback）；`ready`（可以分析：元件、模型、目前環境的完整自我檢查都通過）、`base_ready`（可以下載）；`busy`（有分析／整理歌詞／下載／匯入／匯出在跑）、`job`（進行中的安裝工作 `{"id","kind"}` 或 `null`）。不含任何絕對路徑 |
+| `POST /api/setup/estimate {plan}` | 同 install 的 body → `{"steps":[{"id","label","bytes"}],"download","disk","free"}`（還要做的步驟、下載量、需要的磁碟空間） |
+| `POST /api/setup/install {"components"[,"variant","asr","english"]}` → `{"job"}` | `components` 是 `base`／`analysis`／`models` 的清單（有 `analysis` 會自動加 `base`）；`variant`：`cpu`／`cu126`（預設依硬體；沒有可用的 NVIDIA 卡選 `cu126` 回 400）；`asr`：`medium`／`large-v3`；`english`：是否加英文對齊模型。其他欄位回 400。只限安裝版（開發版 409）；已有安裝或更新工作在跑 409；磁碟空間不足 507（訊息含需要與剩餘的 GB）。工作 `kind: "setup"`，執行中 `result` 是 `{"step","index","count","total","steps"}`，完成後是 `{"steps":[{"id","label","state"}],"check":{"ok","count","device"},"warnings","ready","base_ready"}`；失敗時 `error` 是給使用者看的訊息（例如缺少 VC++ 執行階段、自我檢查沒通過的項目），`result.steps` 標出哪一步 `error` |
+| `POST /api/setup/check {}` → `{"job"}` | 只跑自我檢查（`tools/selfcheck.py`），開發版也可以；結果寫進 `status` 的 `check`，工作 `result` 是 `{"ready","base_ready","check":{"ok","count"}}`。已有安裝工作在跑 409 |
+| `POST /api/setup/update-ytdlp {}` → `{"job"}` | `pip install -U yt-dlp`（取最新版，不經雜湊鎖定）；`kind: "ytdlp"`，`result` 是 `{"before","after","changed","restart"}`。只限安裝版（409），同時只能有一個安裝工作（409） |
+| `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\AutoStrum`）；其他值 400 → `{"ok":true}` |
+| `GET /api/about` | `version`、`installed`、`python`、`license {"name","notice","url"}`、`repo`、`has_notices`、`packages[]`（目前環境裝的每個套件 `name`／`version`／`license`）、`models[]`（`label`、`license`、`present`、`source`）、`notes[]`（`title`、`text`） |
+| `GET /api/about/license`、`GET /api/about/notices` | `LICENSE.md`、安裝目錄的 `THIRD-PARTY-NOTICES.txt`（`text/plain`）；開發版沒有授權彙整檔，notices 回 404 |
+| `POST /api/about/check-update {}` | 查 GitHub 最新 release → `{"current","latest","newer","url"}`；還沒有 release 時 `latest` 是 `null`；連不上 502 |
+| `POST /api/quit {}` | 啟動器用：要帶 `X-AutoStrum-Control: <token>`（啟動器以環境變數 `AUTOSTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
+
+安裝工作與 yt-dlp 更新可用 `POST /api/jobs/<id>/cancel` 取消（已下載的部分保留，下次接著下載）。
+
 ## 錯誤碼
 
 錯誤只回一般性訊息，細節（traceback、絕對路徑）只寫在伺服器的終端機 log。
@@ -46,18 +65,20 @@
 | 狀態碼 | 意義 |
 |---|---|
 | 400 | Content-Length 為負數／非數字／重複，或參數錯誤 |
-| 403 | Host 或 Origin 不符 |
-| 404 | 不存在，或不在靜態檔白名單內；完成超過 TTL 的 job |
+| 403 | Host 或 Origin 不符；需要同站的 GET（匯出、設定、關於）收到跨站請求；`/api/quit` 的 token 不符 |
+| 404 | 不存在，或不在靜態檔白名單內；完成超過 TTL 的 job；開發版的 `/api/about/notices` 與 `/api/quit` |
+| 409 | 歌曲正在分析中或還沒分析；匯出格式目前不能用；已有安裝工作在跑；開發版呼叫安裝／更新 yt-dlp |
 | 411 | 缺少 Content-Length |
 | 413 | 請求超過 1 MB（上傳：超過 `--max-upload`，在讀檔案內容前就回應並關閉連線） |
 | 415 | Content-Type 不是 `application/json`（上傳：不是 `application/octet-stream`） |
 | 429 | 工作佇列已滿；已有一個檔案在上傳中 |
 | 501 | 不支援 Transfer-Encoding |
-| 502 | 下載或外部工具失敗 |
+| 502 | 下載或外部工具失敗；檢查更新連不上 GitHub |
+| 507 | 首次設定的磁碟空間不足（還沒開始下載） |
 
 ## 靜態檔
 
-`library/.uploads/`（上傳暫存）與 `meta.json` 一律 404。只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`、曲庫卡片的縮圖 `library/<slug>/thumb.jpg`（完全比對檔名，`image/jpeg`、帶 `CSP_OTHER` 與 `nosniff`；同資料夾的其他圖片、`<slug>.jpg`、大小寫不同的拼法一律 404）與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
+`library/.uploads/`（上傳暫存）與 `meta.json` 一律 404。只提供七個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`、`setup.html`、`about.html`；開發版也提供後兩頁，只是不能安裝）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`、曲庫卡片的縮圖 `library/<slug>/thumb.jpg`（完全比對檔名，`image/jpeg`、帶 `CSP_OTHER` 與 `nosniff`；同資料夾的其他圖片、`<slug>.jpg`、大小寫不同的拼法一律 404）與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`launcher.pyw`、`packaging/`、`tools/`、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
 
 ## 限制與參數
 

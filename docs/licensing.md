@@ -59,6 +59,23 @@ Python 套件由使用者自己 `pip install`，模型第一次執行時自動�
 
 再放第三方程式碼進 repo 時同樣要附授權檔與來源版本，且不可放入 GPL 等會要求整個專案改授權的程式碼。安裝包要帶 `vendor/` 整個資料夾。
 
+### 安裝包
+
+Windows 安裝包（[packaging.md](packaging.md)）實際轉散布的只有 AutoStrum 本身、`vendor/`（未修改）與 python-build-standalone 的 CPython 3.11（未修改，PSF 授權，內含 OpenSSL、SQLite、zlib、libffi、XZ、mpdecimal、Expat、Tcl/Tk 與 pip）。PyTorch、其他 Python 套件（含 imageio-ffmpeg 帶的 GPLv3 ffmpeg 執行檔，只以子行程呼叫）、NVIDIA CUDA 執行庫（只有選 NVIDIA 版時）與模型都由使用者電腦上的首次設定直接從原始來源下載，不在安裝檔裡。
+
+- **`THIRD-PARTY-NOTICES.txt`**：建置時由 `packaging/make_notices.py` 產生，放在安裝目錄，關於頁（`about.html`，`GET /api/about/notices`）也看得到。內容是上面這些轉散布元件的授權全文，最後一節列出 `requirements.lock.txt` 的**全部套件**（目前 126 個）的版本與授權，標明它們不在安裝檔內、由首次設定下載。這份清單來自 `packaging/make_requirements.py` 依 PyPI metadata 寫的 `licenses.json`；lock 檔與 `licenses.json` 對不上（少套件、版本不同、多出來）時建置失敗，所以 lock 檔加了套件，下次建置就會自動列進去。關於頁另外列出使用者電腦上實際裝好的每個套件與其 metadata 上的授權。
+- **建置時列出待人工確認的授權**：`make_requirements.py` 會把 copyleft、非商業、專有或 PyPI 上沒寫授權的套件印成 `REVIEW license: 名稱==版本: 授權`。目前的結論（2026-12，lock 檔版本）：
+
+| 套件 | PyPI metadata | 結論 |
+|---|---|---|
+| lameenc 1.9.0（demucs 用來寫 mp3） | LGPL-3.0-or-later | 以未修改的 pip 套件形式安裝、動態載入，不在安裝檔內；套件自帶授權文字（`dist-info`），可用 |
+| soxr 1.1.0（librosa、beat_this 重新取樣） | LGPL-2.1-or-later | 同上 |
+| pyannote-core、pyannote-database、pyannote-metrics、pyannote-pipeline、pyannoteai-sdk | 沒有標示 | 套件內的 `LICENSE` 是 MIT（pyannote-audio 本身標 MIT） |
+| sphn 0.2.1（demucs） | 沒有標示 | 套件內的 `LICENSE` 是 Apache-2.0 |
+| torchcodec 0.7.0（whisperx、pyannote-audio） | 沒有標示 | 套件內的 `LICENSE` 是 BSD-3-Clause |
+
+`licenses.json` 是每次建置自動產生的，**沒有手動填寫的欄位**：PyPI 沒標授權的套件在 `THIRD-PARTY-NOTICES.txt` 裡顯示為 `(see PyPI)`，實際授權以各套件自己安裝的授權檔（`env\Lib\site-packages\<套件>-<版本>.dist-info\`）為準，上表就是照那些檔案確認的。lock 檔升級版本後要重新確認一次。certifi（MPL-2.0）與 tqdm（MPL-2.0 AND MIT）不會被列出，但同樣是未修改、附授權的獨立套件。
+
 ## 語音模型
 
 模型權重第一次用到時從 Hugging Face／torch hub 下載，本專案不轉散布，但用了哪個模型會影響「能不能商用」。為了保留商業授權的可能，
@@ -66,7 +83,7 @@ Python 套件由使用者自己 `pip install`，模型第一次執行時自動�
 
 | 用途 | 模型 | 授權 |
 |---|---|---|
-| 語音辨識（找每句大概位置，所有語言） | OpenAI Whisper large-v3（faster-whisper 轉換版 Systran/faster-whisper-large-v3） | MIT |
+| 語音辨識（找每句大概位置，所有語言） | OpenAI Whisper large-v3（faster-whisper 轉換版 Systran/faster-whisper-large-v3）；安裝版沒有大顯示卡時用 medium（Systran/faster-whisper-medium） | MIT |
 | 人聲偵測 | Silero VAD | MIT |
 | 英文對齊 | torchaudio `WAV2VEC2_ASR_BASE_960H`（WhisperX 預設） | MIT |
 | 中、日、西、法、德、義、葡、荷、俄、波蘭、匈牙利、芬蘭、希臘、阿拉伯、波斯文對齊 | `jonatasgrosman/wav2vec2-large-xlsr-53-*` | Apache-2.0 |
