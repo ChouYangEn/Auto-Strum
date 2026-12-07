@@ -10,7 +10,10 @@
 
 | 分支 | worktree | 狀態 | 接手步驟 |
 |---|---|---|---|
-| `docs/packaging` | `../chord_catcher-docs-packaging` | 安裝包文件（`docs/packaging.md` 新增、`api.md` setup 端點、`security.md` 頁面數、`licensing.md` 安裝包一節）＋ `tools/prepare_lyrics.py --asr-model`（安裝版 CPU 機「整理歌詞」不再抓 large-v3） | 審查 → `--no-ff` 合併 |
+| `core/round3-analysis` | `../chord_catcher-round3-analysis` | 第三輪 R1：分析開關後端、快取補洞、和弦信心 `conf`（Opus xhigh，12/07 從 `6f8f3ac` 開工） | 讀回報 → CP-A 驗收 → rebase → `--no-ff` 合併 → 派 R2 `feat/analysis-toggle`、R3 `feat/unsure-ui` |
+| `core/melody` | `../chord_catcher-melody` | 第三輪 R4：合成歌 `--song melody`、追蹤器實測、`autostrum/melody.py`／`score.py`、melody.json、MusicXML、MIDI（Opus xhigh，同日開工） | 讀回報 → CP-M0／M1 驗收 → 合併 → 派 R5 `feat/melody-export`（OSMD vendor）→ R6 `hotfix/packaging-round3` |
+
+安裝包文件（`docs/packaging.md` 等）與 `prepare_lyrics.py --asr-model` 已合併（`5841af4`）。
 
 安裝包待使用者實測：使用者 12/07 回報舊版安裝包「failed to import／failed to run model」，agent 查出的根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤）已修並加自我檢查；**還沒拿到使用者的實際錯誤文字與安裝位置**。新安裝檔在 scratchpad `packaging\dist8\AutoStrum-Setup-0.1.0.exe`，重建用 `packaging/build.ps1`。
 

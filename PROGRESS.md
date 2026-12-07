@@ -31,7 +31,7 @@
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包（Inno Setup＋內嵌 Python、設定頁、自我檢查、關於頁） | `feat/packaging` | （已移除） | Opus xhigh | 已合併（a3e2ffb）；GPU／CPU 安裝環境逐一 import、分析實跑、解除安裝都通過 | 2026-12-07 | |
-| 安裝包文件（packaging.md、api.md setup 端點、security.md 頁面數、licensing.md）＋ `prepare_lyrics.py --asr-model` | `docs/packaging` | `../chord_catcher-docs-packaging` | Opus high | 進行中 | 2026-12-07 | |
+| 安裝包文件（packaging.md、api.md setup 端點、security.md 頁面數、licensing.md）＋ `prepare_lyrics.py --asr-model` | `docs/packaging` | （已移除） | Opus high | 已合併（5841af4） | 2026-12-07 | |
 | 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | （已移除） | Opus xhigh | 已合併 | 2026-12-07 | |
 | 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis` | Opus xhigh | 進行中（從 main `6f8f3ac` 開工，先校正規劃書對 `6ad5aeb..main`） | 2026-12-07 | |
 | 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中（同上） | 2026-12-07 | 與上一列平行 |

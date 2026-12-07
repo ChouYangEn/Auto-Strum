@@ -159,7 +159,7 @@ python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000
 
 ```bash
 # 多語影片說明 → 依演唱順序排好的歌詞（會順便做人聲分離與語音辨識，結果快取給分析用）
-python tools/prepare_lyrics.py library/<id>/<id>.mp3 description.txt -o library/<id>/<id>.lyrics.txt --title "歌名"
+python tools/prepare_lyrics.py library/<id>/<id>.mp3 description.txt -o library/<id>/<id>.lyrics.txt --title "歌名"   # --asr-model medium 給無顯卡機器，與 analyze.py 用同一個
 # 參考解答（Chordify 和弦格 HTML 或 "| Bb | Cm7 F |" 小節文字）→ 乾淨的 JSON
 python tools/answer_clean.py music_answer -o library/<id>/<id>.reference.json
 # 分析結果 vs 參考解答：每拍正確率 + 逐小節對照

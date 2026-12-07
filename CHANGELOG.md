@@ -13,7 +13,8 @@
   安裝後自我檢查 `tools/selfcheck.py`（逐一 import、ffmpeg、PyTorch／CUDA、每個模型離線載入實跑，沒通過不算安裝完成、設定頁列出原因、可重新檢查）、
   關於／授權頁 `about.html`（版本、模型、第三方授權彙整自 `requirements.lock.txt` 全部套件與 `vendor/`、檢查更新）；解除安裝保留曲庫。
   `autostrum/setup_api.py`、`tools/fetch_models.py`、`packaging/`（`build.ps1`、`autostrum.iss`、`make_requirements.py`、`make_notices.py`、`smoke_test.ps1`）、
-  `/api/setup/*`、`/api/about*`、`POST /api/quit`；`tests/packaging_test.py`、`tests/setup_e2e.py`
+  `/api/setup/*`、`/api/about*`、`POST /api/quit`；`tests/packaging_test.py`、`tests/setup_e2e.py`；文件 `docs/packaging.md`
+- `tools/prepare_lyrics.py --asr-model large-v3|medium`（預設不變）；安裝版「整理歌詞」與「分析」都用設定頁選的 Whisper 大小，無顯卡機器不再多抓 large-v3
 - 曲庫卡片、工作區標題列與歌譜頁曲庫清單顯示 YouTube 縮圖（下載時存 `library/<slug>/thumb.jpg`，同一首歌的不同版本一眼能分；舊歌在工作區點 ♪ 補抓）；`/api/library`、`/api/song` 的 `thumb`；`tests/thumb_test.py`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；
   目前和弦、下一個、和弦圖、和弦譜、小節資訊、合成吉他與 `.mst` 匯出都用簡化後的和弦（不改原本的 timeline，匯出 timeline.json 不受影響）；開啟時鎖住「編輯和弦」
