@@ -36,8 +36,10 @@
 | 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | （已移除） | Opus xhigh | 已合併（9cff961）；CP-A 六項通過，信心 AUC 0.81、錯誤率比 6.0、標示 6% | 2026-12-07 | |
 | 第三輪：分析開關 UI（首頁步驟 3、download.html） | `feat/analysis-toggle` | （已移除） | Opus xhigh | 已合併（e091145）；逐像素比對：隱藏開關後與 main 相同 | 2026-12-07 | |
 | 第三輪：不確定顏色 UI（播放器、歌譜頁、樂譜匯出 `mark_unsure`） | `feat/unsure-ui` | `../chord_catcher-unsure-ui` | Opus xhigh | 進行中 | 2026-12-07 | |
-| 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | `../chord_catcher-melody` | Opus xhigh | 進行中（同上） | 2026-12-07 | 與上一列平行 |
-| 第三輪：鋼琴譜匯出／安裝包補依賴 | `feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等 core/melody |
+| 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | （已移除） | Opus xhigh | 已合併（c8adf28）；M-L1、M-L2 乾聲過門檻，殘響版未達（限制） | 2026-12-07 | |
+| 第三輪：FCPE 追蹤器比較（殘響退路） | `core/melody-fcpe` | `../chord_catcher-melody-fcpe` | Opus xhigh | 進行中 | 2026-12-07 | torchfcpe 已裝 |
+| 第三輪：主旋律／鋼琴譜匯出（左手三難度、OSMD vendor、exporters/score.py） | `feat/melody-export` | `../chord_catcher-melody-export` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 第三輪：安裝包補依賴（licenses.json、swift-f0／OSMD 授權、htdemucs_6s 改選用下載） | `hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等 melody-export、melody-fcpe |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |
@@ -97,6 +99,7 @@
 
 - 2026-12-02 協調者在共用 venv 安裝 python-pptx 1.0.2（MIT），供 PPTX 匯出；`requirements.txt` 由 export-lyrics 軌補上。
 - 2026-12-07 協調者在共用 venv 安裝 music21 10.5.2（BSD-3，**只給 core/melody 的測試解析 MusicXML**，不進 requirements.txt、不進安裝包）；它帶入 chardet 7.7.0（LGPL-2.1）、jsonpickle（BSD）、more-itertools（MIT）、webcolors（BSD），都只在開發 venv。
+- 2026-12-07 協調者在共用 venv 安裝 torchfcpe 0.0.4（MIT；依賴 local-attention、hyper-connections、torch-einops-utils 皆 MIT，已核對 metadata），供 `core/melody-fcpe` 比較追蹤器；是否進 requirements 由比較結果決定。
 - 2026-12-07 安裝包 agent 建置時列出待人工確認的授權：lameenc（LGPL-3.0）、soxr（LGPL-2.1）以 pip 套件動態使用、未修改；pyannote-*、sphn、torchcodec 在 PyPI 沒標授權（`packaging/licenses.json` 手填）。`docs/packaging` 軌寫進 licensing.md。
 - export-core agent 曾執行範圍過廣的 `taskkill /IM python.exe`（約 12:25），可能誤關當時其他 Python 行程（含使用者的 start.bat 伺服器）。
 
