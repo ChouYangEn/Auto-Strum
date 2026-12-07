@@ -9,7 +9,7 @@ Checks:
     (youtube extractor only, offline), job queue cap + TTL, path redaction, generic errors,
     tracebacks kept out of job logs, --title= argument
   - HTTP: security headers + CSP hashes, static whitelist (.git, 8.3 short names, sources,
-    _work/, meta.json ...), Content-Length / Content-Type / Transfer-Encoding / Origin handling,
+    _work/, meta.json, images other than library/<slug>/thumb.jpg ...), Content-Length / Content-Type / Transfer-Encoding / Origin handling,
     connection timeout + connection cap, generic error bodies
   - browser (selenium + Chrome): DOM-XSS payloads from a hostile timeline do not run and are shown
     as text, ?timeline= from another site is refused, cross-origin postMessage / iframe are refused,
@@ -143,16 +143,27 @@ def song(slug, tl, meta, lyrics=None):
     return d
 
 
+def jpeg(p: Path):
+    from PIL import Image
+
+    Image.new("RGB", (160, 90), (30, 90, 160)).save(p, "JPEG")
+
+
 d1 = song("song1", timeline(), {"title": TITLE, "uploader": "tester", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                                 "downloaded_at": "2026-12-01T10:00:00+08:00"}, LYRICS)
 (d1 / "song1_work").mkdir()
 (d1 / "song1_work" / "asr.json").write_text("{}", encoding="utf-8")
-song("xss", xss_timeline(), {"title": IMG, "uploader": IMG, "url": "javascript:" + MARK}, "x\n")
+# the library card's thumbnail (whitelisted) next to other pictures that must stay private
+for p in (d1 / "thumb.jpg", d1 / "other.jpg", d1 / "song1.jpg", d1 / "song1_work" / "thumb.jpg", lib / "thumb.jpg"):
+    jpeg(p)
+song("xss", xss_timeline(), {"title": IMG, "uploader": IMG, "url": "javascript:" + MARK,
+                             "thumb": "javascript:" + MARK, "thumbnail": "javascript:" + MARK}, "x\n")
 song("xssb", xss_attr_timeline(), {"title": "attr"})
 song("broken", timeline(), {"title": "broken"})
 (lib / "broken" / "broken.reference.json").write_text('{"bogus": 1}', encoding="utf-8")  # compare -> KeyError -> 500
 (lib / ".hidden").mkdir()
 (lib / ".hidden" / "secret.txt").write_text("secret", encoding="utf-8")
+jpeg(lib / ".hidden" / "thumb.jpg")
 
 # ------------------------------------------------------------------ 1. helpers (in-process)
 print("== helpers")
@@ -245,6 +256,9 @@ try:
 finally:
     server.run_proc = real_run_proc
 check("title starting with '-' passed as --title=...", seen and "--title=-dash title" in seen[0] and "--title" not in seen[0], seen)
+check("lang: 'auto' (the page's default) / missing -> auto, a code kept, anything else refused",
+      server.body_lang({"lang": "auto"}) == "auto" and server.body_lang({}) == "auto" and server.body_lang({"lang": "zh"}) == "zh"
+      and raises(lambda: server.body_lang({"lang": "<x>"}), ValueError) and raises(lambda: server.body_lang({"lang": 3}), ValueError))
 server.JOBS.clear()
 
 # ------------------------------------------------------------------ 2. HTTP (real server process)
@@ -359,6 +373,11 @@ try:
     check("API: JSON + nosniff + locked-down CSP", st == 200 and h.get("x-content-type-options") == "nosniff"
           and h.get("content-security-policy", "").startswith("default-src 'none'") and h.get("server") == "AutoStrum/1")
     check("/api/library lists the songs", sorted(e["slug"] for e in json.loads(body)) == ["broken", "song1", "xss", "xssb"])
+    thumbs = {e["slug"]: e.get("thumb") for e in json.loads(body)}
+    check("/api/library thumb: same-origin library/<slug>/thumb.jpg only where the file exists (meta.json values ignored)",
+          thumbs == {"song1": "/library/song1/thumb.jpg", "xss": None, "xssb": None, "broken": None}, str(thumbs))
+    st, _, body = req("GET", "/api/song/xss")
+    check("/api/song thumb: a hostile meta.json 'thumb' is replaced by the server's own value", st == 200 and json.loads(body)["thumb"] is None)
 
     # ---- static whitelist
     blocked = ["/server.py", "/analyze.py", "/PROGRESS.md", "/README.md", "/music_answer", "/download_for_me",
@@ -375,10 +394,24 @@ try:
                "/%5c%5c127.0.0.1%5cc$%5cWindows%5cwin.ini", "/index.html/", "/library/song1/song1.timeline.json/x"]
     bad = [(p, s) for p in blocked for s in [req("GET", p)[0]] if s != 404]
     check(f"static whitelist: {len(blocked)} non-whitelisted paths are 404", not bad, str(bad))
+    # thumbnails: exactly library/<slug>/thumb.jpg; other pictures in the same folder, other names / spellings: 404
+    T = "/library/song1/"
+    blocked_t = [T + "other.jpg", T + "song1.jpg", T + "THUMB.JPG", T + "Thumb.jpg", T + "thumb.JPG", T + "thumb.jpeg",
+                 T + "thumb.png", T + "thumb.jpg.", T + "thumb.jpg%20", T + "thumb.jpg::$DATA", T + "thumb.jpg%00", T + "THUMB~1.JPG",
+                 T + "thumb.jpg/", T + "thumb.jpg/x", T + "song1_work/thumb.jpg", T + "SONG1_~1/thumb.jpg", T + "../song1/thumb.jpg",
+                 T + "..%2fsong1%2fthumb.jpg", T + "%2e%2e/song1/thumb.jpg", "/library/song1/../../library/song1/thumb.jpg",
+                 "/library/..%2fthumb.jpg", "/library/thumb.jpg", "/library/.hidden/thumb.jpg", "/library/HIDDEN~1/thumb.jpg",
+                 "/library/SONG1/thumb.jpg", "/LIBRARY/song1/thumb.jpg", "/library/xss/thumb.jpg", "/library/nosuch/thumb.jpg",
+                 "/thumb.jpg", "/library/song1/song1.mp3/thumb.jpg"]
+    bad = [(p, s) for p in blocked_t for s in [req("GET", p)[0]] if s != 404]
+    check(f"thumbnail whitelist: {len(blocked_t)} other images / spellings / '../' are 404", not bad, str(bad))
     for p, ct in (("/library/song1/song1.mp3", "audio/mpeg"), ("/library/song1/song1.timeline.json", "application/json"),
-                  ("/library/song1/song1.lyrics.txt", "text/plain")):
+                  ("/library/song1/song1.lyrics.txt", "text/plain"), ("/library/song1/thumb.jpg", "image/jpeg")):
         st, h, _ = req("GET", p)
         check(f"whitelisted: {p}", st == 200 and h.get("content-type", "").startswith(ct), f"{st} {h.get('content-type')}")
+    st, h, b = req("GET", "/library/song1/thumb.jpg")
+    check("thumb.jpg: the file itself, CSP_OTHER + nosniff", b == (d1 / "thumb.jpg").read_bytes()
+          and h.get("content-security-policy") == server.CSP_OTHER and h.get("x-content-type-options") == "nosniff")
     st, h, b = req("GET", "/library/song1/song1.mp3", {"Range": "bytes=0-99"})
     check("Range request still works", st == 206 and len(b) == 100 and h.get("content-range", "").startswith("bytes 0-99/"))
     # ---- vendor files (the pitch shifter, docs/licensing.md): exact paths only
@@ -577,6 +610,10 @@ try:
         def pwned():
             return js("return document.body.dataset.pwned || null")
 
+        # <img> elements that are not the library's own thumbnails (same-origin library/<slug>/thumb.jpg in a .thumb / .th box)
+        STRAY_IMG = ("return [...document.querySelectorAll('img:not(#pvThumb)')].filter(i => !(i.closest('.thumb, .th')"
+                     " && new URL(i.src).origin === location.origin && /^\\/library\\/[A-Za-z0-9_-]+\\/thumb\\.jpg$/.test(new URL(i.src).pathname))).length")
+
         def csp_logs(entries):
             return [m["message"] for m in entries if "Content Security Policy" in m["message"] or "Refused to" in m["message"]]
 
@@ -585,6 +622,10 @@ try:
             drv.get(BASE + "/")
             main = drv.current_window_handle
             check("home: library cards", wait("document.querySelectorAll('#lib .card[data-slug]').length === 4"))
+            check("home: song1 card shows its thumb.jpg (img-src 'self'), the others the placeholder",
+                  wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector('#lib .card[data-slug=song1] .thumb img'))", 10)
+                  and js("return document.querySelectorAll('#lib .card .thumb img').length") == 1
+                  and js("return new URL(document.querySelector('#lib .card[data-slug=song1] .thumb img').src).pathname") == "/library/song1/thumb.jpg")
             drv.get(BASE + "/#song=song1")
             check("workspace opens", wait("document.querySelector('#wsTitle').textContent === arguments[0]", 10, TITLE))
             check("workspace: lyrics loaded", wait("document.querySelector('#lyrics').value === arguments[0]", 5, LYRICS))
@@ -716,7 +757,7 @@ try:
             check("show loads the hostile timeline", wait("!!TL && document.querySelectorAll('#sheet .lyl').length > 0", 5))
             js("document.querySelector('#projBtn').click(); if(!P.chords) document.querySelector('#pChords').click(); gotoSlide(0)")
             time.sleep(1.5)
-            check("show: payload not executed, no element injected", not pwned() and js("return document.querySelectorAll('img').length") == 0)
+            check("show: payload not executed, no element injected", not pwned() and js(STRAY_IMG) == 0)
             check("show: key / section / title / word shown as text",
                   "<img src=x" in js("return document.querySelector('#sMeta').textContent")
                   and "<img src=x" in js("return document.querySelector('#sheet h3').textContent")
@@ -726,13 +767,15 @@ try:
             check("show loads the attribute-payload timeline", wait("!!TL", 5))
             time.sleep(1)
             check("show: data-t attribute payload stays inside the attribute", not pwned()
-                  and js("return document.querySelectorAll('img').length") == 0
+                  and js(STRAY_IMG) == 0
                   and js("return [...document.querySelectorAll('[data-t]')].some(e => e.dataset.t.includes('<img'))"))
             drv.get(BASE + "/#song=xss")
             check("home: hostile song opens", wait("document.querySelector('#wsTitle').textContent.includes('<img')", 10))
             time.sleep(1)
             check("home: titles escaped, javascript: URL not linked", not pwned()
-                  and js("return document.querySelectorAll('img:not(#pvThumb)').length") == 0
+                  and js(STRAY_IMG) == 0
+                  and js("return [...document.querySelectorAll('img')].every(i => !/^javascript:/i.test(i.getAttribute('src') || ''))")
+                  and js("const t = document.querySelector('#wsThumb'); return !t.hidden && !t.querySelector('img') && !t.classList.contains('fetch')")
                   and js("return document.querySelectorAll('#wsSub a').length") == 0
                   and "<img src=x" in js("return document.querySelector('#lib .card[data-slug=xss] .ct').textContent"))
             drv.get(BASE + "/download.html")
@@ -772,7 +815,7 @@ try:
                     got = js(STRUM_CLEAN) if loaded else None
                     want = STRUM_WANT if src else STRUM_WANT[:10] + ["none"] + STRUM_WANT[11:]
                     check(f"{page}: hostile strum fields (strum_analysis.source={'ok' if src else 'payload'}) cleaned, nothing injected or shown",
-                          loaded and not pwned() and js("return document.querySelectorAll('img').length") == 0
+                          loaded and not pwned() and js(STRAY_IMG) == 0
                           and "<img" not in js("return [...document.querySelectorAll('main, #strumDlg, #proj, header')].map(e => e.textContent).join(' ')")
                           and got == want, f"{got}")
                     if page == "player" and loaded and src:

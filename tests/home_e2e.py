@@ -10,7 +10,9 @@ timeline, <slug>_work stems/ASR cache) and tests: 「從影片說明帶入」 vi
 on that description (sung order), and the reference compare with --real-reference (e.g. Chordify HTML).
 Everything runs on a temporary copy, so the original library is never modified.
 
-Checks: home + tutorial, library cards and badges, workspace stepper lock/unlock states,
+Checks: home + tutorial, library cards and badges, card / workspace thumbnails (picture, ♪ placeholder, fixed 16:9 box:
+nothing moves when the picture loads; an older YouTube song's ♪ box fetches it - the ?fetch=1 answer is faked, no
+network), workspace stepper lock/unlock states,
 「從影片說明帶入」 error path, 「整理歌詞」 job → textarea + undo, analyze end-to-end,
 reference → summary + compare report (+ only-mismatch filter, library accuracy badge),
 step-5 links, 390 px / 1280 px layouts without horizontal overflow, file:// message.
@@ -59,6 +61,23 @@ demo.mkdir()
 shutil.copy2(src / "test_song" / "test_song.mp3", demo / "demo_unanalyzed.mp3")
 (demo / "meta.json").write_text(json.dumps({"slug": "demo_unanalyzed", "title": "未分析的示範歌曲", "duration": 55.4,
                                             "downloaded_at": "2026-01-01T00:00:00+08:00"}, ensure_ascii=False), encoding="utf-8")
+
+
+def make_jpeg(p: Path, size, color):
+    from PIL import Image
+
+    Image.new("RGB", size, color).save(p, "JPEG")
+
+
+# thumbnails: test_song has one (deliberately not 16:9: the box must not depend on the picture), demo_unanalyzed none;
+# zz_youtube_old = an older YouTube download without thumb.jpg (the ♪ box fetches it; the test fakes that request)
+make_jpeg(lib / "test_song" / "thumb.jpg", (300, 100), (40, 120, 200))
+old_yt = lib / "zz_youtube_old"
+old_yt.mkdir()
+shutil.copy2(src / "test_song" / "test_song.mp3", old_yt / "zz_youtube_old.mp3")
+(old_yt / "meta.json").write_text(json.dumps({"slug": "zz_youtube_old", "title": "舊的 YouTube 下載", "duration": 55.4,
+                                              "url": "https://www.youtube.com/watch?v=zzzzzzzzzzz", "description": "說明",
+                                              "downloaded_at": "2025-12-01T00:00:00+08:00"}, ensure_ascii=False), encoding="utf-8")
 if args.real:
     rs, rd = args.real, lib / args.real
     rd.mkdir()
@@ -160,6 +179,41 @@ try:
     check("no server banner when served", js("return document.querySelector('#noServer').hidden"))
     check("library cards render", wait("document.querySelectorAll('#lib .card[data-slug]').length === arguments[0]", 10, len(SONGS)),
           str(js("return document.querySelectorAll('#lib .card[data-slug]').length")) + f" vs {len(SONGS)}")
+
+    # ---- thumbnails on the library cards
+    lib_json = json.loads(urllib.request.urlopen(BASE + "/api/library").read())
+    th = {e["slug"]: e.get("thumb") for e in lib_json}
+    check("/api/library thumb: test_song has one, the others null", th.get("test_song") == "/library/test_song/thumb.jpg"
+          and th.get("demo_unanalyzed") is None and th.get("zz_youtube_old") is None, str(th))
+    TH = "#lib .card[data-slug='{}'] .thumb"
+    check("card with thumb.jpg: picture shown (same origin)",
+          wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector(arguments[0]))", 10, TH.format("test_song") + " img")
+          and js("return new URL(document.querySelector(arguments[0]).src).pathname", TH.format("test_song") + " img") == "/library/test_song/thumb.jpg")
+    ph = js("const t = document.querySelector(arguments[0]); return [!!t.querySelector('img'), t.textContent, getComputedStyle(t, '::before').content]",
+            TH.format("demo_unanalyzed"))
+    check("card without thumb.jpg: neutral placeholder (no picture, no text, CSS ♪)", ph == [False, "", '"♪"'], str(ph))
+    geo = js("""return [...document.querySelectorAll('#lib .card[data-slug]')].map(c => {
+        const t = c.querySelector('.thumb').getBoundingClientRect(), r = c.getBoundingClientRect(), ct = c.querySelector('.ct').getBoundingClientRect(),
+              i = c.querySelector('.thumb img'), ir = i && i.getBoundingClientRect();
+        return {slug: c.dataset.slug, w: t.width, h: t.height, dx: Math.round(t.left - r.left), tx: Math.round(ct.left - r.left),
+                fill: !i || (Math.abs(ir.width - t.width) < 1 && Math.abs(ir.height - t.height) < 1 && getComputedStyle(i).objectFit === 'cover')}; })""")
+    check("thumb box: same 96x54 (16:9) on every card, picture or not; picture fills it (object-fit: cover)",
+          all(g["w"] == 96 and g["h"] == 54 and g["fill"] for g in geo), str(geo))
+    check("thumb on the left, title right of it at the same x on every card",
+          len({(g["dx"], g["tx"]) for g in geo}) == 1 and geo[0]["tx"] >= geo[0]["dx"] + 96, str([(g["dx"], g["tx"]) for g in geo]))
+    jump = js("""const c = document.querySelector("#lib .card[data-slug='test_song']"), box = c.querySelector('.thumb');
+        const m = () => { const a = c.getBoundingClientRect(), t = c.querySelector('.ct').getBoundingClientRect(), b = c.querySelector('.badges').getBoundingClientRect();
+                          return [a.height, t.left, t.top, b.top]; };
+        setThumb(box, ''); const before = m();
+        setThumb(box, '/library/test_song/thumb.jpg'); return [before, box.querySelector('img') ? 1 : 0];""")
+    check("picture loads without moving anything", wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector(arguments[0]))", 10,
+                                                        TH.format("test_song") + " img")
+          and js("""const c = document.querySelector("#lib .card[data-slug='test_song']"), a = c.getBoundingClientRect(),
+                     t = c.querySelector('.ct').getBoundingClientRect(), b = c.querySelector('.badges').getBoundingClientRect();
+                     return [a.height, t.left, t.top, b.top]""") == jump[0], str(jump))
+    js("const b = document.querySelector(arguments[0]); setThumb(b, '/library/test_song/thumb.jpg?broken')", TH.format("demo_unanalyzed"))
+    check("only library/<slug>/thumb.jpg is ever used as a picture (anything else -> placeholder)",
+          not js("return !!document.querySelector(arguments[0])", TH.format("demo_unanalyzed") + " img"))
     check("tutorial collapsed by default", not js("return document.querySelector('#tut').open"))
     click("#openTutBtn")
     check("tutorial expands", js("return document.querySelector('#tut').open"))
@@ -187,6 +241,8 @@ try:
         js(f"document.querySelector(\"{oc} [data-act=ws]\").click()")
         check("workspace opens", wait("!document.querySelector('#ws').hidden && document.querySelector('#s1').classList.contains('done')"))
         check("hash route set", drv.current_url.endswith("#song=" + other[0]))
+        check("workspace head: placeholder box for a song without thumbnail (no URL: not clickable)",
+              js("const t = document.querySelector('#wsThumb'); return !t.hidden && !t.querySelector('img') && !t.classList.contains('fetch') && !t.title"))
         check("unanalyzed: step 2 current", "cur" in step_class(2), step_class(2))
         check("unanalyzed: analyze disabled without lyrics", js("return document.querySelector('#anBtn').disabled"))
         check("unanalyzed: step 4 locked", "locked" in step_class(4))
@@ -202,14 +258,40 @@ try:
     check("new song: only step 1 active", wait("document.querySelector('#s1').classList.contains('cur')")
           and all("locked" in step_class(n) for n in (2, 3, 4, 5)))
     check("new song: url box visible", js("return !document.querySelector('#s1new').hidden"))
+    check("new song: no thumbnail box", js("return document.querySelector('#wsThumb').hidden"))
     js("document.querySelector('#url').value='https://example.com/x'")
     click("#dlBtn")
     check("bad url rejected", wait("document.querySelector('#urlErr').textContent.includes('youtube')", 5),
           js("return document.querySelector('#urlErr').textContent"))
 
+    # ---- an older YouTube download without thumb.jpg: the ♪ box fetches it (?fetch=1, answered here: no network)
+    drv.get(BASE + "/#song=zz_youtube_old")
+    check("old YouTube song: ♪ box clickable (button, tooltip), no picture",
+          wait("document.querySelector('#wsThumb').classList.contains('fetch')", 10)
+          and js("const t = document.querySelector('#wsThumb'); return [t.getAttribute('role'), t.tabIndex, t.title.includes('補抓縮圖'), !!t.querySelector('img')]")
+          == ["button", 0, True, False])
+    make_jpeg(old_yt / "thumb.jpg", (480, 270), (200, 60, 40))  # what ?fetch=1 saves on the server
+    js("""window.__fetched = []; const real = window.__realFetch = window.fetch;
+          window.fetch = (u, o) => { if(String(u).includes('?fetch=1')){ __fetched.push(String(u));
+            return Promise.resolve(new Response(JSON.stringify({slug: 'zz_youtube_old', thumb: '/library/zz_youtube_old/thumb.jpg'}),
+                                                {status: 200, headers: {'Content-Type': 'application/json'}})); }
+            return real(u, o); };""")
+    click("#wsThumb")
+    ok = wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector('#wsThumb img'))"
+              " && (i => i && i.complete && i.naturalWidth > 0)(document.querySelector(\"#lib .card[data-slug='zz_youtube_old'] .thumb img\"))", 10)
+    check("click ♪ -> one ?fetch=1 -> picture in the workspace head and on the card, box no longer clickable",
+          ok and js("return __fetched") == ["/api/song/zz_youtube_old?fetch=1"]
+          and js("const t = document.querySelector('#wsThumb'); return !t.classList.contains('fetch') && !t.getAttribute('role') && !t.title"),
+          str(js("return __fetched")))
+    js("window.fetch = window.__realFetch")
+
     # ---- test_song workspace
     drv.get(BASE + "/#song=test_song")
     check("hash opens workspace", wait("document.querySelector('#wsTitle').textContent.includes('test_song')"))
+    check("workspace head: thumbnail of the song",
+          wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector('#wsThumb img'))", 10)
+          and js("return new URL(document.querySelector('#wsThumb img').src).pathname") == "/library/test_song/thumb.jpg"
+          and js("const r = document.querySelector('#wsThumb').getBoundingClientRect(); return [r.width, r.height]") == [112, 63])
     check("analyzed: steps 1-3 done", wait("['#s1','#s2','#s3'].every(s => document.querySelector(s).classList.contains('done'))"))
     check("analyzed: step 4 open, 5 current", "locked" not in step_class(4) and "cur" in step_class(5))
     check("lyrics loaded into textarea", js("return document.querySelector('#lyrics').value").strip() == LYRICS.strip())
@@ -346,6 +428,12 @@ try:
     drv.get(BASE + "/")
     wait("document.querySelectorAll('#lib .card[data-slug]').length > 0")
     check("mobile home: no horizontal overflow", no_overflow(), js("return document.documentElement.scrollWidth"))
+    wait("(i => i && i.complete && i.naturalWidth > 0)(document.querySelector(\"#lib .card[data-slug='test_song'] .thumb img\"))", 10)
+    mob = js("""return [...document.querySelectorAll('#lib .card[data-slug]')].map(c => {
+        const r = c.getBoundingClientRect(), t = c.querySelector('.thumb').getBoundingClientRect(), i = c.querySelector('.cinfo').getBoundingClientRect();
+        return [c.dataset.slug, c.scrollWidth <= c.clientWidth, t.left >= r.left && i.right <= r.right + 0.5, t.width, t.height, Math.round(i.width)]; })""")
+    check("mobile 390 px: cards do not overflow, thumb 96x54 + text inside the card",
+          all(m[1] and m[2] and m[3] == 96 and m[4] == 54 and m[5] > 120 for m in mob), str(mob))
     hdr = js("const h=document.querySelector('header').getBoundingClientRect(); return h.height")
     check("mobile header compact", hdr < 110, hdr)
     js("document.querySelector('#tut').open = true; document.querySelector('#t-show').open = true")
@@ -355,6 +443,8 @@ try:
     drv.get(BASE + "/#song=test_song")
     wait("!document.querySelector('#report').hidden", 15)
     check("mobile workspace: no horizontal overflow", no_overflow(), js("return document.documentElement.scrollWidth"))
+    check("mobile workspace head: smaller thumbnail 80x45",
+          js("const r = document.querySelector('#wsThumb').getBoundingClientRect(); return [r.width, r.height]") == [80, 45])
     js("document.querySelector('#ws').scrollIntoView()")
     shot("mobile_ws")
     viewport(390, 844)

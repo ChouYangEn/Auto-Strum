@@ -104,8 +104,12 @@ body.showDiag #diagrams{display:flex}
 #lib{text-align:left;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 #lib h2{font-size:14px;color:var(--dim);margin:0 0 8px;font-weight:600}
 #libList{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto}
-#libList button{display:flex;justify-content:space-between;gap:10px;text-align:left;width:100%}
+#libList button{display:flex;align-items:center;gap:10px;text-align:left;width:100%}
+#libList button > span:not(.th){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #libList button small{color:var(--dim)}
+#libList .th{position:relative;flex:none;width:48px;height:27px;border-radius:4px;overflow:hidden;background:var(--bg)}
+#libList .th::before{content:"♪";position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font-size:12px;line-height:1}
+#libList .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 body.drag #welcome .card{outline:2px dashed var(--hl);outline-offset:6px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
   padding:8px 14px;border-radius:10px;font-size:14px;z-index:90;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -1266,8 +1270,12 @@ async function loadLibrary(){
   try{
     const r = await fetch("/api/library", {cache:"no-store"}); if(!r.ok) return;
     const items = await r.json(); if(!Array.isArray(items) || !items.length) return;
-    $("#libList").innerHTML = items.map((it, i) => `<button data-i="${i}"${it.timeline ? "" : " disabled"}><span>${esc(it.title || it.slug)}</span>`
+    // thumbnail: only the library's own library/<slug>/thumb.jpg (same origin); none = the ♪ placeholder
+    const thumb = u => typeof u === "string" && /^\/library\/[A-Za-z0-9_-]{1,64}\/thumb\.jpg$/.test(u) ? `<img alt="" src="${esc(u)}">` : "";
+    $("#libList").innerHTML = items.map((it, i) => `<button data-i="${i}"${it.timeline ? "" : " disabled"}><span class="th">${thumb(it.thumb)}</span>`
+      + `<span>${esc(it.title || it.slug)}</span>`
       + `<small>${it.duration ? fmt(it.duration) : ""}${it.timeline ? (it.has_lyrics ? "" : "　無歌詞") : "　尚未分析"}</small></button>`).join("");
+    $("#libList").querySelectorAll("img").forEach(im => im.addEventListener("error", () => im.remove()));
     $("#libList").onclick = e => { const b = e.target.closest("button"); if(!b || b.disabled) return; const it = items[+b.dataset.i];
       haveAudio = false; loadUrls(it.timeline, it.audio); };
     $("#lib").hidden = false;

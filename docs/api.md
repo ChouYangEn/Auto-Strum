@@ -10,18 +10,18 @@
 | 端點 | 說明 |
 |---|---|
 | `POST /api/info {"url"}` | 影片標題、長度、縮圖、是否已在曲庫 |
-| `POST /api/download {"url"}` → `{"job"}` | 下載成 mp3；`meta.json` 另存影片說明 `description` |
+| `POST /api/download {"url"}` → `{"job"}` | 下載成 mp3；`meta.json` 另存影片說明 `description` 與縮圖網址 `thumbnail`（yt-dlp 回報的 `https://i.ytimg.com/` 網址，只當紀錄、頁面不用）；縮圖另存成 `library/<slug>/thumb.jpg`（16:9 置中裁切、長邊 ≤ 480 px、Pillow 重新編碼的 JPEG；先試一定存在、寬 480 px 的 `hqdefault`，再試 `hq720`／`sddefault`／`maxresdefault`／`mqdefault`，最多 4 個網址，抓不到不影響下載，job log 只多一行「沒有取得影片縮圖」） |
 | `POST /api/upload`（檔案本身）→ `{"job","slug"}` | 匯入本機的音訊／影片檔（mp3、mp4、m4a、wav、flac、ogg、opus、aac、wma、m4v、mov、mkv、webm、avi）。Body 是檔案原始位元組，`Content-Type: application/octet-stream`，檔名放在 `X-Filename`（UTF-8 百分比編碼），`Content-Length` ≤ `--max-upload`。串流寫到 `library/.uploads/`，背景工作（`kind: "import"`）用內建 ffmpeg 轉成 `library/local_<sha1 前 10 碼>/<slug>.mp3`（mp3 只重新封裝、不重新壓縮；影片只取聲音），讀取檔案標籤（歌名、歌手、內嵌歌詞 → `description`），再找 YouTube 原曲（見下一列）。同一個檔案再匯入一次是同一首歌；原始檔轉完就刪 |
 | `POST /api/identify {"slug"[,"query"]}` → `{"query","source","acoustid","candidates"}` | 只限本機匯入的歌：在 YouTube 找原曲。沒給 `query` 時依序用 AcoustID（選用）、檔案標籤、檔名組搜尋字；`source` 是 `acoustid`／`tags`／`filename`／`user`。`candidates`：`video_id`、`title`、`uploader`、`duration`、`thumbnail`、`url`、`duration_match`（長度差 ≤ 3 秒或 2%）、`score`、`best`（最多一個）。結果存在 `meta.json` 的 `youtube_match`。不會自動換掉音檔：使用者選了再用 `/api/download` 下載 |
 | `POST /api/analyze {"slug","lyrics"[,"lang"]}` → `{"job"}` | 存 `<slug>.lyrics.txt` 並執行 `analyze.py --lang --title`；`lang` 是 `auto`（預設）或 `/api/languages` 的代碼，不是 `auto` 時記在 `meta.json` 的 `lang`。歌詞沒有 `[段落]` 標頭或還有要清掉的行（標題、製作名單、翻譯…）時，分析會先整理（`--arrange auto`）：整理後的歌詞**寫回** `<slug>.lyrics.txt`（原文留在 `<slug>.lyrics.raw.txt`），job 的 log 會有 `arranging: N lyric lines (zh) after cleaning`、（有的話）`ASR: K of N segments dropped as hallucination / smear`、`second pass: K line(s) found in long stretches the first pass left unmatched`、`sung order: Verse 1 → Chorus → …`、`not heard in the recording (dropped): 行 \| 行`、`arranged lyrics written to <slug>.lyrics.txt (the text as given: <slug>.lyrics.raw.txt)`；完成後 `GET /api/song/<slug>` 的歌詞就是整理後的（同時刪掉舊的 `<slug>.lyrics.raw.txt`）；改寫過時 job 的 `result` 是 `{"arranged": true, "sung_order": "Verse 1 → Chorus → …", "dropped": ["沒聽到的行", …]}`，沒改寫時是 `null` |
 | `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、清掉標題／製作名單／翻譯／連結說明行、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py --title=<meta 的歌名>`，共用 `<slug>_work` 的人聲分離與 ASR 快取 `asr.json`）；log 依序有 `N lyric lines (zh) after cleaning`、人聲分離進度、`ASR: faster-whisper large-v3 (cuda, float16)` 或 `[cache] asr.json`、`sung order: …`、（有的話）`not heard in the recording (dropped): 行 \| 行`；結果在 job 的 `result`，**不會自動存檔** |
 | `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（如 Chordify 和弦格 HTML），存 `<slug>.reference.json` |
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
-| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）；`?fetch=1` 時若舊下載沒有影片說明，會用 yt-dlp 補抓並存入 |
+| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標 + 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
 | `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`autostrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
 | `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |
-| `GET /api/library` | 曲庫清單（含 `source`：`youtube` 或 `local`）（含 `has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
+| `GET /api/library` | 曲庫清單（含 `source`：`youtube` 或 `local`）（含 `thumb`＝同源縮圖路徑或 `null`、`has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
 分析與整理歌詞共用同一個 GPU 名額（一次一個，其餘排隊）。
 
@@ -57,7 +57,7 @@
 
 ## 靜態檔
 
-`library/.uploads/`（上傳暫存）與 `meta.json` 一律 404。只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}` 與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
+`library/.uploads/`（上傳暫存）與 `meta.json` 一律 404。只提供五個頁面（`index.html`、`player.html`、`show.html`、`download.html`、`export.html`）、`library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}`、曲庫卡片的縮圖 `library/<slug>/thumb.jpg`（完全比對檔名，`image/jpeg`、帶 `CSP_OTHER` 與 `nosniff`；同資料夾的其他圖片、`<slug>.jpg`、大小寫不同的拼法一律 404）與音檔變調元件的兩個檔（`vendor/signalsmith-stretch/SignalsmithStretch.mjs`、`LICENSE.txt`，完全比對、帶 `CSP_OTHER` 與 `nosniff`），其他路徑一律 404（包含原始碼、`.git`、`.venv`、`_work` 中間檔、`vendor/` 資料夾與 `VERSION.txt`）。頁面的 CSP 只對 `player.html`、`show.html` 多加 `'wasm-unsafe-eval'`（見 [security.md](security.md)）。
 
 ## 限制與參數
 

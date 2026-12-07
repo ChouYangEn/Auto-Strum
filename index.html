@@ -105,6 +105,16 @@ table.keys td:first-child{white-space:nowrap;width:1%}
 #lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
 .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .card.sel{border-color:var(--hl)}
+.chead{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.chead .cinfo{flex:1;min-width:0}
+/* video thumbnail (library/<slug>/thumb.jpg): fixed 16:9 box, so a missing / loading picture never moves the text */
+.thumb{position:relative;flex:none;width:96px;height:54px;border-radius:6px;overflow:hidden;background:var(--panel)}
+.thumb::before{content:"♪";position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font-size:18px;line-height:1}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.thumb.fetch{cursor:pointer}
+.thumb.fetch:hover::before,.thumb.fetch:focus-visible::before{color:var(--hl)}
+.thumb.fetch:focus-visible{outline:2px solid var(--hl);outline-offset:1px}
+.thumb.busy::before{content:"…"}
 .card .ct{font-weight:700;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .card .cs{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .badges{display:flex;flex-wrap:wrap;gap:5px}
@@ -125,6 +135,7 @@ table.keys td:first-child{white-space:nowrap;width:1%}
 #ws{border-color:#4a3c22}
 .wsHead{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
 .wsHead .info{flex:1;min-width:0}
+.wsHead .thumb{width:112px;height:63px;border-radius:8px;margin-top:2px;background:var(--bg)}
 .wsKicker{color:var(--hl);font-size:12px;font-weight:700;letter-spacing:.08em}
 #wsTitle{font-size:20px;font-weight:700;line-height:1.35;word-break:break-word}
 #wsSub{color:var(--dim);font-size:13px;margin-top:2px}
@@ -237,6 +248,7 @@ a.t:hover{text-decoration:underline}
   #preview{flex-direction:column;align-items:flex-start}
   #preview img{width:100%}
   .ytc img{width:72px}
+  .wsHead .thumb{width:80px;height:45px;border-radius:6px}
   #lib{grid-template-columns:minmax(0,1fr)}
   .row .grow{min-width:0;flex-basis:100%}
   ol.q4{grid-template-columns:minmax(0,1fr)}
@@ -411,6 +423,7 @@ a.t:hover{text-decoration:underline}
           <table class="keys">
             <tr><td><code>&lt;slug&gt;.mp3</code></td><td>下載的音檔</td></tr>
             <tr><td><code>meta.json</code></td><td>標題、網址、長度、上傳者、影片說明</td></tr>
+            <tr><td><code>thumb.jpg</code></td><td>影片縮圖（曲庫卡片用）</td></tr>
             <tr><td><code>&lt;slug&gt;.lyrics.txt</code></td><td>分析用的歌詞（按「分析」時存）</td></tr>
             <tr><td><code>&lt;slug&gt;.timeline.json</code></td><td>分析結果（播放器、歌譜都讀這個）</td></tr>
             <tr><td><code>.lrc</code> <code>.ass</code> <code>.mst</code></td><td>卡拉OK字幕、吉他譜草稿</td></tr>
@@ -442,6 +455,7 @@ a.t:hover{text-decoration:underline}
   <!-- ============================== workspace -->
   <section class="panel" id="ws" hidden>
     <div class="wsHead">
+      <span class="thumb" id="wsThumb" hidden></span>
       <div class="info">
         <div class="wsKicker">工作區</div>
         <div id="wsTitle">新增歌曲</div>
@@ -576,7 +590,17 @@ const pct = x => x == null || isNaN(x) ? "–" : Math.round(100 * x) + "%";
 const q = (page, e) => `${page}?audio=${encodeURIComponent(e.audio)}&timeline=${encodeURIComponent(e.timeline)}`;
 const exportUrl = e => "export.html?slug=" + encodeURIComponent(e.slug);
 const httpUrl = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";  // never javascript:/data: in href/src
+// the library's own picture only (same origin, works offline); never meta.json's YouTube URL
+const thumbUrl = u => typeof u === "string" && /^\/library\/[A-Za-z0-9_-]{1,64}\/thumb\.jpg$/.test(u) ? u : "";
 const accClass = a => a >= 0.8 ? "good" : a >= 0.6 ? "mid" : "low";
+/* thumbnail box: <span class="thumb"> keeps its size; no picture (or a broken one) = the ♪ placeholder */
+function setThumb(box, url){
+  const u = thumbUrl(url);
+  let img = box.querySelector("img");
+  if(!u){ if(img) img.remove(); return; }
+  if(!img){ img = document.createElement("img"); img.alt = ""; img.decoding = "async"; img.addEventListener("error", () => img.remove()); box.append(img); }
+  if(img.getAttribute("src") !== u) img.src = u;
+}
 
 let LIB = [];
 const W = {slug: null, song: null, prevLyrics: null, jobs: {}};   // workspace state
@@ -625,8 +649,9 @@ function card(e){
   const ok = !!e.timeline;
   const acc = e.accuracy != null ? `<span class="badge acc ${accClass(e.accuracy)}" title="和弦正確率（大小調層級，逐拍與參考解答比對）${e.accuracy_exact != null ? "；完全相同 " + pct(e.accuracy_exact) : ""}">準確率 ${pct(e.accuracy)}</span>` : "";
   return `<div class="card${sel}" data-slug="${esc(e.slug)}">
-    <div><div class="ct" title="${esc(e.title)}">${esc(e.title)}</div>
-      <div class="cs">${fmt(e.duration)}${e.uploader ? "　" + esc(e.uploader) : ""}</div></div>
+    <div class="chead"><span class="thumb" data-thumb="${esc(thumbUrl(e.thumb))}"></span>
+      <div class="cinfo"><div class="ct" title="${esc(e.title)}">${esc(e.title)}</div>
+      <div class="cs">${fmt(e.duration)}${e.uploader ? "　" + esc(e.uploader) : ""}</div></div></div>
     <div class="badges">
       <span class="badge on">${e.source === "local" ? "本機檔案" : "已下載"}</span>
       <span class="badge${e.has_lyrics ? " on" : ""}">${e.has_lyrics ? "有歌詞" : "無歌詞"}</span>
@@ -646,6 +671,7 @@ function renderLibrary(){
   $("#libCount").textContent = LIB.length ? `${LIB.length} 首` : "";
   box.innerHTML = LIB.map(card).join("") +
     `<div class="card addCard" id="addCard" role="button" tabindex="0"><b>＋</b>新增歌曲<span class="lab">貼 YouTube 網址或選本機檔案</span></div>`;
+  box.querySelectorAll(".thumb[data-thumb]").forEach(t => setThumb(t, t.dataset.thumb));
   box.querySelectorAll('[data-act="ws"]').forEach(b => b.onclick = () => openWorkspace(b.closest(".card").dataset.slug));
   $("#addCard").onclick = () => openWorkspace(null);
   $("#addCard").onkeydown = ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); openWorkspace(null); } };
@@ -712,8 +738,10 @@ function renderHead(){
     $("#wsSub").textContent = "從步驟 1 貼上 YouTube 網址，或選一個本機的 mp3／mp4 開始。";
     $("#wsAudio").hidden = true; $("#wsAudio").removeAttribute("src");
     $("#s1new").hidden = false; $("#s1done").hidden = true; $("#ytm").hidden = true;
+    renderWsThumb();
     return;
   }
+  renderWsThumb();
   $("#wsTitle").textContent = s.title || s.slug;
   $("#wsSub").innerHTML = `${esc(s.uploader || "")}${s.uploader ? "　" : ""}${fmt(s.duration)}　` +
     (httpUrl(s.url) ? `<a href="${esc(httpUrl(s.url))}" target="_blank" rel="noopener">YouTube</a>　` : "") +
@@ -765,6 +793,39 @@ $("#ytSearch").onclick = async () => {
 };
 $("#ytQ").addEventListener("keydown", e => { if(e.key === "Enter") $("#ytSearch").click(); });
 
+/* ---- thumbnail in the workspace head; an older YouTube download without one: click the ♪ box (or 「從影片說明帶入」)
+   -> ?fetch=1 saves library/<slug>/thumb.jpg. Nothing goes online by itself. */
+function renderWsThumb(){
+  const box = $("#wsThumb"), s = W.song;
+  box.hidden = !W.slug;                       // a song still loading keeps the box: no jump
+  setThumb(box, s && s.thumb);
+  const can = !!(s && !thumbUrl(s.thumb) && httpUrl(s.url) && s.source !== "local");
+  box.classList.toggle("fetch", can);
+  if(can){ box.setAttribute("role", "button"); box.tabIndex = 0; box.title = W.thumbErr || "按一下從 YouTube 補抓縮圖"; }
+  else { box.removeAttribute("role"); box.removeAttribute("tabindex"); box.title = ""; }
+}
+function gotThumb(slug, thumb){
+  if(!thumbUrl(thumb)) return;
+  const e = LIB.find(x => x.slug === slug);
+  if(e) e.thumb = thumb;
+  const c = [...document.querySelectorAll("#lib .card[data-slug]")].find(x => x.dataset.slug === slug);
+  if(c) setThumb(c.querySelector(".thumb"), thumb);
+  if(W.slug === slug && W.song){ W.song.thumb = thumb; renderWsThumb(); }
+}
+async function fetchThumb(){
+  const box = $("#wsThumb"), slug = W.slug;
+  if(!slug || !box.classList.contains("fetch") || box.classList.contains("busy")) return;
+  box.classList.add("busy");
+  try{
+    const r = await api("/api/song/" + encodeURIComponent(slug) + "?fetch=1");
+    if(W.slug === slug && !r.thumb) W.thumbErr = "抓不到縮圖（離線，或影片已不存在？）；按一下再試";
+    gotThumb(slug, r.thumb);
+  }catch(e){ if(W.slug === slug) W.thumbErr = "抓不到縮圖：" + e.message + "；按一下再試"; }
+  finally{ box.classList.remove("busy"); if(W.slug === slug) renderWsThumb(); }
+}
+$("#wsThumb").onclick = fetchThumb;
+$("#wsThumb").onkeydown = ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); fetchThumb(); } };
+
 async function refreshSong(){
   if(!W.slug){ W.song = null; renderHead(); renderSteps(); return; }
   const slug = W.slug;
@@ -782,7 +843,7 @@ async function refreshSong(){
 
 function resetWorkspaceUI(){
   for(const n of Object.keys(W.jobs)){ try{ W.jobs[n](); }catch(_){} }
-  W.jobs = {}; W.prevLyrics = null;
+  W.jobs = {}; W.prevLyrics = null; W.thumbErr = "";
   ["#dlJob","#upJob","#ytJob","#prepJob","#anJob"].forEach(id => $(id).hidden = true);
   ["#urlErr","#fileErr","#ytErr","#lyrErr","#lyrMsg","#anErr","#refErr"].forEach(id => $(id).textContent = "");
   $("#undoBtn").hidden = true;
@@ -931,6 +992,7 @@ $("#descBtn").onclick = async () => {
   $("#descBtn").disabled = true; const label = $("#descBtn").textContent; $("#descBtn").textContent = "讀取影片說明…";
   try{
     const s = await api("/api/song/" + encodeURIComponent(slug) + "?fetch=1");
+    gotThumb(slug, s.thumb);   // ?fetch=1 also saves a missing thumbnail
     if(W.slug !== slug) return;
     const d = (s.description || "").trim();
     if(!d){ $("#lyrErr").textContent = s.description_error ? "讀不到影片說明：" + s.description_error : "這支影片的說明是空的，請自己貼上歌詞。"; return; }
