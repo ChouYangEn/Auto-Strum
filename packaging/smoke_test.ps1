@@ -102,6 +102,12 @@ function WaitJob([string]$Id, [int]$Minutes) {
   }
   throw "job $Id did not finish in $Minutes minutes"
 }
+# native programs that write to stderr (warnings, a failed import): with $ErrorActionPreference = "Stop",
+# PowerShell 5.1 turns "2>&1" stderr lines into terminating errors - run them with "Continue", judge by exit code
+function Run-Native([scriptblock]$Block) {
+  $saved = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try { & $Block } finally { $ErrorActionPreference = $saved }
+}
 function DirBytes([string]$p) { if (Test-Path $p) { (Get-ChildItem $p -Recurse -File -Force | Measure-Object Length -Sum).Sum } else { 0 } }
 
 Write-Host "installer: $Installer"
@@ -197,12 +203,12 @@ if ($Full) {
   $saved = @{ HF_HOME = $env:HF_HOME; TORCH_HOME = $env:TORCH_HOME; PYTHONIOENCODING = $env:PYTHONIOENCODING }
   $env:HF_HOME = $hfHome; $env:TORCH_HOME = $torchHome; $env:PYTHONIOENCODING = "utf-8"
   $code = "import torch, torchaudio, demucs, whisperx, beat_this, librosa, soundfile, pptx; print('imports ok', torch.__version__, torch.cuda.is_available())"
-  $out = & $envPy -X utf8 -c $code 2>&1 | Out-String
+  $out = Run-Native { & $envPy -X utf8 -c $code 2>&1 | Out-String }
   Write-Host "    $($out.Trim())"
   Check "installed env: import torch, torchaudio, demucs, whisperx, beat_this, librosa, soundfile, pptx" ($LASTEXITCODE -eq 0)
-  $out = & $envPy -X utf8 -c "import swift_f0" 2>&1 | Out-String
+  $out = Run-Native { & $envPy -X utf8 -c "import swift_f0" 2>&1 | ForEach-Object { "$_" } | Out-String }
   Write-Host ("    import swift_f0 (not in requirements.lock.txt yet): " + $(if ($LASTEXITCODE -eq 0) { "ok" } else { ($out.Trim() -split "`n")[-1] }))
-  & $envPy -X utf8 (Join-Path $Root "tests\deps_check.py") --align zh 2>&1 | Tee-Object -FilePath (Join-Path $WorkDir "deps_check.txt") | Select-Object -Last 6 | ForEach-Object { Write-Host "    $_" }
+  Run-Native { & $envPy -X utf8 (Join-Path $Root "tests\deps_check.py") --align zh 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $WorkDir "deps_check.txt") | Select-Object -Last 6 | ForEach-Object { Write-Host "    $_" } }
   Check "installed env: tests\deps_check.py --align zh (nothing re-downloaded)" ($LASTEXITCODE -eq 0)
   foreach ($k in $saved.Keys) { Set-Item "Env:$k" $saved[$k] -ErrorAction SilentlyContinue; if ($null -eq $saved[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } }
   if (-not $SongMp3) { $SongMp3 = Join-Path $Root "library\test_song\test_song.mp3" }
@@ -229,8 +235,8 @@ if ($Full) {
     $other = if ($Asr -eq "medium") { "large-v3" } else { "medium" }
     Check "Whisper $Asr used (no $other download)" (-not (Test-Path (Join-Path $Local "models\huggingface\hub\models--Systran--faster-whisper-$other")))
     if (Test-Path $tl) {
-      & $envPy (Join-Path $Root "tests\evaluate.py") $tl (Join-Path $Root "tests\data\test_song.truth.json") (Join-Path $Root "tests\data\test_song.lyrics.txt") 2>&1 |
-        Tee-Object -FilePath (Join-Path $WorkDir "evaluate.txt") | Select-Object -Last 25
+      Run-Native { & $envPy (Join-Path $Root "tests\evaluate.py") $tl (Join-Path $Root "tests\data\test_song.truth.json") (Join-Path $Root "tests\data\test_song.lyrics.txt") 2>&1 |
+        ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $WorkDir "evaluate.txt") | Select-Object -Last 25 }
       Check "tests\evaluate.py ran" ($LASTEXITCODE -eq 0)
     }
     Write-Host ("    after analysis - env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Local "env")) / 1MB), ((DirBytes (Join-Path $Local "models")) / 1MB))
@@ -241,7 +247,7 @@ if ($Full) {
 if (Test-Path $Python) {
   $args2 = @((Join-Path $Root "tests\setup_e2e.py"), "--url", "http://127.0.0.1:$Port")
   if ($Full) { $args2 += @("--song", "test_song") }
-  & $Python @args2 2>&1 | Tee-Object -FilePath (Join-Path $WorkDir "pages.txt") | ForEach-Object { Write-Host "    $_" }
+  Run-Native { & $Python @args2 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $WorkDir "pages.txt") | ForEach-Object { Write-Host "    $_" } }
   Check "browser checks (tests\setup_e2e.py --url)" ($LASTEXITCODE -eq 0)
 } else { Write-Host "    (no ${Python}: browser checks skipped)" }
 
