@@ -497,7 +497,7 @@ def status() -> dict:
 
 # ------------------------------------------------------------------ self-check (tools/selfcheck.py)
 
-BASE_CHECKS = ("import:yt_dlp", "import:imageio_ffmpeg", "import:pptx", "native:ffmpeg")
+BASE_CHECKS = ("import:yt_dlp", "import:imageio_ffmpeg", "import:pptx", "import:PIL", "native:ffmpeg")
 
 
 def env_signature(have: dict | None = None) -> str:

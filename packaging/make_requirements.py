@@ -47,9 +47,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = "311"
 TORCH = ("torch", "torchaudio", "torchvision")
 TORCH_INDEX = {"cpu": "https://download.pytorch.org/whl/cpu", "cu126": "https://download.pytorch.org/whl/cu126"}
-# the base component: what the server needs without the analysis (YouTube download, mp3 / video
+# the base component: what the server needs without the analysis (YouTube download + thumbnails, mp3 / video
 # conversion, PowerPoint export); their dependencies are added from PyPI metadata
-BASE_ROOTS = ("yt-dlp", "imageio-ffmpeg", "python-pptx")
+BASE_ROOTS = ("yt-dlp", "imageio-ffmpeg", "python-pptx", "pillow")
 MARKER_ENV = {"sys_platform": "win32", "platform_system": "Windows", "os_name": "nt",
               "platform_machine": "AMD64", "python_version": "3.11", "python_full_version": "3.11.18",
               "implementation_name": "cpython", "platform_python_implementation": "CPython", "extra": ""}

@@ -41,6 +41,7 @@ IMPORTS = [
     ("yt_dlp", "yt-dlp（YouTube 下載）", "base"),
     ("imageio_ffmpeg", "imageio-ffmpeg（ffmpeg）", "base"),
     ("pptx", "python-pptx（PowerPoint 匯出）", "base"),
+    ("PIL", "Pillow（曲庫縮圖）", "base"),
     ("numpy", "NumPy", "analysis"),
     ("scipy", "SciPy", "analysis"),
     ("torch", "PyTorch", "analysis"),
