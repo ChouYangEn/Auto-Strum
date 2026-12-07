@@ -5,14 +5,19 @@ at the end of every install; setup.html shows the result). Also handy in a devel
     python tools/selfcheck.py [--scope base|analysis] [--models] [--asr medium|large-v3] [--device auto|cpu|cuda]
                               [--machine]
 
-  imports   every package the program imports, one by one (the failing ones with their traceback)
+  files     the third-party files the pages / exporters load (vendor/<name>/) match the sha256 list of their
+            VERSION.txt (Signalsmith Stretch; OpenSheetMusicDisplay for the score export)
+  imports   every package the program imports, one by one (the failing ones with their traceback); the optional
+            ones (torchfcpe: the FCPE melody tracker) are tried only when installed, else listed as skipped
   native    ffmpeg (imageio-ffmpeg) runs; libsndfile writes / reads (mp3 too); PyTorch computes (+ on the GPU
             when there is one); torch / torchaudio / torchvision are the same build (+cpu / +cu126);
-            onnxruntime runs faster-whisper's bundled VAD; ctranslate2 loads
+            onnxruntime runs faster-whisper's bundled VAD; ctranslate2 loads; SwiftF0 (melody) finds the pitch
+            of a 1 s sine wave
   models    (--models) each model of tools/fetch_models.py the analysis loads, from the local cache only
             (HF_HUB_OFFLINE=1: nothing is downloaded), run on a few seconds of synthetic audio with the same
-            loader the analysis uses: Demucs htdemucs / htdemucs_6s, beat_this, Whisper (faster-whisper),
-            the Chinese (+ English, when fetched) alignment model
+            loader the analysis uses: Demucs htdemucs, beat_this, Whisper (faster-whisper), the Chinese
+            alignment model; Demucs htdemucs_6s (strum analysis) and the English alignment model only when
+            downloaded (both optional)
 
 --machine prints one "@check {json}" line per check ({"id","group","label","ok","detail","error","trace",
 "seconds"}) and "@summary {json}" at the end, for autostrum/setup_api.py; otherwise "PASS / FAIL label".
@@ -59,13 +64,23 @@ IMPORTS = [
     ("whisperx.alignment", "WhisperX 對齊模組", "analysis"),
     ("opencc", "OpenCC（繁簡轉換）", "analysis"),
     ("pypinyin", "pypinyin", "analysis"),
+    ("swift_f0", "SwiftF0（主旋律音高）", "analysis"),
     ("autostrum.align", "AutoStrum 歌詞對齊", "analysis"),
     ("autostrum.separate", "AutoStrum 人聲分離", "analysis"),
     ("autostrum.beats", "AutoStrum 節拍", "analysis"),
     ("autostrum.chords", "AutoStrum 和弦", "analysis"),
     ("autostrum.strum", "AutoStrum 刷法", "analysis"),
     ("autostrum.lyrics_prep", "AutoStrum 歌詞整理", "analysis"),
+    ("autostrum.melody", "AutoStrum 主旋律", "analysis"),
+    ("autostrum.score", "AutoStrum 樂譜（MusicXML／MIDI）", "analysis"),
+    ("autostrum.exporters.score", "AutoStrum 五線譜匯出", "analysis"),
 ]
+# optional packages (not in requirements.txt): imported when installed, otherwise reported as skipped
+OPTIONAL_IMPORTS = [
+    ("torchfcpe", "torchfcpe（FCPE 音高追蹤，選用）", "analysis"),
+]
+# vendor/<name>/ folders the program needs (pages, exporters); VERSION.txt lists "<sha256>  <file>" lines
+VENDOR = ("signalsmith-stretch", "opensheetmusicdisplay")
 SR = 44100
 
 
@@ -77,6 +92,16 @@ class Checks:
     def __init__(self, machine: bool):
         self.machine = machine
         self.items: list[dict] = []
+
+    def skip(self, cid: str, group: str, label: str, why: str):
+        """An optional part that is not there: listed, passes (not a failure)."""
+        item = {"id": cid, "group": group, "label": label, "ok": True, "skip": True, "detail": why, "error": "",
+                "trace": "", "seconds": 0.0}
+        self.items.append(item)
+        if self.machine:
+            print("@check " + json.dumps(item, ensure_ascii=False), flush=True)
+        else:
+            print(f"SKIP {label}  [{why}]", flush=True)
 
     def run(self, cid: str, group: str, label: str, fn) -> bool:
         t0 = time.time()
@@ -116,6 +141,31 @@ def synth(seconds: float, sr: int = SR, seed: int = 0):
     return np.stack([x, x]).astype(np.float32)
 
 
+def vendor_files(name: str) -> str:
+    """vendor/<name>/: every file VERSION.txt lists is there with that sha256 (what tests/export_test.py and
+    tests/security_e2e.py check in the repository; here: the installed copy)."""
+    import hashlib
+    import re
+
+    d = ROOT / "vendor" / name
+    ver = d / "VERSION.txt"
+    if not ver.is_file():
+        raise FileNotFoundError(f"vendor/{name}/VERSION.txt 不存在")
+    want = re.findall(r"^([0-9a-f]{64})\s+(\S+)\s*$", ver.read_text(encoding="utf-8", errors="replace"), re.M)
+    if not want:
+        raise RuntimeError(f"vendor/{name}/VERSION.txt 沒有 sha256 清單")
+    bad = []
+    for sha, fn in want:
+        f = d / fn
+        if not f.is_file():
+            bad.append(f"{fn}（不存在）")
+        elif hashlib.sha256(f.read_bytes()).hexdigest() != sha:
+            bad.append(f"{fn}（sha256 不符）")
+    if bad:
+        raise RuntimeError("、".join(bad))
+    return f"{len(want)} 個檔案 sha256 相符"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--scope", choices=("base", "analysis"), default="analysis")
@@ -150,11 +200,23 @@ def main(argv=None) -> int:
     if os.name == "nt" and a.scope == "analysis":
         C.run("native:vcrt", "native", "Microsoft Visual C++ 執行階段", vcrt)
 
+    # ---- third-party files of the pages / exporters (installed as they are, sha256 in their VERSION.txt)
+    for name in VENDOR:
+        C.run(f"files:vendor:{name}", "files", f"vendor/{name} 檔案完整", lambda name=name: vendor_files(name))
+
     # ---- imports, one by one
     mods = [m for m in IMPORTS if a.scope == "analysis" or m[2] == "base"]
     for mod, label, _ in mods:
         C.run(f"import:{mod}", "import", f"import {mod}（{label}）",
               lambda mod=mod: getattr(importlib.import_module(mod), "__version__", ""))
+    for mod, label, scope in OPTIONAL_IMPORTS:
+        if a.scope != "analysis" and scope != "base":
+            continue
+        if importlib.util.find_spec(mod) is None:
+            C.skip(f"import:{mod}", "import", f"import {mod}（{label}）", "沒有安裝（選用，略過）")
+        else:
+            C.run(f"import:{mod}", "import", f"import {mod}（{label}）",
+                  lambda mod=mod: getattr(importlib.import_module(mod), "__version__", ""))
     have = lambda m: m in sys.modules  # noqa: E731
 
     # ---- native parts
@@ -254,6 +316,25 @@ def main(argv=None) -> int:
         if have("ctranslate2"):
             C.run("native:ctranslate2", "native", "CTranslate2 可以載入", ct2)
 
+        def swiftf0():
+            import numpy as np
+
+            from autostrum.melody import SR_TRACK, track_array
+
+            hz = 220.0  # A3, inside a singer's range
+            t = np.arange(SR_TRACK) / SR_TRACK  # 1 s at 16 kHz, the way melody.py runs it on the vocals
+            f0 = track_array((0.3 * np.sin(2 * np.pi * hz * t)).astype(np.float32), "swiftf0")
+            v = f0.voiced()
+            if v.sum() < 10:
+                raise RuntimeError(f"只有 {int(v.sum())} 個有聲音框（{len(f0.hz)} 框）")
+            got = float(np.median(f0.hz[v]))
+            if abs(12 * np.log2(got / hz)) > 0.5:  # more than half a semitone off
+                raise RuntimeError(f"音高 {got:.1f} Hz，應為 {hz:.0f} Hz")
+            return f"SwiftF0 {f0.version}：{hz:.0f} Hz 正弦波 → {got:.1f} Hz"
+
+        if have("swift_f0") and have("autostrum.melody"):
+            C.run("native:swiftf0", "native", "SwiftF0 找出正弦波的音高", swiftf0)
+
     # ---- models (from the local cache only)
     if a.models and a.scope == "analysis" and have("torch"):
         import torch
@@ -285,7 +366,7 @@ def main(argv=None) -> int:
                 return f"{name}: {', '.join(model.sources)}"
             return fn
 
-        for mid in ("htdemucs", "htdemucs_6s"):
+        for mid in ("htdemucs", "htdemucs_6s"):  # htdemucs_6s: optional (strum analysis), checked once downloaded
             if mid in present:
                 C.run(f"model:{mid}", "model", f"模型 {fm.BY_ID[mid]['label']}", demucs(mid))
 
