@@ -420,6 +420,17 @@ check("installed: --asr-model=medium from settings.json", "--asr-model=medium" i
 paths.settings_path().write_text('{"asr_model": "--evil"}', encoding="utf-8")
 check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd()))
 os.environ.pop("AUTOSTRUM_MODE")
+job = {"id": "y", "progress": 0.0, "log": __import__("collections").deque()}
+server.run_proc = lambda job, cmd, on_line: [on_line(s) for s in (
+    "beat backend madmom unavailable: ModuleNotFoundError: No module named 'madmom'",
+    "chord backend madmom unavailable: RuntimeError: broken")] and 0
+try:
+    server.analyze_job("abc", "t")(job)
+except server.JobError:
+    pass
+logtxt = " | ".join(job["log"])
+check("job log: a missing optional backend is not shown as an error, a real error is",
+      "選用的 madmom 沒有安裝" in logtxt and "ModuleNotFoundError" not in logtxt and "RuntimeError: broken" in logtxt, logtxt)
 check("lang: missing / \"auto\" / \"\" = automatic, a code is kept",
       [server.body_lang(b) for b in ({}, {"lang": "auto"}, {"lang": ""}, {"lang": "zh"})] == ["auto", "auto", "auto", "zh"])
 try:

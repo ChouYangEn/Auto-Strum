@@ -646,6 +646,10 @@ STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done
 # headers) with the ASR: "sung order: Verse 1 → Chorus → ..." and "not heard in the recording (dropped): a | b"
 SUNG_ORDER_RE = re.compile(r"sung order:\s*(.*)")
 DROPPED_RE = re.compile(r"not heard.*?\(dropped\):\s*(.*)")
+# analyze.py tries the optional backends first (madmom, Chordino via vamp, autochord: not in requirements.txt nor in
+# the installer) and logs "... unavailable: ModuleNotFoundError ..." before using the built-in one. In the job log
+# that reads like a failure on every analysis; show what it means instead (the original line goes to the server log)
+OPTIONAL_BACKEND_RE = re.compile(r"(beat|chord) backend (\w+) unavailable: ModuleNotFoundError: No module named '([\w.]+)'")
 
 
 def arranged_result(job: dict, line: str) -> bool:
@@ -707,6 +711,10 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto"):
         job_log(job, "執行 analyze.py …")
 
         def on_line(part):
+            m = OPTIONAL_BACKEND_RE.search(part)
+            if m:
+                server_log(f"[job {job['id']}] {part}")
+                part = f"（選用的 {m.group(3)} 沒有安裝，{'節拍' if m.group(1) == 'beat' else '和弦'}改用其他方法；這不是錯誤）"
             job_log(job, part)
             arranged_result(job, part)  # raw lyrics were cleaned / ordered and <slug>.lyrics.txt rewritten
             for tag, p in STAGES:
