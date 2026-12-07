@@ -26,6 +26,7 @@ imageio-ffmpeg>=0.5,<1              # bundled ffmpeg binary for yt-dlp's mp3 con
 
 # ---- export page (export.html); without it only the PowerPoint format is unavailable
 python-pptx>=1.0,<2                 # lyrics slides (.pptx); MIT, brings lxml, XlsxWriter, Pillow
+Pillow>=10                          # library thumbnails (thumb.jpg); also used by export PNG
 
 # ---- optional backends (need a C compiler / extra binaries; used automatically if present)
 # madmom (beats+chords):  pip install cython && pip install git+https://github.com/CPJKU/madmom

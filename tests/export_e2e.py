@@ -350,7 +350,7 @@ def sec_browser():
         check("home: unanalysed card also links to export", js("return document.querySelector(\"#lib .card[data-slug=demo_un] [data-act=export]\").getAttribute('href')")
               == "export.html?slug=demo_un")
         tut = js("return document.querySelector('#t-quick').textContent")
-        for s in ("貼連結：貼上 YouTube 網址，自動下載成 mp3", "貼歌詞：直接貼影片說明裡的歌詞，自動整理成演唱順序",
+        for s in ("貼連結：貼上 YouTube 網址，自動下載成 mp3", "貼歌詞：直接貼影片說明的原文就好",
                   "按分析：自動抓拍點、偵測和弦，歌詞逐字對齊到歌聲上",
                   "開始彈：逐字變色的卡拉OK、和弦圖、跟著真實拍點亮起的刷法，還能放映給會眾看",
                   "免費（教會、團契、個人都能用）", "0 AI token 費用（AI 模型都在你的電腦上跑，歌曲不上傳、不需要 API key）",

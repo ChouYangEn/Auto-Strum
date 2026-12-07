@@ -31,7 +31,7 @@
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中：rebase 到 12/06 main（server.py 衝突）、補第三方授權彙整、CP4 冒煙 | 2026-12-07 | |
-| 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | `../chord_catcher-thumbs` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | （已移除） | Opus xhigh | 已合併 | 2026-12-07 | |
 | 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 等 packaging、thumbnails（server.py） |
 | 第三輪：主旋律核心 | `core/melody` | `../chord_catcher-melody`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 可與上一列平行 |
 | 第三輪：分析開關 UI／不確定顏色／鋼琴譜匯出／安裝包補依賴 | `feat/analysis-toggle`、`feat/unsure-ui`、`feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等兩條 core |
