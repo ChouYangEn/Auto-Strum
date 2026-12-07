@@ -47,7 +47,7 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
 - A3 和弦來源（`--chord-source stems|mix`，預設 `stems`）：`stems` 讀 A5 那一次 htdemucs_6s 分離（同一份快取；A3 先分離，A5 直接用，`--force` 也只分一次）。
   高音 chroma 來自 guitar + piano + other 相加（不含鼓），低音 chroma 來自 bass 分軌（根音與 slash 和弦），兩者用同一個調音估計；
   之後的 NMF 近似採譜、模板、先驗與 Viterbi 參數和 `mix` 完全相同，沒有為分軌另外調參。只有 `builtin` 讀分軌，Chordino／madmom／autochord 只吃一個檔案，照舊讀 no_vocals。
-  退回 no_vocals 的情況：`--strum-analysis off`（**預設**，也是首頁「吉他刷法分析」開關關著時；沒有 6s 分離）、吉他存在度低於 A5 的門檻（以鋼琴／pad 為主的歌，6s 分出的和聲軌常只剩幾 % 的能量，例如合成測試歌與《skfvueij950》）、分離失敗。
+  退回 no_vocals 的情況：`--strum-analysis off`（**預設**，也是首頁「吉他刷法分析」開關關著時；沒有 6s 分離）、吉他存在度低於 A5 的門檻（以鋼琴／pad 為主的歌，6s 分出的和聲軌常只剩幾 % 的能量，例如合成測試歌與《skfvueij950》）、分離失敗（例如離線時下載不到 htdemucs_6s；A5 沿用這次的失敗、不再分離第二次）。
   實際讀了分軌時 timeline 的 `analysis.chord_source` 是 `"stems"`；沒有這個欄位＝讀 no_vocals，所以 `--chord-source mix` 與各種退回的輸出和加入這個選項前逐位元組相同（只差計時）。
   和弦快取依來源分兩個檔：`chords.json`（no_vocals）與 `chords.stems.json`（分軌）；鍵仍含 backend、`chords.py` 原始碼、來源與複雜度。
   所以開關「關 → 開 → 關」時，第二次只多算分軌的和弦（與 6s 分離、A5），第三次 `[cache] chords.json` 直接命中。

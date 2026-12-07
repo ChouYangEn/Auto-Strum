@@ -139,7 +139,35 @@ with tempfile.TemporaryDirectory() as td:
         off = argparse.Namespace(**dict(vars(args), strum_analysis="off"))
         SEP.separate_stems = fake_sep(fail=True)  # must not even be called
         check("fallback: --strum-analysis off", analyze.chord_stems(d, d, "cpu", off) == (None, "strum_analysis_off"))
-        check("fallback: separation error", analyze.chord_stems(d, d, "cpu", args) == (None, "error"))
+        check("fallback: separation error", analyze.chord_stems(d, d, "cpu", argparse.Namespace(**vars(args))) == (None, "error"))
+        # offline with htdemucs_6s not downloaded, every try waits ~37 s for the download: A5 reuses
+        # A3's failure (same log line, same strum_analysis) instead of trying a second time
+        calls = []
+
+        def offline(audio, out_dir, **kw):
+            calls.append(out_dir)
+            raise OSError("<urlopen error [Errno 11001] getaddrinfo failed>")
+
+        SEP.separate_stems = offline
+        bars = [{"index": 0, "start": 0.0, "end": 2.0, "beats": [0.0, 0.5, 1.0, 1.5]}]
+        secs = [{"name": "Verse", "start": 0.0, "end": 2.0}]
+        lines = []
+        log0, analyze.log = analyze.log, lines.append
+        try:
+            a3 = argparse.Namespace(**dict(vars(args), strum="D-DU-UDU"))
+            first = analyze.chord_stems(d, d, "cpu", a3)
+            meta, pats, res = analyze.strum_analysis(d, d, "cpu", a3, bars, 4, secs)
+            check("offline: A3 + A5 try the htdemucs_6s separation once", first == (None, "error") and len(calls) == 1, len(calls))
+            check("offline: A5 still reports the failure (strum_analysis error, default pattern, its log line)",
+                  meta["source"] == "none" and meta["reason"] == "error" and meta["error"] == "OSError" and res is None
+                  and [p.source for p in pats] == ["preset"] and pats[0].pattern == "D-DU-UDU"
+                  and any(x.startswith("  strum analysis failed: OSError: <urlopen error") for x in lines), (meta, lines))
+            calls.clear()
+            a5 = argparse.Namespace(**dict(vars(args), strum="D-DU-UDU"))  # --chord-source mix: A3 did not try
+            meta, _, _ = analyze.strum_analysis(d, d, "cpu", a5, bars, 4, secs)
+            check("offline, A3 did not separate (--chord-source mix): A5 tries itself", len(calls) == 1 and meta["reason"] == "error")
+        finally:
+            analyze.log = log0
         SEP.separate_stems = fake_sep(present=False)
         check("fallback: no usable guitar", analyze.chord_stems(d, d, "cpu", args) == (None, "no_guitar"))
         SEP.separate_stems = fake_sep(present=True)
