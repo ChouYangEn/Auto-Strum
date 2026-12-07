@@ -191,7 +191,8 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/packaging.md](docs/packaging.md) | Windows 安裝包：怎麼建置、安裝後的資料夾與記錄檔、首次設定與自我檢查、第三方授權彙整 |
 | [docs/export.md](docs/export.md) | 匯出架構：格式登錄、如何新增匯出格式 |
 | [docs/scope.md](docs/scope.md) | 產品邊界：做什麼、不做什麼（放映功能不進本專案） |
-| [docs/strum.md](docs/strum.md) | 刷法分析：流程與 timeline 刷法欄位格式 |
+| [docs/strum.md](docs/strum.md) | 刷法分析：流程與 timeline 刷法欄位格式、和弦信心 |
+| [docs/melody.md](docs/melody.md) | 主旋律與鋼琴譜（實驗）：音高追蹤器比較、音符化、melody.json、MusicXML／MIDI、限制 |
 | [docs/transpose-capo.md](docs/transpose-capo.md) | 播放器／歌譜的移調與 Capo 邏輯 |
 | [docs/testing.md](docs/testing.md) | 合成測試歌、準確率驗收、E2E 測試 |
 | [docs/development.md](docs/development.md) | 分支模型、版本號、CHANGELOG、發版檢查 |

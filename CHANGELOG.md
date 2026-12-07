@@ -8,6 +8,9 @@
 ## [Unreleased]
 
 ### Added
+- 匯出頁「樂譜」分頁新增（實驗）：主旋律譜 PDF 與鋼琴譜 PDF（左手簡易／標準／分解三種難度）；進階：兩者的 PNG／HTML、MusicXML（MuseScore 可開、可修改）、MIDI（速度跟著原曲，可同步播放）。
+  旋律從分析時分離的人聲推測，是草稿，不確定的音符灰色。五線譜用 OpenSheetMusicDisplay 3.0.0（BSD-3-Clause，內含 VexFlow MIT，`vendor/opensheetmusicdisplay/`）由系統 Edge／Chrome 在背景排成沒有 script 的靜態頁；
+  找不到瀏覽器時改用 MusicXML；沒有分離人聲的舊分析顯示「需要重新分析」。`autostrum/exporters/score.py`、`_score_render.py`、`headless.dump_dom`；排版快取在 `<slug>_export/score/`
 - 主旋律（實驗，第三輪 M0＋M1）：`autostrum/melody.py` 從分析時分離的人聲與逐字時間推出主旋律（SwiftF0 追音高，沒有時改用 pYIN；一字 1–3 音；格線照真實拍點 8／16 分／三連音；
   低信心的音標灰），存成側車檔 `library/<slug>/<slug>.melody.json`（timeline 不變）；`autostrum/score.py` 自己寫 MusicXML 4.0 主旋律譜（歌詞、和弦記號、段落）與 MIDI（tempo map 跟真實拍點，可與原曲同步）；
   命令列 `python -m autostrum.melody library/<slug>`。合成歌聲 `make_test_song.py --song melody`（純合成＋TTS／PSOLA，含殘響與和聲版）、`tests/melody_unit.py`、`tests/melody_bench.py`、`docs/melody.md`。

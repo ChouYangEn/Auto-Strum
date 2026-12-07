@@ -10,9 +10,9 @@
 
 | 分支 | worktree | 狀態 | 接手步驟 |
 |---|---|---|---|
-| `feat/melody-export` | `../chord_catcher-melody-export` | R5：鋼琴左手三難度、OSMD 放 `vendor/`、headless 轉靜態 SVG、`exporters/score.py`（主旋律譜／鋼琴譜 PDF／PNG／HTML、MusicXML、MIDI） | 讀回報 → CP-M2 → 合併 → 派 R6 `hotfix/packaging-round3` |
+| `hotfix/packaging-round3` | `../chord_catcher-packaging-r3` | R6：安裝包補 swift-f0 與 OSMD 授權、htdemucs_6s 改選用下載（開刷法分析時才抓）、自我檢查加旋律模組、重建安裝檔跑冒煙 | 讀回報 → 審查 → 合併 → 第三輪結束，更新 PROGRESS／交接單 |
 
-已合併：安裝包文件與 `prepare_lyrics.py --asr-model`（`5841af4`）、R1 `core/round3-analysis`（`9cff961`：`/api/analyze strum`、CLI 預設 off、`has_strum`、歌詞沒變不重寫、和弦 `conf`／`alt`、`CHORD_LOW = 0.45`）、R2 `feat/analysis-toggle`（`e091145`：首頁刷法分析開關）、R4 `core/melody`（`c8adf28`：melody.json、MusicXML、MIDI；殘響版未達門檻記為限制）、`core/melody-fcpe`（`6b6065f`：FCPE 不換，殘響下一個候選是 RMVPE 或改 align.py 用起音錨定）、R3 `feat/unsure-ui`（`1cb61cb`）。
+已合併：安裝包文件與 `prepare_lyrics.py --asr-model`（`5841af4`）、R1 `core/round3-analysis`（`9cff961`：`/api/analyze strum`、CLI 預設 off、`has_strum`、歌詞沒變不重寫、和弦 `conf`／`alt`、`CHORD_LOW = 0.45`）、R2 `feat/analysis-toggle`（`e091145`：首頁刷法分析開關）、R4 `core/melody`（`c8adf28`：melody.json、MusicXML、MIDI；殘響版未達門檻記為限制）、`core/melody-fcpe`（`6b6065f`：FCPE 不換，殘響下一個候選是 RMVPE 或改 align.py 用起音錨定）、R3 `feat/unsure-ui`（`1cb61cb`）、R5 `feat/melody-export`（`ff92125`：主旋律譜／鋼琴譜匯出、OSMD vendor）。
 
 安裝包待使用者實測：使用者 12/07 回報舊版安裝包「failed to import／failed to run model」，agent 查出的根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤）已修並加自我檢查；**還沒拿到使用者的實際錯誤文字與安裝位置**。新安裝檔在 scratchpad `packaging\dist8\AutoStrum-Setup-0.1.0.exe`，重建用 `packaging/build.ps1`。
 
