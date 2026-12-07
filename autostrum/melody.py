@@ -1,6 +1,6 @@
 """Lead melody of an analysed song, from its separated vocals (round 3, M1; docs/melody.md).
 
-    python -m autostrum.melody library/<slug> [--tracker auto|swiftf0|pyin] [--force] [--cross-check]
+    python -m autostrum.melody library/<slug> [--tracker auto|swiftf0|fcpe|pyin] [--force] [--cross-check]
                                               [--out-dir DIR] [--no-score]
 
 Reads <slug>.timeline.json and <slug>_work/vocals.wav (left by analyze.py) and writes the sidecar
@@ -9,8 +9,9 @@ also <slug>.melody.musicxml (lead sheet) and <slug>.melody.mid (tempo map on the
 in sync with the recording) in --out-dir (default: the song folder), see autostrum/score.py.
 
 Steps (docs/plans/2026-12-round3.md 3.2):
-  1. f0 of the vocals: SwiftF0 (MIT; pYIN from librosa when it is not installed), cached in
-     <slug>_work/f0.npz. MIDI floats; the song's tuning offset is removed; frames with a low voicing
+  1. f0 of the vocals: SwiftF0 (MIT; pYIN from librosa when it is not installed; --tracker fcpe uses
+     FCPE when the optional torchfcpe is installed - compared in docs/melody.md, not a dependency),
+     cached in <slug>_work/f0.npz. MIDI floats; the song's tuning offset is removed; frames with a low voicing
      confidence or far below the song's vocal level are unvoiced.
   2. one window per sung word of the timeline. The sung onsets: a line's aligned word starts are
      matched to the syllable onsets heard in the f0 (voicing onsets, pitch steps) by a monotonic DP
@@ -126,6 +127,12 @@ def tracker_version(name: str) -> str | None:
             import librosa
 
             return str(librosa.__version__)
+        if name == "fcpe":
+            import importlib.metadata
+
+            import torchfcpe  # noqa: F401
+
+            return importlib.metadata.version("torchfcpe")
     except Exception:  # noqa: BLE001 - missing / broken install
         return None
     return None
@@ -158,7 +165,42 @@ def track_array(y16: np.ndarray, tracker: str) -> F0:
         loud = 20 * np.log10(np.maximum(rms, 1e-7))
         t = np.arange(len(f0)) * hop / SR_TRACK
         return F0(t, np.nan_to_num(f0, nan=0.0), conf, loud, "pyin", str(librosa.__version__))
+    if tracker == "fcpe":
+        return _track_fcpe(y16)
     raise ValueError(f"unknown tracker {tracker!r}")
+
+
+FCPE_VOICED = 0.05   # FCPE's peak activation that counts as voiced (mapped to VOICED_CONF); see docs/melody.md
+_FCPE = {}
+
+
+def _track_fcpe(y16: np.ndarray) -> F0:
+    """FCPE (torchfcpe, MIT; bundled weights in the wheel) on the CPU: the peak of its 360-bin pitch
+    activation is the voicing confidence (FCPE_VOICED -> 0.5), the local-argmax decoder the pitch. Its
+    10 ms frames are taken onto SwiftF0's 16 ms grid (nearest frame), so the frame-count rules of the
+    note making stay the same; loudness is the RMS of the 32 ms around each frame, like SwiftF0's."""
+    import torch
+    from importlib.metadata import version
+    from torchfcpe import spawn_bundled_infer_model
+
+    if "model" not in _FCPE:
+        _FCPE["model"] = spawn_bundled_infer_model(device="cpu")
+    m = _FCPE["model"]
+    x = torch.from_numpy(np.ascontiguousarray(y16, dtype=np.float32))[None, :, None]
+    with torch.no_grad():
+        latent = m.model.forward(m.wav2mel(x, SR_TRACK))
+        peak = latent.max(dim=-1).values[0].numpy().astype(np.float64)
+        f0 = m.model.cent_to_f0(m.model.latent2cents_local_decoder(latent, mask=False))[0, :, 0].numpy()
+    hop_in = m.get_hop_size() / SR_TRACK
+    hop = int(round(HOP * SR_TRACK))
+    n = max(1, len(y16) // hop)
+    t = np.arange(n) * HOP
+    k = np.clip(np.round(t / hop_in).astype(int), 0, len(peak) - 1)
+    hz = np.where((f0[k] >= FMIN) & (f0[k] <= FMAX), f0[k], 0.0).astype(np.float64)
+    conf = np.clip(peak[k] / (2 * FCPE_VOICED), 0.0, 1.0)
+    pad = np.pad(np.asarray(y16, np.float64), (hop, hop))
+    rms = np.sqrt(np.array([np.mean(pad[i * hop:i * hop + 2 * hop] ** 2) for i in range(n)]))
+    return F0(t, hz, conf, 20 * np.log10(np.maximum(rms, 1e-7)), "fcpe", version("torchfcpe"))
 
 
 def track(audio: Path, tracker: str = "auto") -> F0:
@@ -1011,7 +1053,7 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("song", type=Path, help="library/<slug> (with <slug>.timeline.json and <slug>_work/vocals.wav)")
-    ap.add_argument("--tracker", default="auto", choices=["auto", "swiftf0", "pyin"])
+    ap.add_argument("--tracker", default="auto", choices=["auto", "swiftf0", "fcpe", "pyin"])
     ap.add_argument("--cross-check", action="store_true", help="also run pYIN (slow: ~20 s per minute of audio)")
     ap.add_argument("--force", action="store_true", help="ignore the f0 and melody caches")
     ap.add_argument("--out-dir", type=Path, default=None, help="where the .musicxml / .mid go (default: the song folder)")

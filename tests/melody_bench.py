@@ -130,39 +130,16 @@ def run_pipeline(name: str, work: Path, device: str, reanalyze: bool, log, verbo
 
 # ----------------------------------------------------------------------- f0 level (CP-M0)
 def trackers_available(names):
-    out = []
-    for n in names:
-        if n == "fcpe":
-            try:
-                import torchfcpe  # noqa: F401
-                out.append(n)
-            except Exception:  # noqa: BLE001
-                pass
-        elif MEL.tracker_version(n):
-            out.append(n)
-    return out
+    return [n for n in names if MEL.tracker_version(n)]
 
 
 def run_tracker(path: Path, name: str, device: str = "cpu") -> tuple[MEL.F0, float]:
+    """One tracker on a file (melody.track_array; FCPE runs on the CPU there). Seconds exclude loading."""
     from autostrum.audio import load_audio
 
     y, _ = load_audio(path, sr=MEL.SR_TRACK, mono=True)
     t0 = time.time()
-    if name == "fcpe":  # only when torchfcpe is installed (not a dependency; untested here)
-        import torch
-        from torchfcpe import spawn_bundled_infer_model
-
-        model = spawn_bundled_infer_model(device=device)
-        x = torch.from_numpy(y).float()[None, :, None].to(device)
-        n = len(y) // 256
-        f = model.infer(x, sr=MEL.SR_TRACK, decoder_mode="local_argmax", threshold=0.006, f0_min=MEL.FMIN,
-                        f0_max=MEL.FMAX, interp_uv=False, output_interp_target_length=n)
-        hz = f.squeeze().cpu().numpy()
-        t = np.arange(len(hz)) * MEL.HOP
-        rms = np.array([np.sqrt(np.mean(y[max(0, i * 256 - 256):i * 256 + 256] ** 2) + 1e-12) for i in range(len(hz))])
-        f0 = MEL.F0(t, hz, (hz > 0).astype(float), 20 * np.log10(rms), "fcpe", "torchfcpe")
-    else:
-        f0 = MEL.track_array(y, name)
+    f0 = MEL.track_array(y, name)
     return f0, time.time() - t0
 
 
@@ -334,7 +311,7 @@ def main(argv=None):
                         f"  octave {pct(r['octave'])}  recall {pct(r['recall'])}  FA {pct(r['false_alarm'])}  {sec:.1f} s")
         if "notes" in levels:
             variants = [("", tl)] + ([("jitter50", truth_timeline(truth, jitter=0.05))] if level == "L1" else [])
-            for tn in [t for t in trk if t != "fcpe"]:
+            for tn in trk:
                 for var, tlx in variants:
                     if var and tn != "swiftf0":
                         continue

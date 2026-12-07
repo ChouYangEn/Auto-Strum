@@ -14,6 +14,7 @@ no model, a few seconds (one short synthetic wav goes through the real tracker f
 - MIDI: format 1, the tempo map puts every note at its melody time (< 1 ms), pre-roll and pickups,
   time-signature changes, byte-identical output;
 - melody.json: the input key, the cache, the failure reasons;
+- every installed tracker (SwiftF0, FCPE, pYIN) on a two-note tone: 16 ms frames, pitch, voicing;
 - the melody test songs' truth (tests/make_test_song.py --song melody --truth-only).
 """
 from __future__ import annotations
@@ -457,6 +458,27 @@ try:
         check("ensure_melody: new vocals (re-analysis) replace the cached f0.npz (Windows: file closed first)", ok4, str(logs4))
 except MEL.MelodyUnavailable as e:
     print(f"SKIP tracker tests: {e}")
+
+# every installed tracker reads a plain sung-like tone (harmonics, two notes with a gap) on the 16 ms grid
+sr = 16000
+tt = np.arange(int(2.0 * sr)) / sr
+fr = np.where(tt < 0.9, 220.0, np.where(tt < 1.1, 0.0, 330.0))
+ph = 2 * np.pi * np.cumsum(fr) / sr
+tone = (0.3 * np.sin(ph) + 0.15 * np.sin(2 * ph) + 0.08 * np.sin(3 * ph)) * (fr > 0)
+tone = (tone + 1e-4 * np.random.default_rng(5).standard_normal(len(tt))).astype(np.float32)
+for trk in ("swiftf0", "fcpe", "pyin"):
+    if not MEL.tracker_version(trk):
+        print(f"SKIP tracker {trk}: not installed")
+        continue
+    f = MEL.track_array(tone, trk)
+    v, m = f.voiced(), f.midi()
+    a = (f.t > 0.2) & (f.t < 0.8)
+    b = (f.t > 1.3) & (f.t < 1.9)
+    gap = (f.t > 0.95) & (f.t < 1.05)
+    check(f"tracker {trk}: 16 ms frames, A3 then E4, unvoiced gap",
+          abs(f.t[1] - f.t[0] - MEL.HOP) < 1e-9 and v[a].mean() > 0.9 and v[b].mean() > 0.9 and v[gap].mean() < 0.5
+          and abs(np.median(m[a & v]) - 57) < 0.3 and abs(np.median(m[b & v]) - 64.02) < 0.3,
+          f"voiced {v[a].mean():.2f}/{v[b].mean():.2f}/{v[gap].mean():.2f}, midi {np.median(m[a & v]):.2f}/{np.median(m[b & v]):.2f}")
 
 # ----------------------------------------------------------------------- melody test songs (truth only)
 import make_test_song as M  # noqa: E402
