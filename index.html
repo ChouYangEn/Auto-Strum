@@ -164,6 +164,8 @@ ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .step.locked .lockMsg{display:block}
 .help{color:var(--dim);font-size:13px;margin:0 0 8px}
 .help code{font-size:12px}
+label.chk{display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-size:13px;color:var(--dim)}
+label.chk input{accent-color:var(--hl);width:16px;height:16px;margin:0}
 textarea.lyr{min-height:220px;resize:vertical;line-height:1.6;font-family:var(--font)}
 textarea.ref{min-height:110px;resize:vertical;font-family:var(--mono);font-size:12px}
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
@@ -366,6 +368,7 @@ a.t:hover{text-decoration:underline}
           <ul>
             <li>歌詞沒有段名行（例如直接貼影片說明）時，分析會先自動整理：挑出歌詞、排成演唱順序，存成整理後的歌詞，完成後文字框也會換成整理後的版本，並列出演唱順序與錄音裡沒聽到、已略過的行；想看原文可按「復原原文」。</li>
             <li>一首 4 分鐘的歌：<b>GPU 約 35 秒</b>、<b>只有 CPU 約 2.5 分鐘</b>。</li>
+            <li>分析鈕右邊的 <b>🎸 吉他刷法分析</b>（預設關）會多跑一次吉他分軌、偵測每段刷法，和弦也更準，4 分鐘的歌約多 20 秒；分析過的歌之後再打開，按「補上刷法分析」只會補跑需要的部分。</li>
             <li><b>第一次分析</b>會自動下載約 <b>4.5 GB</b> 模型，視網速可能要十幾分鐘，之後就不用。</li>
             <li>之後只改歌詞再按「重新分析」，只會重跑歌詞對齊，比較快。</li>
           </ul>
@@ -538,7 +541,8 @@ a.t:hover{text-decoration:underline}
           <p class="help">用步驟 2 文字框裡的歌詞分析（會存成 lyrics.txt；沒有段名行時先自動整理成演唱順序）。4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘；第一次會先下載約 4.5 GB 模型。</p>
           <div class="row">
             <button id="anBtn" class="primary">▶ 分析</button>
-            <span class="lab" id="anHint"></span>
+            <span class="lab" id="anHint" hidden></span>
+            <label class="chk" id="strumLab" title="多跑一次吉他分軌：偵測每段刷法，和弦改讀分軌。4 分鐘的歌約多 20 秒（無顯卡約多 1 分鐘）"><input type="checkbox" id="strumChk">🎸 吉他刷法分析（較慢，和弦也更準）</label>
           </div>
           <div class="err" id="anErr"></div>
           <div class="job" id="anJob" hidden><div class="row"><div class="prog"><i></i></div><span class="jobst"></span></div><pre class="log"></pre></div>
@@ -727,8 +731,11 @@ function renderSteps(){
   setStep(5, st[5], tl ? "可以開始" : "");
   $("#s3 .lockMsg").textContent = "先完成步驟 1（下載）。";
   $("#anBtn").disabled = !has || !lyrOk || busy("an") || busy("prep");
-  $("#anBtn").textContent = tl ? "↻ 重新分析" : "▶ 分析";
+  // analyzed without strum and the switch is on now: the button adds it (A1/A2/A4 come from the cache)
+  $("#anBtn").textContent = !tl ? "▶ 分析" : $("#strumChk").checked && !s.has_strum ? "▶ 補上刷法分析" : "↻ 重新分析";
+  $("#strumChk").disabled = busy("an");
   $("#anHint").textContent = !has ? "" : !lyrOk ? "請先在步驟 2 填好歌詞" : "";
+  $("#anHint").hidden = !$("#anHint").textContent;  // an empty one would add a gap before the strum switch
   $("#prepBtn").disabled = !has || !lyrOk || busy("prep") || busy("an");
   $("#descBtn").disabled = !has || busy("prep");
   $("#refBtn").disabled = !tl;
@@ -868,7 +875,7 @@ async function openWorkspace(slug, {scroll = true} = {}){
   $("#ws").hidden = false;
   const h = slug ? "#song=" + encodeURIComponent(slug) : "#new";
   if(location.hash !== h) history.replaceState(null, "", h);
-  if(changed){ $("#lyrics").value = ""; lyrCount(); setLang("auto"); }
+  if(changed){ $("#lyrics").value = ""; lyrCount(); setLang("auto"); setStrum(null); }
   renderHead(); renderSteps(); markSelected();
   if(scroll) $("#ws").scrollIntoView({behavior:"smooth", block:"start"});
   if(!slug){ setTimeout(() => $("#url").focus(), 300); return; }
@@ -877,6 +884,7 @@ async function openWorkspace(slug, {scroll = true} = {}){
   if(changed){
     $("#lyrics").value = s.lyrics || ""; lyrCount();
     setLang(s.lang || "auto");
+    setStrum(s);
     if(s.reference) renderRefSummary(s.reference);
     if(s.timeline && s.has_reference) loadCompare();
     resumeJobs(s);
@@ -1034,6 +1042,18 @@ $("#prepBtn").onclick = async () => {
 };
 
 /* ---- step 3: analyze */
+/* switch 「吉他刷法分析」 (off by default): an analyzed song with strum (has_strum) opens with it on,
+   otherwise it shows the last choice (localStorage) */
+const STRUM_LS = "autostrum.home.strum";
+function setStrum(s){
+  let last = false;
+  try{ last = localStorage.getItem(STRUM_LS) === "1"; }catch(e){}
+  $("#strumChk").checked = !!(s && s.timeline && s.has_strum) || last;
+}
+$("#strumChk").onchange = () => {
+  try{ localStorage.setItem(STRUM_LS, $("#strumChk").checked ? "1" : "0"); }catch(e){}
+  renderSteps();
+};
 function watchAnalyze(job){
   const slug = W.slug;
   W.jobs.an = pollJob(job, $("#anJob"), async v => {
@@ -1053,7 +1073,7 @@ $("#anBtn").onclick = async () => {
   const lyrics = $("#lyrics").value; $("#anErr").textContent = "";
   if(!lyrics.trim()){ $("#anErr").textContent = "請先在步驟 2 填好歌詞"; return; }
   $("#anBtn").disabled = true;
-  try{ const {job} = await api("/api/analyze", {slug: W.slug, lyrics, lang: $("#lang").value}); W.song.has_lyrics = true; W.song.lang = $("#lang").value; watchAnalyze(job); }
+  try{ const {job} = await api("/api/analyze", {slug: W.slug, lyrics, lang: $("#lang").value, strum: $("#strumChk").checked}); W.song.has_lyrics = true; W.song.lang = $("#lang").value; watchAnalyze(job); }
   catch(e){ $("#anErr").textContent = e.message; renderSteps(); }
 };
 
