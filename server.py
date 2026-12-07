@@ -656,6 +656,10 @@ OPTIONAL_BACKEND_RE = re.compile(r"(beat|chord) backend (\w+) unavailable: Modul
 # analyze.py's lines when the htdemucs_6s separation (A3 chord stems, A5 strum) fails; with the model not downloaded
 # yet that is a failed download (offline): analyze_job shows one plain sentence instead of e.g. a urllib error
 STEMS6_FAILED_RE = re.compile(r"(htdemucs_6s separation failed|strum analysis failed): ")
+# ... and the downloaders' own noise meanwhile (server log only): huggingface_hub's retry warnings, hf_xet's hint,
+# torch.hub's line when demucs falls back to Meta's server after Hugging Face failed
+DOWNLOAD_NOISE_RE = re.compile(r"thrown while requesting \w+ https?://huggingface\.co/|^Retrying in \d+s \[Retry \d+/\d+\]"
+                               r"|hf_xet|Xet Storage|^Downloading: \"https://dl\.fbaipublicfiles\.com/")
 
 
 def arranged_result(job: dict, line: str) -> bool:
@@ -755,9 +759,9 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto", strum: bool = 
             if m:
                 server_log(f"[job {job['id']}] {part}")
                 part = f"（選用的 {m.group(3)} 沒有安裝，{'節拍' if m.group(1) == 'beat' else '和弦'}改用其他方法；這不是錯誤）"
-            elif m6 and ("hf_xet" in part or "Xet Storage" in part):
+            elif m6 and DOWNLOAD_NOISE_RE.search(part):
                 server_log(f"[job {job['id']}] {part}")
-                return  # huggingface_hub's hint to install hf_xet while downloading: plain HTTP is fine
+                return  # retries / fallbacks while downloading the model: the outcome is said below (or not needed)
             elif m6 and STEMS6_FAILED_RE.match(part):
                 server_log(f"[job {job['id']}] {part}")
                 if SETUP.strum_model_missing() is None:

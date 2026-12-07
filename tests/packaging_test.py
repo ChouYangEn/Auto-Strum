@@ -539,7 +539,12 @@ def strum_job(lines, strum=True):
     return list(jb["log"]), srv_log
 
 
-OFFLINE = ["[A3] chords", "htdemucs_6s separation failed: URLError: <urlopen error [Errno 11001] getaddrinfo failed>",
+HF_RETRY = ("'(MaxRetryError('HTTPSConnectionPool(host=\\'huggingface.co\\', port=443): Max retries exceeded with url: "
+            "/adefossez/HTDemucs-6s/resolve/main/htdemucs_6s.yaml (Caused by ProxyError(...)))'), '(Request ID: x)')' thrown "
+            "while requesting HEAD https://huggingface.co/adefossez/HTDemucs-6s/resolve/main/htdemucs_6s.yaml")
+OFFLINE = ["[A3] chords", HF_RETRY, "Retrying in 1s [Retry 1/5].", HF_RETRY, "Retrying in 2s [Retry 2/5].",
+           'Downloading: "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th" to C:\\x\\5c90dfd2.th',
+           "htdemucs_6s separation failed: URLError: <urlopen error [Errno 11001] getaddrinfo failed>",
            "chord source: no_vocals (error)", "[A5] strum analysis (htdemucs_6s guitar stem)",
            "strum analysis failed: URLError: <urlopen error [Errno 11001] getaddrinfo failed>",
            "sections: 0/3 with a detected pattern, the rest use D-DU-UDU", "done: x"]
@@ -550,6 +555,9 @@ check("strum on, htdemucs_6s not downloaded: the job log says it is downloaded f
 check("offline: one plain sentence instead of the urllib errors (they go to the server log), the rest goes on",
       sum("沒辦法下載吉他分軌模型" in x for x in jl) == 1 and not any("URLError" in x for x in jl)
       and sum("URLError" in x for x in sl) == 2 and any(x.startswith("done:") for x in jl), " | ".join(jl))
+check("offline: huggingface_hub's retry warnings and torch.hub's fallback line only in the server log",
+      not any("MaxRetryError" in x or x.startswith(("Retrying in", "Downloading:")) for x in jl)
+      and sum("MaxRetryError" in x for x in sl) == 2 and any("dl.fbaipublicfiles.com" in x for x in sl), " | ".join(jl))
 jl, _ = strum_job(["[A3] chords", "done: x"], strum=False)
 check("strum off: nothing said about the guitar-stem model", not any("吉他分軌模型" in x for x in jl), " | ".join(jl))
 fake_present("htdemucs_6s")
