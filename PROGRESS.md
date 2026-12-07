@@ -39,7 +39,7 @@
 | 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | （已移除） | Opus xhigh | 已合併（c8adf28）；M-L1、M-L2 乾聲過門檻，殘響版未達（限制） | 2026-12-07 | |
 | 第三輪：FCPE 追蹤器比較（殘響退路） | `core/melody-fcpe` | （已移除） | Opus xhigh | 已合併（6b6065f）；不換：殘響 RPA 87.9→84.1、和聲 74.9→64.5，只留 `--tracker fcpe` 選用 | 2026-12-07 | |
 | 第三輪：主旋律／鋼琴譜匯出（左手三難度、OSMD vendor、exporters/score.py） | `feat/melody-export` | （已移除） | Opus xhigh | 已合併（ff92125）；樂譜分頁主列表只多兩列 PDF | 2026-12-07 | |
-| 第三輪：安裝包補依賴（swift-f0／OSMD 授權、htdemucs_6s 改選用下載、自檔加旋律模組、重建冒煙） | `hotfix/packaging-round3` | `../chord_catcher-packaging-r3` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 第三輪：安裝包補依賴（swift-f0／OSMD 授權、htdemucs_6s 改選用下載、自檢加旋律模組、重建冒煙） | `hotfix/packaging-round3` | （已移除） | Opus xhigh | 已合併（e5304a5）；CPU 117／GPU 126 PASS，安裝檔 16.0 MB | 2026-12-07 | |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |
@@ -86,6 +86,8 @@
 
 - 刷法真歌標註（CP4）。
 
+- 安裝包（2026-12-07 第三輪後的新安裝檔）：`scratchpad\packaging\dist9\AutoStrum-Setup-0.1.0.exe`（重建用 `packaging/build.ps1`），請在你實測失敗的那台重裝一次；仍失敗請把小視窗「開啟記錄檔」的 `launcher.log`／`setup.log`／`server.log` 與設定頁自我檢查的結果給我。MuseScore 開 MusicXML 是否無警告也需人工確認。
+- 第三輪小尾巴（不擋發版）：demucs 從 Hugging Face 失敗改走 Meta 伺服器時模型會落在 TORCH_HOME，設定頁的「已下載」判定不認得（很少見）；離線開刷法分析時 A3、A5 各試一次下載多等約 78 秒（要在 analyze.py 讓 A5 沿用 A3 的失敗結果）。
 - 第三輪人工驗收（CP-人工，2026-12-07）：(1) 不確定和弦的灰藍 `#8fa3b8`＋點線觀感；**上刷箭頭原色 `#9fb6c9` 與灰藍很接近，推測段落的上刷幾乎看不出差別**，要不要換色；(2) 練習視圖目前不標示不確定和弦（屬放映模式），要標改一行；(3) 刷法開關文案；(4) 主旋律低信心門檻：真歌約 45% 的音是灰色，請抽聽 2–3 首「原曲＋MIDI」校正；(5) 和弦信心的真歌參考解答只有《主我神》一首，建議再補 2–3 首。
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 

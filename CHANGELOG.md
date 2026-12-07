@@ -31,6 +31,9 @@
   關於／授權頁 `about.html`（版本、模型、第三方授權彙整自 `requirements.lock.txt` 全部套件與 `vendor/`、檢查更新）；解除安裝保留曲庫。
   `autostrum/setup_api.py`、`tools/fetch_models.py`、`packaging/`（`build.ps1`、`autostrum.iss`、`make_requirements.py`、`make_notices.py`、`smoke_test.ps1`）、
   `/api/setup/*`、`/api/about*`、`POST /api/quit`；`tests/packaging_test.py`、`tests/setup_e2e.py`；文件 `docs/packaging.md`
+- 安裝包跟上第三輪：swift-f0 照 lock 進 requirements-analysis（含雜湊）與 THIRD-PARTY-NOTICES；安裝檔帶 `vendor/opensheetmusicdisplay/`，NOTICES 多 OSMD（BSD-3，含 VexFlow 等 MIT 全文）一節，vendor 檔與 VERSION.txt 的 sha256 不符時建置失敗；
+  **htdemucs_6s 改成選用**：設定頁「吉他刷法分析模型（約 52 MB）」預設不勾、「模型齊全」不算它，第一次打開刷法分析時記錄先說明再自動下載，離線時只寫一行說明、這次不做刷法分析、其餘照常完成；
+  自我檢查加 import swift_f0、主旋律／樂譜模組、SwiftF0 正弦波實跑、vendor 完整性（torchfcpe 沒裝列「略過」）；冒煙測試 `-Full` 另跑開刷法的分析與主旋律譜 PDF／MusicXML 匯出
 - `tools/prepare_lyrics.py --asr-model large-v3|medium`（預設不變）；安裝版「整理歌詞」與「分析」都用設定頁選的 Whisper 大小，無顯卡機器不再多抓 large-v3
 - 曲庫卡片、工作區標題列與歌譜頁曲庫清單顯示 YouTube 縮圖（下載時存 `library/<slug>/thumb.jpg`，同一首歌的不同版本一眼能分；舊歌在工作區點 ♪ 補抓）；`/api/library`、`/api/song` 的 `thumb`；`tests/thumb_test.py`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；

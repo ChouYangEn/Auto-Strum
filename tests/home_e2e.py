@@ -202,7 +202,9 @@ SPY_ANALYZE = """window.__an = []; const real = window.__realFetch = window.fetc
     window.fetch = (u, o) => { if(String(u) === '/api/analyze') __an.push(JSON.parse(o.body)); return real(u, o); };"""
 # boxes of the workspace and the library: the strum switch (last in the analyze button's row) must not move any of them
 GEO = """return ['#ws','#s1','#s2','#s3','#s4','#s5','#anBtn','#anHint','#anErr','#library'].map(s => {
-    const r = document.querySelector(s).getBoundingClientRect(); return [s, r.left, r.top, r.width, r.height]; })"""
+    const r = document.querySelector(s).getBoundingClientRect();
+    return [s, r.left + window.scrollX, r.top + window.scrollY, r.width, r.height]; })"""  # page coordinates: the
+# workspace's smooth scroll may still be running between the two measurements (a 5-7 px flake otherwise)
 
 
 try:
