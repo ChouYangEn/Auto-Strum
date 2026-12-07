@@ -271,8 +271,36 @@ assert not score.check_measures(xml, tl)             # 自我檢查（可選）
 - **耗時**（CPU，見「真歌」）：6–7 分鐘的歌第一次約 3–4 秒（讀檔＋重取樣＋SwiftF0 約 3 秒，音符化 < 1 秒），之後讀 f0 快取不到 1 秒；寫譜＋MIDI 約 0.5 秒。只有 pYIN 時每分鐘音訊約 10 秒（`--cross-check` 同）。
 - **OSMD 注意**：和弦在音符中間換時用 `<harmony><offset>`；低信心音符的顏色在 `<note color>` 與 `<notehead color>`；段落名是 `<rehearsal>`；
   整小節休止 `measure="yes"` 只出現在拍數等於拍號的小節；DOCTYPE 指向 W3C 的 DTD 網址（解析器不會去下載）。
-- **鋼琴譜（M2）**：`score.left_hand(tl, difficulty)`、`score.piano_score(tl, mel, difficulty=...)` 介面已定（`DIFFICULTIES = ("easy", "standard", "broken")`），
-  目前丟 `NotImplementedError`；MIDI 的左手軌用 `midi_file(..., extra_tracks=[("Piano LH", 0, [(tick, len, pitch, vel), ...])])`（tick 與 melody.json 同單位）。
+- **鋼琴譜（M2）**：`score.left_hand(tl, difficulty)`、`score.piano_score(tl, mel, difficulty=...)`（`DIFFICULTIES = ("easy", "standard", "broken")`）
+  已在 M2 實作，見下一節；MIDI 的左手軌用 `midi_file(..., extra_tracks=[("Piano LH", 0, [(tick, len, pitch, vel), ...])])`（tick 與 melody.json 同單位）。
+
+## 匯出（M2，`feat/melody-export`）
+
+匯出頁「樂譜」分頁的實驗格式（`autostrum/exporters/score.py`，細節、排版流程與限制見 [export.md](export.md)「五線譜」）：主旋律譜與鋼琴譜的
+PDF（主列表）與 PNG／HTML（進階；OpenSheetMusicDisplay 在系統 Edge／Chrome 排成 SVG，再組成沒有 script 的靜態頁），進階另有 MusicXML、MIDI。
+選項：難度（鋼琴）、調（`transpose`，旋律與和弦一起移；沒有 Capo）、歌詞、和弦記號、頁尾版權文字。沒有 `_work/vocals.wav` → 「需要重新分析」。
+
+**鋼琴譜**（`score.piano_score`）：一個 part 兩行譜（高音／低音譜號），右手＝主旋律（中位音高低於 C4 時整體高八度，`rh_octave_shift`，目標 C4–E5），
+和弦記號、段落、速度在右手上方，歌詞在右手下方。左手（`score.left_hand`，依匯出用的 timeline 和弦，已移調）：
+
+| 難度 | 左手 | C → G/B（4/4）的例子 |
+|---|---|---|
+| 簡易 `easy` | 每小節、每個和弦彈根音（slash 和弦彈低音），音域 A1–G#2；整小節全音符、半小節二分音符 | C2 ｜ B1 |
+| 標準 `standard` | 第一拍根音＋五度（slash 和弦：低音八度），再接柱式和弦（最近轉位、C3–C4；七和弦保留七音、sus 照寫）；一拍的和弦只彈低音 | C2–G2、C3-E3-G3 ｜ B1–B2、B2-D3-G3（轉位依前一個和弦） |
+| 分解 `broken` | 8 分音符 1-5-8-5，每半小節重起一組（半小節換和弦時各彈一組）；七和弦 1-5-8-♭7（maj7 用大七度）、sus 和弦第四個音用八度上的 sus 音；每半小節一組連桿 | C2 G2 C3 G2 … ｜ B1 D2 G2 D2 … |
+
+`N` 段左手休止（整小節時寫整小節休止）。音名依和弦名稱拼寫（Bb 和弦寫 B♭、D、F；D/F# 的低音 F#），不是依調號推。
+MIDI（`score.piano_midi`）＝旋律軌（照右手的八度）＋「Piano LH」軌（channel 2）。
+
+**CP-M2**（兩首真歌的複本，本機 Edge；第一次＝刪掉 melody.json 與 f0.npz 後）：
+
+| 歌 | 長度 | 小節 | 主旋律譜 PDF | 鋼琴譜 PDF 簡易／標準／分解 | 主旋律譜 PNG | 耗時 |
+|---|---|---|---|---|---|---|
+| `XSAaHiiiizw` | 6.5 分 | 119 | 3 頁 | 5／5／6 頁 | 1588×5805 px | 第一次 7.3 s（含旋律推測）；之後 PDF 1.8–2.2 s、PNG 2.8 s |
+| `dh_JyCY6-60` | 7.4 分 | 124 | 6 頁 | 9／9／10 頁 | 1588×11330 px | 第一次 10.4 s；之後 PDF 2.3–2.8 s、PNG 4.5 s |
+
+兩首的 MusicXML（主旋律譜＋三種鋼琴譜，共 8 份）自己的時值檢查與 music21 解析都全對（鋼琴譜 2 個 PartStaff，每小節時值等於該小節拍數）。
+頁數裡的空間多半是器樂段（只有和弦記號的休止小節；主旋律譜裡沒有換和弦的連續休止會被 OSMD 合併成多小節休止）。
 
 ## 測試
 

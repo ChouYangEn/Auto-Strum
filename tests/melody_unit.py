@@ -15,7 +15,10 @@ no model, a few seconds (one short synthetic wav goes through the real tracker f
   time-signature changes, byte-identical output;
 - melody.json: the input key, the cache, the failure reasons;
 - every installed tracker (SwiftF0, FCPE, pYIN) on a two-note tone: 16 ms frames, pitch, voicing;
-- the melody test songs' truth (tests/make_test_song.py --song melody --truth-only).
+- the melody test songs' truth (tests/make_test_song.py --song melody --truth-only);
+- piano score (M2): chord segments, the three left hands (registers, patterns, sevenths, sus, slash
+  basses, N bars, spelling from the chord name), the right hand's octave, every measure of both staves
+  (own check + music21: two staves, pitches of both hands), the piano MIDI's left-hand track.
 """
 from __future__ import annotations
 
@@ -362,11 +365,7 @@ xml_low = SC.lead_sheet(tl_h, mel_h, transpose=-15)
 check("a low voice gets the treble 8vb clef", "<clef-octave-change>-1</clef-octave-change>" in xml_low)
 check("no lyrics / no chords options", "<lyric" not in SC.lead_sheet(tl_h, mel_h, lyrics=False)
       and "<harmony" not in SC.lead_sheet(tl_h, mel_h, chords=False))
-try:
-    SC.piano_score(tl_h, mel_h, difficulty="easy")
-    check("piano score is M2 (interface only)", False)
-except NotImplementedError:
-    check("piano score is M2 (interface only)", True)
+# (the piano score of M2 is tested at the end of the file)
 
 # ----------------------------------------------------------------------- MIDI
 for name, tl_, mel in (("transcribed", tl, res), ("hand (pickup, 2/4 bar)", tl_h, mel_h)):
@@ -507,6 +506,145 @@ check("melody songs: the low voice is an octave down", [n["midi"] for c in tr["m
       == [n["midi"] - 12 for c in t1["melody"] for n in c["notes"]])
 check("melody songs: words are the lyric lines' characters", all(
     "".join(w["text"] for w in ln["words"]) == ln["line"] for ln in t1["lyrics"]))
+
+# ----------------------------------------------------------------------- piano score (M2)
+check("chord_segments: pickup, a chord changing on beat 2, a 2-beat bar", SC.chord_segments(tl_h) == [
+    (0, 0, 12, "F"), (1, 0, 48, "Bb"), (2, 0, 12, "Gm"), (2, 12, 48, "F/A"), (3, 0, 24, "Eb/G"), (4, 0, 48, "Bb")],
+    str(SC.chord_segments(tl_h)))
+bars_c = make_bars(3, bpm=80, chords=[["C", (2, "C")], [(2, "G")], "N"])
+check("chord_segments: a bar without a chord on beat 1 continues the last one; repeats merge; N is None",
+      SC.chord_segments({"bars": bars_c}) == [(0, 0, 48, "C"), (1, 0, 24, "C"), (1, 24, 48, "G"), (2, 0, 48, None)],
+      str(SC.chord_segments({"bars": bars_c})))
+
+
+def lh_in_bars(tl_, lh):
+    ms_ = SC.measures(tl_)
+    prev = 0
+    for ev in lh:
+        m = ms_[ev["bar"]]
+        if not (m["tick0"] <= ev["tick"] and ev["tick"] + ev["len"] <= m["tick0"] + m["beats"] * 12 and ev["tick"] >= prev
+                and ev["len"] > 0 and ev["pitches"] == sorted(ev["pitches"]) and len(ev["spell"]) == len(ev["pitches"])):
+            return False
+        prev = ev["tick"] + ev["len"]
+    return True
+
+
+def spelled_midi(sp):
+    nat = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+    return (sp[2] + 1) * 12 + nat[sp[0]] + sp[1]
+
+
+# sevenths, sus, a slash chord, an N bar, a key with sharps
+bars_7 = make_bars(5, bpm=96, chords=["G7", ["Cmaj7", (2, "Am7")], "Dsus4", "N", "D/F#"])
+tl_7 = {"title": "sevenths", "time_signature": 4, "tempo": 96, "key": "G", "bars": bars_7}
+mel_7 = hand_mel(bars_7, [("a", 67, 0, 24), ("b", 71, 24, 24), ("c", 74, 48, 48), ("d", 72, 96, 24, True),
+                          ("e", 71, 120, 12), ("f", 69, 132, 12), ("g", 67, 192, 48)])
+for name, tl_, mel in (("transcribed", tl, res), ("hand (Bb, pickup, 2/4 bar)", tl_h, mel_h), ("sevenths / sus / N", tl_7, mel_7)):
+    for d in SC.DIFFICULTIES:
+        lh = SC.left_hand(tl_, d)
+        check(f"left hand {d} / {name}: events inside their bars, in order, spelled", lh and lh_in_bars(tl_, lh))
+        check(f"left hand {d} / {name}: every spelling is the right pitch",
+              all(spelled_midi(sp) == p for ev in lh for p, sp in zip(ev["pitches"], ev["spell"])))
+        xml = SC.piano_score(tl_, mel, difficulty=d)
+        probs = SC.check_measures(xml, tl_)
+        check(f"piano score {d} / {name}: every measure of both staves adds up (own check)", not probs, "; ".join(probs[:3]))
+        if HAVE_M21:
+            import music21
+
+            s = music21.converter.parse(xml, format="musicxml")
+            ps = list(s.parts)
+            bars_ = SC.measures(tl_)
+            ok = len(ps) == 2
+            for p in ps:
+                ms_ = list(p.getElementsByClass("Measure"))
+                ok &= len(ms_) == len(bars_) and all(abs(float(sum(n.duration.quarterLength for n in m.notesAndRests)) - b["beats"]) < 1e-9
+                                                     for m, b in zip(ms_, bars_))
+            check(f"piano score {d} / {name}: music21 reads two staves, every measure the length of its bar", ok)
+            shift = SC.rh_octave_shift(mel)
+            heads = [n for n in ps[0].recurse().getElementsByClass("Note") if not (n.tie and n.tie.type in ("stop", "continue"))]
+            check(f"piano score {d} / {name}: right hand = the melody (+ its octave)",
+                  [n.pitch.midi for n in heads] == [n["pitch"] + shift for n in sorted(mel["notes"], key=lambda n: n["tick"])])
+            got_lh = []
+            for el in ps[1].recurse().notes:
+                if el.tie and el.tie.type in ("stop", "continue"):
+                    continue
+                got_lh.append(sorted(p.midi for p in el.pitches))
+            check(f"piano score {d} / {name}: left hand = left_hand() (chords, ties joined)", got_lh == [ev["pitches"] for ev in lh],
+                  f"{got_lh[:6]} vs {[ev['pitches'] for ev in lh][:6]}")
+            clefs = [c.sign for c in ps[1].recurse().getElementsByClass("Clef")]
+            check(f"piano score {d} / {name}: bass clef on the left hand", clefs[:1] == ["F"], str(clefs))
+
+lh_e = SC.left_hand(tl_h, "easy")
+check("left hand easy: one root / slash bass per chord, A1..G#2, whole bar or chord length",
+      [(ev["pitches"], ev["len"]) for ev in lh_e] == [([41], 12), ([34], 48), ([43], 12), ([33], 36), ([43], 24), ([34], 48)],
+      str([(ev["pitches"], ev["len"]) for ev in lh_e]))
+check("left hand: spelled from the chord name (Bb1 in Bb major, the slash bass A of F/A)",
+      lh_e[1]["spell"] == [("B", -1, 1)] and lh_e[3]["spell"] == [("A", 0, 1)])
+lh_s = SC.left_hand(tl_h, "standard")
+blocks = [ev for ev in lh_s if len(ev["pitches"]) >= 3]
+check("left hand standard: root + fifth on the first beat, the bass of a slash chord in octaves",
+      lh_s[1]["pitches"] == [34, 41] and lh_s[1]["len"] == 24 and [ev["pitches"] for ev in lh_s if ev["chord"] == "F/A"][0] == [33, 45])
+
+
+def chord_tones(label):
+    r, q, _ = SC.parse_chord(label)
+    return {(r + i) % 12 for i in SC.QUALITIES[q]}
+
+
+check("left hand standard: block chords inside C3..C4, chord tones only",
+      blocks and all(48 <= p <= 60 for ev in blocks for p in ev["pitches"])
+      and all({p % 12 for p in ev["pitches"]} <= chord_tones(ev["chord"]) for ev in blocks),
+      str([ev["pitches"] for ev in blocks]))
+check("left hand standard: a 1-beat chord gets only the bass, a 3-beat one bass + a half-note block",
+      [ev["len"] for ev in lh_s if ev["chord"] == "Gm"] == [12] and [ev["len"] for ev in lh_s if ev["chord"] == "F/A"] == [12, 24])
+moves = [sum(min(abs(p - q) for q in a["pitches"]) for p in b["pitches"]) for a, b in zip(blocks, blocks[1:])]
+check("left hand standard: nearest inversion (block chords move little)", max(moves) <= 8, str(moves))
+lh_7s = SC.left_hand(tl_7, "standard")
+b7 = {ev["chord"]: ev["pitches"] for ev in lh_7s if len(ev["pitches"]) >= 3}
+check("left hand standard: sevenths keep the seventh, sus chords as written",
+      5 in {p % 12 for p in b7["G7"]} and 11 in {p % 12 for p in b7["Cmaj7"]} and 7 in {p % 12 for p in b7["Am7"]}
+      and {p % 12 for p in b7["Dsus4"]} == {2, 7, 9}, str(b7))
+check("left hand: an N bar is a rest (no event; whole-measure rest on staff 2)", not [ev for ev in lh_7s if ev["bar"] == 3]
+      and '<rest measure="yes"/><duration>48</duration><voice>5</voice><staff>2</staff>' in SC.piano_score(tl_7, mel_7, difficulty="standard"))
+check("left hand: D/F# spells its bass F#", [ev["spell"][0] for ev in lh_7s if ev["chord"] == "D/F#"][0] == ("F", 1, 2))
+lh_b = SC.left_hand(tl_7, "broken")
+pat = {c: [ev["pitches"][0] for ev in lh_b if ev["chord"] == c][:4] for c in ("G7", "Cmaj7", "Dsus4", "D/F#")}
+check("left hand broken: eighths 1-5-8-5 (seventh: 1-5-8-b7 / maj7, sus: the sus tone above the octave, slash: bass 5 8 5)",
+      all(ev["len"] == 6 for ev in lh_b) and pat == {"G7": [43, 50, 55, 53], "Cmaj7": [36, 43, 48, 47],
+                                                      "Dsus4": [38, 45, 50, 55], "D/F#": [42, 45, 50, 45]}, str(pat))
+check("left hand broken: a half-bar chord plays one group", [ev["pitches"][0] for ev in lh_b if ev["chord"] == "Am7"] == [33, 40, 45, 43])
+xml_b = SC.piano_score(tl_7, mel_7, difficulty="broken")
+check("left hand broken: eighths beamed per half bar", xml_b.count('<beam number="1">begin</beam>') == xml_b.count('<beam number="1">end</beam>')
+      == sum(1 for ev in lh_b if (ev["tick"] % 24) == 0))
+check("right hand: the melody's median goes into C4..E5 by octaves", SC.rh_octave_shift(mel_h) == 0
+      and SC.rh_octave_shift(mel_h, -15) == 12 and SC.rh_octave_shift({"notes": [{"pitch": 84}] * 3}) == -12
+      and SC.rh_octave_shift({"notes": []}) == 0)
+xml_p = SC.piano_score(tl_h, mel_h, difficulty="standard", subtitle="鋼琴譜・調 Bb", rights="CCLI 1 & 2")
+check("piano score: <staves>2</staves>, treble + bass clef, chord symbols and marks on staff 1, subtitle / rights",
+      "<staves>2</staves>" in xml_p and '<clef number="2"><sign>F</sign><line>4</line></clef>' in xml_p
+      and "<staff>1</staff></harmony>" in xml_p and "<credit-type>subtitle</credit-type>" in xml_p
+      and "<rights>CCLI 1 &amp; 2</rights>" in xml_p and "<backup>" in xml_p)
+check("piano score: deterministic; lead sheet unchanged by the new arguments' defaults",
+      SC.piano_score(tl_h, mel_h, difficulty="standard", subtitle="鋼琴譜・調 Bb", rights="CCLI 1 & 2") == xml_p
+      and SC.lead_sheet(tl_h, mel_h) == xml_h and "<credit" not in xml_h and "<rights>" not in xml_h)
+try:
+    SC.left_hand(tl_h, "hard")
+    check("left hand: unknown difficulty -> ValueError", False)
+except ValueError:
+    check("left hand: unknown difficulty -> ValueError", True)
+for d in SC.DIFFICULTIES:
+    data = SC.piano_midi(tl_h, mel_h, difficulty=d)
+    rd = SC.read_midi(data)
+    lh = SC.left_hand(tl_h, d)
+    Bx = MEL.Beats(tl_h["bars"])
+    lhn = sorted((n for n in rd["notes"] if n[0] == 2), key=lambda n: (n[1], n[3]))
+    want_lh = sorted(((Bx.time(ev["tick"]), Bx.time(ev["tick"] + ev["len"]), p) for ev in lh for p in ev["pitches"]),
+                     key=lambda x: (x[0], x[2]))
+    err = max((max(abs(a[1] - b[0]), abs(a[2] - b[1])) for a, b in zip(lhn, want_lh)), default=1)
+    check(f"piano MIDI {d}: left-hand track = left_hand() at its beat times (< 1 ms), melody track as the right hand",
+          len(lhn) == len(want_lh) and [a[3] for a in lhn] == [b[2] for b in want_lh] and err < 1e-3
+          and [n[3] for n in rd["notes"] if n[0] == 1] == [n["pitch"] + SC.rh_octave_shift(mel_h) for n in mel_h["notes"]],
+          f"{len(lhn)} vs {len(want_lh)}, err {err}")
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

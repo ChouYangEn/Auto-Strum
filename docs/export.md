@@ -27,12 +27,13 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/ex
 | `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
 | `autostrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
 | `autostrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字；有和弦信心的歌另有「標示不確定的和弦」（見下方） |
-| `autostrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML |
+| `autostrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML。`dump_dom` 取回頁面跑完 script 後的 DOM（五線譜排版用，見下方「五線譜」） |
 | `autostrum/exporters/lyrics.py` | `openlyrics`（`with_chords=none\|openlp\|standard`：openlp＝`<chord name/>` 標 0.8，OpenLP 只讀這種；standard＝0.9 的 root/structure/bass；預設不含和弦，FreeShow 不解析和弦）、`srt`（`split=line\|phrase`、`hold`） |
 | `autostrum/exporters/pptx.py` | PowerPoint：16:9、`per_page` 1–4（預設 2）、`font_size`（0＝自動）、`theme=black\|white`、`title_slide`、`labels=none\|corner\|slide`、`blank`、`footer`；微軟正黑體、純靜態 |
 | `autostrum/exporters/_ffmpeg.py` | ffmpeg 執行檔（imageio-ffmpeg）、編碼器偵測（沒有 libx264 改用 h264_mf）、`probe`、`run_ffmpeg`（-progress 進度） |
 | `autostrum/exporters/media.py` | `mp3_stems`（伴奏／人聲，選項 `content=instrumental\|vocals`，缺哪一軌就停用那個值）、`mp4` 字幕影片（`size=1080\|720`、`bg=dark\|black\|light`、`audio=original\|instrumental`；預覽圖在 `<slug>_export/preview/`，保留最新 12 張） |
 | `autostrum/exporters/youtube_video.py` | `mp4_video` 原影片（`quality=720\|1080`，不放進 ZIP）；沿用 server 的 yt-dlp 安全設定與 LIMITS，只下載 meta.json 記錄的影片 id |
+| `autostrum/exporters/score.py`、`_score_render.py` | 五線譜（實驗）：主旋律譜與鋼琴譜的 PDF／PNG／HTML，進階的 MusicXML、MIDI；排版用 `vendor/opensheetmusicdisplay`（見下方「五線譜」） |
 
 ## 新增一種格式
 
@@ -165,6 +166,72 @@ EXPORTERS = [
 - job 格式的結果放在 `<library>/<slug>/<slug>_export/`，檔名含「格式＋選項＋音檔／timeline／歌詞的修改時間＋歌名」的雜湊：任何輸入改變就會重新產生；每首歌保留最新 24 個檔，可整個資料夾刪除。
 - 曲庫位置見 `autostrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
 
+## 五線譜：主旋律譜與鋼琴譜（實驗）
+
+`autostrum/exporters/score.py`。旋律來自分析時分離的人聲（[melody.md](melody.md)：`melody.ensure_melody`，第一次幾秒、之後讀
+`<slug>.melody.json`），譜由 `autostrum/score.py` 寫成 MusicXML；PDF／PNG／HTML 再用 OpenSheetMusicDisplay 排成五線譜。
+都在「樂譜」分頁、排在 `.mst` 之後（分頁預設仍是 PDF 歌譜）。主列表只多「主旋律譜 PDF」「鋼琴譜 PDF」兩列（樂譜分頁主列表共 7 列），
+PNG、HTML、MusicXML、MIDI 收在「進階」（`advanced=True`）。`desc` 都以「實驗」開頭；預覽標題列（`info`）寫
+「依歌聲自動推測的草稿，不確定的音符是灰色；請用 MuseScore 開 MusicXML 修改」＋調＋頁數。全部是 `mode="job"`。
+
+| id | 名稱 | 預覽 | 選項 |
+|---|---|---|---|
+| `melody_pdf`（主列表）／`melody_png`／`melody_html`（進階） | 主旋律譜 PDF／PNG／HTML（旋律＋歌詞＋和弦記號） | iframe（PNG 是長圖版） | `transpose`、`lyrics`、`show_chords`、`footer`（PNG 另有 `scale`） |
+| `piano_pdf`（主列表）／`piano_png`／`piano_html`（進階） | 鋼琴譜（右手旋律、左手伴奏） | iframe | `difficulty`（`easy` 簡易／`standard` 標準／`broken` 分解）＋同上 |
+| `musicxml`（進階） | MusicXML 4.0（MuseScore 可開、可再修改） | text | `score`（`lead`／`piano`）、`difficulty`（只在鋼琴譜時顯示）、`transpose`、`lyrics`、`show_chords`、`footer`（寫進 `<rights>`） |
+| `midi`（進階） | SMF format 1，tempo map 照真實拍點，可與原曲同步；鋼琴譜多一條左手軌 | none（一句說明） | `score`、`difficulty`、`transpose` |
+
+- **調**沿用 `transpose`（旋律與和弦一起移，不改音檔；從播放器帶來的 `?transpose=` 也會套上）；**沒有 Capo／指型選項**（鋼琴與旋律和 Capo 無關），
+  所以 `track_keys` 測的「和弦格式」是同時有 `transpose` 與 `capo` 的格式。旋律一律用原調算（快取不因調而變），移調只在寫譜時做。
+- **左手**（`score.left_hand`）：簡易＝每小節／每個和弦彈根音（slash 和弦彈低音，A1–G#2）；標準＝第一拍根音＋五度（slash 和弦低音八度），
+  再接柱式和弦（最近轉位、C3–C4、七和弦保留七音、sus 照寫），一拍的和弦只彈低音；分解＝8 分音符 1-5-8-5，每半小節重起一組。`N` 段休止。
+  右手是主旋律，中位音高低於 C4 時整體高八度。
+- **可用性**（`check`）：沒分析→既有的「分析完成後才能匯出」；沒有 `_work/vocals.wav`（舊的分析或刪過分軌）→「需要重新分析」；
+  timeline 沒有逐字時間（純音樂）→「沒有歌詞時間，無法推測旋律」。上傳的 timeline 照用（旋律以它的逐字時間在分析時的人聲上找）。
+
+### 排版流程（沒有 script 的靜態頁）
+
+匯出頁的預覽是 `default-src 'none'` 的 sandbox iframe，不能跑 JavaScript，所以五線譜**先排好再放進去**（`_score_render.py`）：
+
+```
+score.lead_sheet／piano_score ─► MusicXML（排版版另加第 1 頁的副標：譜名、調、「依歌聲自動推測的草稿」）
+   │  暫存頁 <slug>_export/.tmp-*.html（file://）：<script src=vendor/opensheetmusicdisplay/opensheetmusicdisplay.min.js>
+   │  ＋ JSON 內嵌的 MusicXML（< > 跳脫）＋ 一段排版 script
+   ▼
+系統 Edge／Chrome：headless.dump_dom（--dump-dom、--virtual-time-budget=20000、--log-level=3，暫存 profile、逾時／取消以 PID 結束）
+   │  OSMD：SVG backend、A4 直式分頁（PNG 用不分頁的長圖）、Zoom 0.75、字型微軟正黑體（長歌名自動縮小）、灰色低信心音
+   │  頁面把每頁 SVG（XMLSerializer）JSON → base64 放進 <pre id="osmd-result" data-state=done|error data-n=長度>，刪掉自己的 script
+   ▼
+Python：找標記、核對長度與 base64／JSON（瀏覽器的 stderr 和 DOM 共用輸出，被插進訊息就重試一次，預算 60 秒）
+   │  每頁 SVG 白名單清理：只留 svg／g／path／rect／line／circle／ellipse／polyline／polygon／text／tspan／title／desc／defs，
+   │  去掉 on* 事件、href、含 url()／expression 的 style；小數留兩位；字型改成「微軟正黑體＋_sheet_html 的字型堆疊」
+   ▼
+靜態 HTML（無 script、無外部檔）：每頁一個 A4 方塊（@page A4、margin 0，列印時一頁一張），頁尾左＝頁尾版權文字、右＝頁碼「1 / N」；
+手機上頁面縮到螢幕寬。預覽、HTML 檔、PDF（headless.print_pdf）、PNG（headless.screenshot，寬 794 CSS px，裁掉下方空白）都用這一頁。
+```
+
+- **快取**：排好的頁（SVG 與高度的 JSON）在 `<slug>_export/score/`（鍵＝格式種類、分頁或長圖、影響排版的選項、`song.fingerprint()`、
+  程式碼版本），留最新 16 份；預覽與下載共用，第二次預覽不到 0.1 秒。下載的檔案照一般 job 快取在 `<slug>_export/`，
+  `Exporter.version` 是 score.py、melody.py、grid.py、chordutil.py、sheet.py、這兩個模組與 OSMD 檔的雜湊（改程式就重新產生）。
+- **耗時**（本機 Edge，6–7 分鐘的歌）：第一次（含旋律推測）7–10 秒，之後 PDF 約 2–3 秒、PNG 約 3–5 秒；排版本身不到 1 秒。
+- **找不到瀏覽器**（或 `AUTOSTRUM_BROWSER=none`）：格式照列、可選；預覽與標題列寫「這台電腦找不到 Microsoft Edge 或 Google Chrome，無法自動排版五線譜」，
+  下載按鈕下方的 `fallback`「改用 MusicXML」連到 `/export.html?slug=…&fmt=musicxml`（帶著調）；按下載時工作以同一句話＋「請按下方『改用 MusicXML』…」結束，
+  不是錯誤堆疊。排版失敗（OSMD 讀不了、沒有回傳結果）同樣是一句話。MusicXML、MIDI 不需要瀏覽器。
+- **安全**：`server.py` 的靜態白名單與 CSP 都沒改，`vendor/opensheetmusicdisplay/` 不對外提供（只有匯出工作以 file:// 讀它）；
+  歌名、歌詞以文字節點進 SVG（OSMD 用 DOM API），清理後再序列化，所以 HTML 檔即使在瀏覽器直接開也沒有可執行的內容。
+
+### 限制
+
+- **字型**：OSMD 用微軟正黑體量字寬並排版，所以版面只在 Windows（一定有這個字型）保證正確；在別的系統開 HTML 時會換成字型堆疊裡的替代字型，
+  字寬不同，歌詞可能擠在一起或重疊。PDF／PNG 是在產生它的電腦上排好、印好的，不受影響。
+- **灰色比例**：低信心（信心 < 0.45）的音畫成灰色。門檻是用合成歌定的，兩首真歌約四成五的音是灰色，印出來偏灰；要等使用者抽聽、看實物後再調
+  （[melody.md](melody.md) 的 `LOW_CONF`）。
+- **檔案大小**：五線譜是向量 SVG，靜態頁偏大：主旋律譜約 0.8–2 MB、鋼琴譜 9 頁約 3 MB，預覽的 JSON 也是這個大小；PDF 0.3–1 MB、PNG（2 倍）0.6–1.7 MB。
+  目前預覽與下載都沒有問題；若要再小，可把 SVG 的小數從兩位改成一位。
+- **譜面大小**：OSMD Zoom 0.75（接近一般印刷樂譜的五線間距）；1.0 時頁數約多一倍。
+- **鋼琴左手**：標準難度的柱式和弦「C3–C4」是軟限制，為了少移動偶爾會低到 B2（例如 C 接 G/B）；左手品質直接等於和弦偵測的品質。
+- **版本**：OSMD 3.0.0 是新的主版本（2026-11 發布），用到的 API 都有測試；若之後出問題可退回 2.3.1。排版只在 Edge 158 實測過，Chrome 走同一套旗標但沒有實測。
+
 ## 常用組合（打包清單下方）
 
 定義在 `_service.py` 的 `PRESETS`，**所有格式都已登錄**才會顯示：
@@ -175,7 +242,7 @@ EXPORTERS = [
 | `projection` | 交給放映同工 | `openlyrics` + `txt` + `pptx` |
 | `sing` | 練唱包 | `mp3` + `lrc` + `ass` |
 
-後續軌道請使用這些格式 id：樂譜 `pdf`、`png`、`html`、`chordpro`；歌詞 `openlyrics`、`pptx`、`srt`；音樂 `mp3_stems`（選項 `content`：`instrumental`／`vocals`）、`mp4`。
+後續軌道請使用這些格式 id：樂譜 `pdf`、`png`、`html`、`chordpro`、五線譜 `melody_pdf`／`melody_png`／`melody_html`、`piano_pdf`／`piano_png`／`piano_html`（選項 `difficulty`）、`musicxml`、`midi`（選項 `score`：`lead`／`piano`）；歌詞 `openlyrics`、`pptx`、`srt`；音樂 `mp3_stems`（選項 `content`：`instrumental`／`vocals`）、`mp4`。
 
 ## 測試
 
@@ -184,3 +251,7 @@ python tests/export_test.py [tests/out tests/out_en library]   # 單元：build_
 python tests/export_e2e.py library                               # 瀏覽器 + API（暫存曲庫、埠 8796/8797）
 python tests/export_sheet_test.py [library]                      # 樂譜：html/pdf/png/chordpro；檔尾「unsure chords」＝標示不確定的和弦（選項、標示位置、關閉時逐位元組相同、舊 timeline 與 main 相同、Chrome 灰階點線）
 ```
+
+五線譜：`export_test` 的「staff notation」段（合成唱的歌跑真的追蹤器；有 Edge／Chrome 時另測排版、PDF／PNG／HTML，沒有就 SKIP 那部分）、
+`export_e2e` 的 `track_score`（要 `library/test_song/test_song_work/vocals.wav`，否則 SKIP；另開一台 `AUTOSTRUM_BROWSER=none` 的伺服器在埠 +7）、
+`melody_unit` 檔尾的鋼琴譜段。

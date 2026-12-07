@@ -1,0 +1,17 @@
+套件：opensheetmusicdisplay 3.0.0（npm，瀏覽器用的 build：package/build/opensheetmusicdisplay.min.js）
+來源：https://registry.npmjs.org/opensheetmusicdisplay/-/opensheetmusicdisplay-3.0.0.tgz
+tarball integrity：sha512-aGQUsU2MGEXySz26DlWqAM11U7qdzp8aAZDRt5PJ9LI/793jb81ZPRNDmrybwECYfRnjE7s/I7HqsW4WjbhkBg==（下載後驗證相符）
+tarball sha256：adf4047c510fc7b28de643e347d8749bcd001522729c3b0845886e9c85f57f53
+上游：https://github.com/opensheetmusicdisplay/opensheetmusicdisplay（3.0.0，2026-11-21 發布；npm latest）
+授權：BSD-3-Clause（tarball 的 LICENSE）。bundle 內含 VexFlow 1.2.93（MIT）、JSZip 3.10.2（MIT 或 GPL-3.0 雙授權，依 MIT 使用）、
+      pako、loglevel、typescript-collections、lie、immediate、setImmediate（皆 MIT）；全文見 LICENSE.txt
+      （取自各自 npm 套件的授權檔，下載時一併驗證 integrity）
+取得日期：2026-12-07
+修改：無（opensheetmusicdisplay.min.js 與 opensheetmusicdisplay.min.js.LICENSE.txt 原封不動）
+用途：匯出頁的主旋律譜／鋼琴譜（autostrum/exporters/_score_render.py）：匯出工作讓系統的 Edge／Chrome 以 file://
+      載入它，把 MusicXML 排成 SVG，再組成沒有 script 的靜態頁；server.py 不提供這個資料夾（不在靜態白名單）。
+
+sha256（tests/export_test.py 檢查 repo 內檔案與這裡相符）：
+919b33bdc0e8142dec5f5d1c596535ed654a04447bc9c609f195c5907ddd5454  opensheetmusicdisplay.min.js
+3ea7cd3b635ebe446946e7a1039d671772d2e686f8c1d52aab1c25833a11d06a  opensheetmusicdisplay.min.js.LICENSE.txt
+22a376a9085a4847c6db25e910e8832688f96b21bf034e782143c55fe0a5565a  LICENSE.txt

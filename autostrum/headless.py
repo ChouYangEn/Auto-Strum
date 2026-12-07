@@ -7,6 +7,7 @@ attaches to the user's open browser, and is killed (whole process tree, by PID) 
     exe = find_browser()                         # Path or None
     print_pdf(exe, html_file, out_pdf, run=ctx.run)
     screenshot(exe, html_file, out_png, width=794, height=4000, scale=2, run=ctx.run)
+    dump_dom(exe, html_file, run=ctx.run)        # the DOM after the page's scripts ran (staff notation)
 
 ``AUTOSTRUM_BROWSER`` overrides the search: a path to msedge.exe / chrome.exe; a path that does not
 exist (or "none") means "no browser on this computer" (used by the tests of the fallback).
@@ -121,14 +122,15 @@ def _rm_profile(d: Path):
 
 
 def run_browser(exe: Path, args: list[str], url: str, *, run: Callable | None = None,
-                timeout: float = TIMEOUT) -> list[str]:
-    """Run the browser once with a throwaway profile; returns its output lines.
-    ``run`` is ``ExportContext.run`` (cancel + timeout kill the whole process tree)."""
+                timeout: float = TIMEOUT, keep: int = 300) -> list[str]:
+    """Run the browser once with a throwaway profile; returns its output lines (each cut to ``keep``
+    characters; 0 = whole lines, for dump_dom). ``run`` is ``ExportContext.run`` (cancel + timeout kill
+    the whole process tree)."""
     prof = Path(tempfile.mkdtemp(prefix="autostrum-headless-"))
     lines: list[str] = []
     try:
         (run or _default_run)([str(exe), *BASE_FLAGS, f"--user-data-dir={prof}", *args, url],
-                              timeout=timeout, on_line=lambda s: lines.append(s[:300]))
+                              timeout=timeout, on_line=lambda s: lines.append(s[:keep] if keep else s))
     finally:
         _rm_profile(prof)
     return lines
@@ -160,3 +162,15 @@ def screenshot(exe: Path, html: Path, out: Path, *, width: int, height: int, sca
     lines = run_browser(exe, [f"--window-size={int(width)},{int(height)}", f"--force-device-scale-factor={scale:g}",
                               f"--screenshot={out}"], Path(html).resolve().as_uri(), run=run, timeout=timeout)
     _check_output(out, lines, "PNG", b"\x89PNG")
+
+
+def dump_dom(exe: Path, html: Path, *, run: Callable | None = None, timeout: float = TIMEOUT,
+             budget_ms: int = 20000) -> str:
+    """The DOM of ``html`` (``document.documentElement.outerHTML``) after its scripts ran: ``--dump-dom``
+    once a virtual-time budget is used up, so the page's timers and promises settle first (virtual time
+    runs ahead while the page is idle: a page that finishes at once is dumped at once). The browser's
+    own log is turned down to fatal errors, but its stderr still shares the pipe with the DOM: the page
+    should put its result between markers it can recognise, with a done flag, and the caller check them."""
+    lines = run_browser(exe, ["--log-level=3", f"--virtual-time-budget={int(budget_ms)}", "--dump-dom"],
+                        Path(html).resolve().as_uri(), run=run, timeout=timeout, keep=0)
+    return "\n".join(lines)
