@@ -11,9 +11,11 @@ when a download is requested). The library folder comes from autostrum/paths.py 
 ./library; installed: Documents\\AutoStrum\\library; --library / AUTOSTRUM_LIBRARY override it):
 
     library/<slug>/<slug>.mp3          slug = YouTube video id, or local_<10 hex> for an imported local file
-    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description"
-                                        [,"display_title"]}; local files: "source":"local","filename","tag_title",
-                                        "tag_artist","youtube_match" (description = the file's embedded lyrics)
+    library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description",
+                                        "thumbnail" (yt-dlp's URL) [,"display_title"]}; local files: "source":"local",
+                                        "filename","tag_title","tag_artist","youtube_match" (description = the file's
+                                        embedded lyrics)
+    library/<slug>/thumb.jpg           the video's thumbnail (16:9 JPEG, long side <= 480 px), shown on the library card
     library/<slug>/<slug>.lyrics.txt   written by /api/analyze (analyze.py rewrites it when the lyrics had no
                                         [Section] headers: cleaned + in sung order; the original -> .lyrics.raw.txt)
     library/<slug>/<slug>.timeline.json (+ .lrc/.ass/.mst, <slug>_work/) from analyze.py
@@ -33,12 +35,12 @@ API:
     POST /api/lyrics/prepare {"slug","raw"[,"lang"]} -> {"job": id}   job result = arranged lyrics text (not saved)
     POST /api/reference {"slug","raw"}     -> {"summary","chart"}   saves <slug>.reference.json
     GET  /api/compare/<slug>               -> compare report (cached in <slug>.compare.json)
-    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags ("lyrics","has_raw_lyrics" ...) (+ YouTube
-                                              description, fetched if ?fetch=1)
+    GET  /api/song/<slug>[?fetch=1]        -> meta.json + flags ("lyrics","has_raw_lyrics","thumb" ...) (+ YouTube
+                                              description and thumb.jpg, fetched if missing and ?fetch=1)
     GET  /api/jobs/<id>                    -> {"status","progress","log","slug","error","kind","result"}
     GET  /api/languages                    -> [{"code","name"}] lyrics languages that can be aligned (languages.py)
     GET  /api/limits                       -> {"max_upload","max_duration"}  checked by the page before an upload
-    GET  /api/library                      -> [{"slug","title","duration","audio","timeline","has_lyrics",
+    GET  /api/library                      -> [{"slug","title","duration","audio","timeline","thumb","has_lyrics",
                                                "has_reference","accuracy" (majmin),"accuracy_exact",...}]
     POST /api/song/<slug>/timeline {"timeline"} | {"restore": true}  use a corrected timeline.json (the
                                                analysis result is kept as <slug>.timeline.orig.json) / undo
@@ -62,6 +64,9 @@ Security (a single-user / LAN tool; see docs/api.md):
       application/octet-stream (never a CORS-simple type), Content-Length <= --max-upload, one at a time
     - downloads: single YouTube videos only (youtube extractor), no live streams, --max-duration /
       --max-filesize limits, at most --max-queue jobs; finished jobs are dropped after --job-ttl seconds
+    - thumbnails: only the https://i.ytimg.com/ URLs yt-dlp reports, <= 4 MB, re-encoded by Pillow into the
+      fixed file library/<slug>/thumb.jpg - the one image the static whitelist serves (exact name); the pages
+      only ever show that same-origin file
 """
 from __future__ import annotations
 
@@ -368,6 +373,105 @@ def fetch_info(url: str, check: bool = False) -> dict:
     return info
 
 
+THUMB_NAME = "thumb.jpg"   # library/<slug>/thumb.jpg (fixed name; the only image the static whitelist serves)
+THUMB_MAX = 480            # px: long side of thumb.jpg
+THUMB_FETCH_MAX = 4 << 20  # bytes: a bigger download is not a thumbnail
+THUMB_TRIES = 4            # thumbnail URLs tried at most (yt-dlp lists sizes that may not exist, e.g. maxresdefault)
+THUMB_HOST_RE = re.compile(r"i\d{0,2}\.ytimg\.com")  # YouTube's image host (i.ytimg.com, i9.ytimg.com ...)
+# YouTube's names for the uploader's thumbnail, tried in this order: hqdefault always exists and is 480 px wide (4:3 with
+# the 16:9 picture inside); yt-dlp ranks maxresdefault / hq720 first, but older or SD videos do not have them
+THUMB_PREFER = ("hqdefault", "hq720", "sddefault", "maxresdefault", "mqdefault")
+
+
+def thumb_url_ok(url) -> bool:
+    """A thumbnail URL we may download: https on YouTube's image host only (no user-info / port tricks)."""
+    if not isinstance(url, str) or len(url) > 2000 or re.search(r"[\s\x00-\x1f\\]", url):
+        return False
+    p = urlparse(url)
+    try:
+        port = p.port
+    except ValueError:
+        return False
+    return (p.scheme == "https" and bool(THUMB_HOST_RE.fullmatch(p.hostname or "")) and not p.username
+            and not p.password and port in (None, 443))
+
+
+def thumbnail_urls(info: dict) -> list[str]:
+    """The thumbnail URLs yt-dlp reported for a video (only thumb_url_ok ones, no duplicates) in the order they are
+    tried: THUMB_PREFER names first, otherwise yt-dlp's preference ("thumbnail", then "thumbnails" from the end)."""
+    cand = [info.get("thumbnail")]
+    if isinstance(info.get("thumbnails"), list):
+        cand += [t.get("url") for t in reversed(info["thumbnails"]) if isinstance(t, dict)]
+    out: list[str] = []
+    for u in cand:
+        if thumb_url_ok(u) and u not in out:
+            out.append(u)
+
+    def rank(u: str) -> int:
+        name = urlparse(u).path.rsplit("/", 1)[-1].split(".", 1)[0]
+        return THUMB_PREFER.index(name) if name in THUMB_PREFER else len(THUMB_PREFER)
+
+    return sorted(out, key=rank)  # stable: yt-dlp's order (webp before jpg) within one name
+
+
+def http_get_thumb(url: str) -> bytes:
+    """GET one thumbnail image (redirects only to the same image host, at most THUMB_FETCH_MAX bytes)."""
+    import urllib.request
+
+    class Redirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return super().redirect_request(req, fp, code, msg, headers, newurl) if thumb_url_ok(newurl) else None
+
+    rq = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*"})
+    with urllib.request.build_opener(Redirect).open(rq, timeout=15) as r:
+        data = r.read(THUMB_FETCH_MAX + 1)
+    if len(data) > THUMB_FETCH_MAX:
+        raise ValueError("縮圖檔太大")
+    return data
+
+
+def make_thumb(data: bytes, dest: Path):
+    """Image bytes (JPEG / WebP / PNG) -> dest: a 16:9 centre crop (YouTube's 4:3 sizes carry black bars above and
+    below the picture), long side <= THUMB_MAX, re-encoded as a plain JPEG (only pixels reach the library)."""
+    import io
+
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data), formats=["JPEG", "WEBP", "PNG"]) as src:
+        w, h = src.size
+        if w < 16 or h < 16 or w * h > 4096 * 4096:
+            raise ValueError(f"縮圖尺寸不合理：{w}x{h}")
+        img = src.convert("RGB")  # first frame of an animated WebP
+    if w * 9 > h * 16:
+        nw = round(h * 16 / 9)
+        img = img.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    else:
+        nh = round(w * 9 / 16)
+        img = img.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    img.thumbnail((THUMB_MAX, THUMB_MAX), Image.Resampling.LANCZOS)
+    tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}.tmp")  # a download and a ?fetch=1 may race
+    try:
+        img.save(tmp, "JPEG", quality=85, optimize=True)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save_thumbnail(d: Path, info: dict) -> bool:
+    """Best effort: d/thumb.jpg from the first of yt-dlp's thumbnail URLs that works. Never raises (nothing depends
+    on the picture); False = no thumbnail (details in the server log)."""
+    urls = thumbnail_urls(info)
+    for url in urls[:THUMB_TRIES]:
+        try:
+            make_thumb(http_get_thumb(url), d / THUMB_NAME)
+            return True
+        except Exception as e:  # noqa: BLE001 - 404 for a size that does not exist, offline, not an image ...
+            server_log(f"thumbnail of {d.name} from {url}: {e!r}")
+    if not urls:
+        server_log(f"thumbnail of {d.name}: yt-dlp reported no i.ytimg.com URL")
+    return False
+
+
 def download_job(url: str):
     def fn(job):
         import yt_dlp
@@ -423,11 +527,14 @@ def download_job(url: str):
         meta = {"slug": vid, "title": info.get("title") or vid, "url": info.get("webpage_url") or url,
                 "video_id": vid, "duration": info.get("duration"), "uploader": info.get("uploader"),
                 "downloaded_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                "description": info.get("description") or ""}
+                "description": info.get("description") or "",
+                "thumbnail": (thumbnail_urls(info) or [None])[0]}
         old = read_meta(out)
         if old.get("downloaded_at") and mp3.exists():
             meta["downloaded_at"] = old["downloaded_at"]
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        if not (out / THUMB_NAME).is_file() and not save_thumbnail(out, info):
+            job_log(job, "沒有取得影片縮圖（不影響使用）")
         job_log(job, f"完成：library/{vid}/{vid}.mp3")
 
     return fn
@@ -931,7 +1038,12 @@ def reference_view(d: Path, slug: str) -> dict | None:
     return {"summary": reference.summary(ref), "chart": reference.chart_text(ref)}
 
 
-def fetch_description(d: Path, meta: dict) -> str:
+META_LOCK = threading.Lock()  # ?fetch=1 re-reads and rewrites meta.json after a slow look-up
+
+
+def fetch_missing(d: Path, meta: dict, thumb: bool) -> dict:
+    """GET /api/song/<slug>?fetch=1: what an older download lacks - the video description (if empty) and, with
+    thumb=True, thumb.jpg - from yt-dlp. Returns the updated meta.json; ValueError when there is no YouTube URL."""
     url = meta.get("url")
     if not url:
         if meta.get("source") == "local":
@@ -939,9 +1051,24 @@ def fetch_description(d: Path, meta: dict) -> str:
                              "或在步驟 1 改用找到的 YouTube 原曲")
         raise ValueError("這首歌沒有 YouTube 網址，無法取得影片說明")
     info = fetch_info(validate_url(url))
-    meta["description"] = info.get("description") or ""
-    (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    return meta["description"]
+    with META_LOCK:
+        meta = read_meta(d) or meta  # re-read: the look-up took a while (title / language may have changed)
+        new = {}
+        if not meta.get("description"):
+            new["description"] = info.get("description") or ""
+        if not meta.get("thumbnail") and thumbnail_urls(info):
+            new["thumbnail"] = thumbnail_urls(info)[0]
+        if new:
+            meta.update(new)
+            write_meta(d, meta)
+    if thumb and not (d / THUMB_NAME).is_file():
+        save_thumbnail(d, info)
+    return meta
+
+
+def thumb_path(d: Path, slug: str) -> str | None:
+    """Same-origin URL of library/<slug>/thumb.jpg, None when there is none."""
+    return f"/library/{slug}/{THUMB_NAME}" if (d / THUMB_NAME).is_file() else None
 
 
 def song_view(slug: str, fetch: bool = False) -> dict | None:
@@ -949,22 +1076,25 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
     if not (d / f"{slug}.mp3").exists():
         return None
     m = read_meta(d)
+    err = None
+    need_desc = not m.get("description")
+    need_thumb = bool(m.get("url")) and not (d / THUMB_NAME).is_file()
+    if fetch and (need_desc or need_thumb):
+        try:
+            m = fetch_missing(d, m, need_thumb)
+        except Exception as e:  # noqa: BLE001 - shown to the user (only when the description was asked for)
+            if need_desc:
+                err = public_error(e)
+            server_log(f"?fetch=1 of {slug}: {e!r}")
     out = dict(m)
     out.setdefault("slug", slug)
     out.setdefault("title", slug)
-    err = None
-    if fetch and not m.get("description"):
-        try:
-            fetch_description(d, m)
-            out["description"] = m["description"]
-        except Exception as e:  # noqa: BLE001 - shown to the user
-            err = public_error(e)
-            server_log(f"description of {slug}: {e!r}")
     tl = d / f"{slug}.timeline.json"
     lyr = d / f"{slug}.lyrics.txt"
     out.update({
         "audio": f"/library/{slug}/{slug}.mp3",
         "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
+        "thumb": thumb_path(d, slug),
         "has_lyrics": lyr.exists(),
         "lyrics": lyr.read_text(encoding="utf-8") if lyr.exists() else "",
         # the analysis rewrote the saved lyrics (cleaned + sung order); the pasted original is kept
@@ -1010,6 +1140,7 @@ def library_list() -> list[dict]:
             "source": m.get("source") or "youtube",
             "audio": f"/library/{slug}/{slug}.mp3",
             "timeline": f"/library/{slug}/{slug}.timeline.json" if tl.exists() else None,
+            "thumb": thumb_path(d, slug),
             "has_lyrics": (d / f"{slug}.lyrics.txt").exists(),
             "has_reference": (d / f"{slug}.reference.json").exists(),
             "_rep": cached_compare(d, slug) if tl.exists() else None,
@@ -1032,7 +1163,10 @@ VENDOR = {"/vendor/signalsmith-stretch/SignalsmithStretch.mjs": "text/javascript
 WASM_PAGES = ("player.html", "show.html")
 # library files the pages use: audio, analysis result, saved lyrics (download.html reads them back)
 LIB_PATH_RE = re.compile(r"/library/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9_-]{1,64})(\.mp3|\.timeline\.json|\.lyrics\.txt)")
-LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
+# + the library card's picture: exactly library/<slug>/thumb.jpg (no other image, no other name)
+LIB_THUMB_RE = re.compile(r"/library/([A-Za-z0-9_-]{1,64})/" + re.escape(THUMB_NAME))
+LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+             ".jpg": "image/jpeg"}
 
 
 def static_file(url_path: str) -> Path | None:
@@ -1052,10 +1186,17 @@ def static_file(url_path: str) -> Path | None:
             return None
         return real if str(real) == str(want) and real.is_file() else None
     m = LIB_PATH_RE.fullmatch(p)
-    if not m or m.group(1) != m.group(2):
-        return None
+    if m:
+        if m.group(1) != m.group(2):
+            return None
+        name = m.group(1) + m.group(3)
+    else:  # + library/<slug>/thumb.jpg, exactly (no other image, no other name)
+        m = LIB_THUMB_RE.fullmatch(p)
+        if not m:
+            return None
+        name = THUMB_NAME
     base = LIBRARY.resolve()
-    want = base / m.group(1) / (m.group(1) + m.group(3))
+    want = base / m.group(1) / name
     try:
         real = want.resolve(strict=True)
     except (OSError, RuntimeError):
