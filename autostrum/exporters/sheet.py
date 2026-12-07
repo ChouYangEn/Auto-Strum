@@ -7,6 +7,10 @@ same options name and place every chord identically.
 
 PNG is one long image (the whole sheet at the width of an A4 page): what people paste into LINE
 or a handout; paging is what the PDF is for (a multi-page PNG would have to be a ZIP).
+
+HTML / PDF / PNG of a timeline with chord confidence also have "mark_unsure" (進階, on by default):
+chords below CHORD_LOW in grey with a dotted underline. The option only exists for such a song, so an
+old timeline has exactly the options and the output it had before. ChordPro never marks anything.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from .. import headless
-from ..sheet import chord_rows, place_chords, section_kind
+from ..sheet import chord_rows, has_chord_confidence, place_chords, section_kind
 from . import ExportError, Exporter, Option, chord_timeline, clean_text, footer_option, key_options, voicing_for
 from ._sheet_html import FONT_LABEL, FONT_PX, PAPER, render, used_chords
 
@@ -28,7 +32,14 @@ PNG_MAX_CSS_HEIGHT = 12000  # CSS px (24000 px at 2x); a longer sheet: 2 columns
 
 
 # ------------------------------------------------------------------ options
-def sheet_options(png: bool = False) -> list[Option]:
+def unsure_option() -> Option:
+    return Option("mark_unsure", "標示不確定的和弦", "bool", True, section="進階", when={"id": "show_chords", "eq": True},
+                  help="自動辨識比較沒把握的和弦印成灰色加點線，提醒樂手確認；在播放器改過或確認過的和弦不標")
+
+
+def sheet_options(png: bool = False, song=None) -> list[Option]:
+    """The options of html / pdf / png; ``song``: the song they are for (mark_unsure only when its
+    timeline has chord confidence)."""
     opts = key_options() + [
         Option("font", "字級", "choice", "m", choices=[(k, v) for k, v in FONT_LABEL.items()], section="版面"),
         Option("cols", "欄數", "choice", 1, choices=[(1, "1 欄"), (2, "2 欄")], section="版面",
@@ -45,17 +56,28 @@ def sheet_options(png: bool = False) -> list[Option]:
     if png:
         opts.append(Option("scale", "解析度", "choice", 2, choices=[(1, "一般"), (2, "高")], section="版面",
                            help="高＝2 倍像素，放大也清楚"))
+    if song is not None and has_chord_confidence(song.timeline()):
+        opts.append(unsure_option())
     return opts
 
 
-HTML_OPTION_IDS = [o.id for o in sheet_options()]
+def _sheet_opts(song) -> list[Option]:
+    return sheet_options(song=song)
+
+
+def _png_opts(song) -> list[Option]:
+    return sheet_options(png=True, song=song)
+
+
+HTML_OPTION_IDS = [o.id for o in sheet_options()] + ["mark_unsure"]
 
 
 def sheet_html(song, opts) -> str:
     tl = chord_timeline(song, opts)
     return render(tl, voicing_for(song, opts), font=opts.get("font", "m"), cols=opts.get("cols", 1),
                   paper=opts.get("paper", "portrait"), show_chords=opts.get("show_chords", True),
-                  diagrams=opts.get("diagrams", False), labels=opts.get("labels", True), footer=opts.get("footer", ""))
+                  diagrams=opts.get("diagrams", False), labels=opts.get("labels", True), footer=opts.get("footer", ""),
+                  mark_unsure=opts.get("mark_unsure", False))
 
 
 def _layout_info(opts) -> str:
@@ -344,13 +366,13 @@ def _cho_build(song, opts, ctx):
 # existing page tests read first)
 EXPORTERS = [
     Exporter(id="pdf", group="sheet", label="PDF", kind="歌譜", ext="pdf", order=60, mode="job", preview="iframe",
-             desc="可列印、最常用（A4，段落不跨頁）", needs=("timeline",), options=sheet_options(),
+             desc="可列印、最常用（A4，段落不跨頁）", needs=("timeline",), options=_sheet_opts,
              build=_pdf_build, make_preview=_sheet_preview, info=_pdf_info, fallback=_pdf_fallback),
     Exporter(id="png", group="sheet", label="PNG", kind="歌譜", ext="png", order=62, mode="job", preview="iframe",
-             desc="一張長圖，貼到 LINE／講義", needs=("timeline",), options=sheet_options(png=True),
+             desc="一張長圖，貼到 LINE／講義", needs=("timeline",), options=_png_opts,
              requires=("PIL",), build=_png_build, make_preview=_sheet_preview, info=_png_info, fallback=_png_fallback),
     Exporter(id="html", group="sheet", label="HTML", kind="歌譜", ext="html", order=64, preview="iframe",
-             desc="單檔網頁，手機也能開、可直接列印", needs=("timeline",), options=sheet_options(),
+             desc="單檔網頁，手機也能開、可直接列印", needs=("timeline",), options=_sheet_opts,
              build=_html_build, make_preview=_html_preview, info=_html_info),
     Exporter(id="chordpro", group="sheet", label="ChordPro", kind="歌譜", ext="cho", order=66,
              desc="給 OpenLP／FreeShow 與和弦譜 App", needs=("timeline",), options=key_options(), build=_cho_build),

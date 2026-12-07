@@ -1596,5 +1596,363 @@ def library_tests():
 
 library_tests()
 
+
+# ==== unsure chords (docs/plans/2026-12-round3.md 2.2-2.3, CP-B; U-01..U-13): chord confidence on the player
+CHORD_LOW = 0.45   # = autostrum/chords.py CHORD_LOW
+
+
+def rgb_of(css):
+    """[r, g, b] of a computed colour "rgb(1, 2, 3)" / "rgba(1, 2, 3, 0.5)"."""
+    return [float(x) for x in css[css.index("(") + 1:css.index(")")].split(",")[:3]]
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio of two sRGB colours."""
+    def lum(c):
+        ch = [v / 255 for v in c]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# the background an element is drawn on: its own and its ancestors' background colours composited (rgba layers too)
+EFFBG = """const layers = []; for(let e = arguments[0]; e; e = e.parentElement){
+  const m = getComputedStyle(e).backgroundColor.match(/[\\d.]+/g).map(Number); if(m.length < 4) m.push(1);
+  if(m[3] > 0) layers.push(m); if(m[3] >= 1) break; }
+let c = [255, 255, 255]; for(const l of layers.reverse()) c = c.map((v, i) => v * (1 - l[3]) + l[i] * l[3]); return c;"""
+
+
+def gray(c):
+    """The grey level of a colour (PIL "L": ITU-R 601-2 luma)."""
+    return c[0] * 299 / 1000 + c[1] * 587 / 1000 + c[2] * 114 / 1000
+
+
+def dotted_in_gray(d, el):
+    """The dotted underline of el still shows in a greyscale screenshot: the grey crop with the decoration and without it
+    (same colour) differ, and the row that differs most holds separate dots (>= 2 runs; a solid line is one). Returns (ok, detail)."""
+    import io
+    from PIL import Image, ImageChops
+    d.execute_script("arguments[0].scrollIntoView({block: 'center'})", el)
+    d.execute_async_script("const cb=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(cb));")
+    r = d.execute_script("const r=arguments[0].getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, devicePixelRatio]", el)
+    k = r[4]
+    box = (int((r[0] - 2) * k), int(r[1] * k), int((r[2] + 2) * k), int((r[3] + 14) * k))
+    shot = lambda: Image.open(io.BytesIO(d.get_screenshot_as_png())).convert("L").crop(box)  # noqa: E731
+    a = shot()
+    d.execute_script("arguments[0].style.textDecorationLine = 'none'", el)
+    d.execute_async_script("const cb=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(cb));")
+    b = shot()
+    d.execute_script("arguments[0].style.textDecorationLine = ''", el)
+    diff = ImageChops.difference(a, b)
+    w, h = diff.size
+    px = diff.load()
+    rows = [sum(1 for x in range(w) if px[x, y] > 40) for y in range(h)]
+    y = max(range(h), key=rows.__getitem__)
+    runs, prev = 0, False
+    for x in range(w):
+        on = px[x, y] > 40
+        runs += on and not prev
+        prev = on
+    return rows[y] > 0 and runs >= 2, f"{runs} dots in the greyscale row {y} of {h}"
+
+
+def git_base(path):
+    """(ref, same): the commit this branch started from (merge-base with main) and whether the page there is the page here
+    (after the merge, or before any change: then the comparison is with itself and proves nothing)."""
+    import subprocess
+    try:
+        ref = subprocess.run(["git", "-C", str(ROOT), "merge-base", "HEAD", "main"], capture_output=True, text=True, check=True).stdout.strip()
+        same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", ref, "--", path], capture_output=True).returncode == 0
+        return ref, same
+    except (OSError, subprocess.CalledProcessError):
+        return None, False
+
+
+def strip_conf_strum(tl):
+    """An old timeline: no chord confidence, no strum analysis."""
+    t = copy.deepcopy(tl)
+    t.pop("strum_analysis", None)
+    if isinstance(t.get("analysis"), dict):
+        t["analysis"].pop("chord_confidence", None)
+    for s in t.get("sections", []):
+        s.pop("strum", None)
+        s.pop("strum_user", None)
+    for b in t["bars"]:
+        b.pop("strum", None)
+        for c in b.get("chord_changes") or []:
+            c.pop("conf", None)
+            c.pop("alt", None)
+    return t
+
+
+def unsure_tests():
+    import io
+    import subprocess
+    import tempfile
+    from PIL import Image, ImageChops
+    from autostrum.sheet import parse_chord
+    tmpu = Path(tempfile.mkdtemp(prefix="autostrum_unsure_"))
+    old = strip_conf_strum(TL)
+    bars = old["bars"]
+    single = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 1
+              and parse_chord(b["chord_changes"][0]["chord"])]
+    two = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 2
+           and b["chord_changes"][1]["at_beat"] == 2 and parse_chord(b["chord_changes"][1]["chord"])]
+    nbar = next((i for i, b in enumerate(bars) if any(c["chord"] == "N" for c in b.get("chord_changes") or [])), None)
+    if len(single) < 5 or not two:
+        check("U-00 the timeline has 5 one-chord bars and a half-bar change to mark", False, (len(single), len(two)))
+        return
+    ub, db, xb, ib1, ib2 = single[2], single[3], single[4], single[0], single[1]
+    hb = two[0]
+    conf = copy.deepcopy(old)
+    conf.setdefault("analysis", {})["chord_confidence"] = 1
+    for b in conf["bars"]:
+        for c in b.get("chord_changes") or []:
+            c["conf"] = 0.9
+    other = lambda c: "Bm" if not str(c).startswith("B") else "G"  # noqa: E731   an alt, spelled like the analysis does
+    cu = conf["bars"][ub]["chord_changes"][0]
+    cu.update(conf=0.31, alt=other(cu["chord"]))
+    ch = conf["bars"][hb]["chord_changes"][1]
+    ch.update(conf=0.2, alt=other(ch["chord"]))
+    X = conf["bars"][db]["chord_changes"][0]["chord"]
+    Y = "Am7" if str(X).startswith("E") else "Em7"
+    conf["bars"][db]["chord_changes"] = [{"at_beat": 0, "chord": X, "conf": 0.9}, {"at_beat": 3, "chord": Y, "conf": 0.3, "alt": "C"}]
+    conf["bars"][xb]["chord_changes"][0].update(conf=0.3, alt='<img src=x onerror="document.body.dataset.pwned=1">')
+    conf["bars"][ib1]["chord_changes"][0]["conf"] = "0.2"
+    conf["bars"][ib2]["chord_changes"][0]["conf"] = -0.1
+    if nbar is not None:
+        next(c for c in conf["bars"][nbar]["chord_changes"] if c["chord"] == "N").update(conf=0.1, alt="D")
+    want = {(ub, 0), (hb, 1), (db, 1), (xb, 0)}
+    pconf, pold = tmpu / "conf.timeline.json", tmpu / "old.timeline.json"
+    pconf.write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
+    pold.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+
+    o = webdriver.ChromeOptions()
+    o.add_argument("--headless=new")
+    o.add_argument("--window-size=1280,1000")
+    o.add_argument("--allow-file-access-from-files")
+    o.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+    u = webdriver.Chrome(options=o)
+    ujs = u.execute_script
+
+    def frames():
+        u.execute_async_script("const cb=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(cb));")
+
+    def open_page(page, tl_file):
+        u.get(page.as_uri())
+        ujs("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=false)")
+        u.find_element(By.ID, "fileAudio").send_keys(str(audio))
+        u.find_element(By.ID, "fileJson").send_keys(str(tl_file))
+        for _ in range(80):
+            if ujs("return !!TL && audio.readyState >= 1"):
+                break
+            time.sleep(0.1)
+        ujs("document.querySelectorAll('input[type=file]').forEach(e=>e.hidden=true)")
+
+    def seek(t):
+        ujs("audio.pause(); audio.currentTime = arguments[0];", t)
+        frames()
+
+    def marked():
+        return {tuple(x) for x in ujs("return [...document.querySelectorAll('#bars .bar')].flatMap(b => [...b.querySelectorAll('.c span')]"
+                                      ".map((s, j) => s.classList.contains('unsure') ? [+b.dataset.i, j] : null).filter(Boolean))")}
+
+    def span(bi, j):
+        return u.find_elements(By.CSS_SELECTOR, f'#bars .bar[data-i="{bi}"] .c span')[j]
+
+    try:
+        open_page(ROOT / "player.html", pconf)
+        got = marked()
+        check("U-01 chart: exactly the chords with conf < CHORD_LOW are marked (not N, not a bad conf, not the certain ones)",
+              got == want and ujs("return CHORD_LOW") == CHORD_LOW, f"{sorted(got)} vs {sorted(want)}")
+        el = span(ub, 0)
+        col, bg = rgb_of(ujs("return getComputedStyle(arguments[0]).color", el)), ujs(EFFBG, el)
+        norm = rgb_of(ujs("return getComputedStyle(arguments[0]).color", span(single[5] if len(single) > 5 else ib1, 0)))
+        cr = contrast(col, bg)
+        print(f"  U-02 contrast --unsure {col} on the chart {[round(v) for v in bg]}: {cr:.2f}:1 (normal chord {contrast(norm, bg):.2f}:1)")
+        deco = ujs("const s=getComputedStyle(arguments[0]); return [s.textDecorationLine, s.textDecorationStyle]", el)
+        check("U-02 chart: --unsure #8fa3b8, contrast >= 4.5:1 on the bar, one step dimmer than a normal chord (also in grey), dotted underline",
+              col == [143, 163, 184] and cr >= 4.5 and gray(col) < gray(norm) - 40 and deco == ["underline", "dotted"], f"{cr:.2f} {deco}")
+        ok, det = dotted_in_gray(u, el)
+        check("U-03 chart: the dotted underline shows in greyscale", ok, det)
+        check("U-04 chart hint: confidence and how to edit", el.get_attribute("title") == "不太確定（信心 31%），按「✎ 編輯和弦」後點一下可以修改"
+              and not span(single[5] if len(single) > 5 else ib1, 0).get_attribute("title"), el.get_attribute("title"))
+        # the chord being played: --hl stays, only the dotted underline
+        seek(bars[ub]["start"] + 0.05)
+        cn = u.find_element(By.ID, "chordName")
+        st = ujs("const s=getComputedStyle(arguments[0]); return [arguments[0].className, s.color, s.textDecorationLine, s.textDecorationStyle, arguments[0].title]", cn)
+        check("U-05 current chord: stays --hl with a dotted underline, the hint says click to edit",
+              st[0] == "unsure" and rgb_of(st[1]) == [255, 181, 71] and st[2:4] == ["underline", "dotted"]
+              and st[4] == "不太確定（信心 31%），點一下可以修改", str(st))
+        ok, det = dotted_in_gray(u, cn)
+        check("U-06 current chord: the dotted underline shows in greyscale", ok, det)
+        seek(bars[single[0]]["start"] + 0.05)
+        st = ujs("const s=getComputedStyle(arguments[0]); return [arguments[0].className, s.textDecorationLine, arguments[0].title]", cn)
+        check("U-05b a certain chord: no mark, the old hint", st == ["", "none", "點擊修改這一小節的和弦"], str(st))
+        # bad values: dropped, never shown, nothing injected
+        cl = ujs("return [TL.bars[arguments[0]].chord_changes[0], TL.bars[arguments[1]].chord_changes[0], TL.bars[arguments[2]].chord_changes[0]]", ib1, ib2, xb)
+        check("U-07 bad conf / alt dropped on load (no mark, no injected element)", "conf" not in cl[0] and "conf" not in cl[1]
+              and cl[2].get("conf") == 0.3 and "alt" not in cl[2] and not ujs("return document.querySelectorAll('img').length")
+              and not ujs("return document.body.dataset.pwned || null"), str(cl))
+        # 簡化和弦: the simplified chord keeps the confidence of the chords it stands for; a dropped unsure chord leaves no mark
+        ujs("setSimple(true)")
+        frames()
+        got = {bi for bi, _ in marked()}
+        hint = ujs("return document.querySelector('#bars .unsure').title")
+        seek(bars[ub]["start"] + 0.05)
+        cn_s = ujs("return [document.querySelector('#chordName').className, document.querySelector('#chordName').title]")
+        simp = ujs("return [curBars()[arguments[0]].chord_changes, curBars()[arguments[1]].chord_changes]", ub, db)
+        check("U-08 簡化和弦: a simplified chord keeps the conf of the chord it stands for, a dropped unsure chord leaves no mark, "
+              "no edit hint while it is on", got == {ub, hb, xb} and hint == "不太確定（信心 31%）"
+              and cn_s == ["unsure", "不太確定（信心 31%），簡化和弦開啟中：先關閉再修改"]
+              and simp[0][0].get("conf") == 0.31 and [c.get("conf") for c in simp[1]] == [0.9], f"{sorted(got)} {hint!r} {cn_s} {simp}")
+        ujs("setSimple(false)")
+        frames()
+        # edit dialog: the runner-up first; 套用 without a change = confirmed (conf gone, the bar is an edited bar)
+        u.find_element(By.ID, "editBtn").click()
+        el = span(ub, 0)
+        check("U-09 edit mode: the hint says click", el.get_attribute("title") == "不太確定（信心 31%），點一下可以修改", el.get_attribute("title"))
+        ujs("arguments[0].scrollIntoView({block:'center'})", el)
+        u.find_elements(By.CSS_SELECTOR, "#bars .bar")[ub].click()
+        frames()
+        opts = ujs("return [...document.querySelectorAll('#chordList option')].map(o => o.value)")
+        alt_vis = ujs("return vis(arguments[0])", cu["alt"])
+        check("U-10 the runner-up (alt) is the first choice of the chord list", opts[:1] == [alt_vis] and opts.count(alt_vis) == 1, opts[:4])
+        u.find_element(By.ID, "edOk").click()
+        frames()
+        chs = ujs("return TL.bars[arguments[0]].chord_changes", ub)
+        col = rgb_of(ujs("return getComputedStyle(document.querySelector('#bars .bar[data-i=\"' + arguments[0] + '\"] .c span')).color", ub))
+        seek(bars[ub]["start"] + 0.05)
+        cn_c = ujs("return document.querySelector('#chordName').className")
+        saved = json.loads(ujs("return JSON.stringify(TL)"))
+        check("U-11 套用 without a change confirms: no conf / alt, no mark (green edited bar wins), the current chord unmarked, other confs kept",
+              chs == [{"at_beat": 0, "chord": cu["chord"]}] and marked() == want - {(ub, 0)} and col == [98, 211, 148] and cn_c == ""
+              and saved["bars"][hb]["chord_changes"][1].get("conf") == 0.2, f"{chs} {sorted(marked())} {col} {cn_c!r}")
+        xb_opts = None
+        u.find_elements(By.CSS_SELECTOR, "#bars .bar")[xb].click()
+        frames()
+        xb_opts = ujs("return [...document.querySelectorAll('#chordList option')].map(o => o.value)")
+        ujs("document.querySelector('#editDlg').close()")
+        check("U-07b a dropped hostile alt never reaches the chord list", not any("<" in x or "img" in x for x in xb_opts)
+              and not ujs("return document.querySelectorAll('img').length"), xb_opts[:3])
+        u.find_element(By.ID, "editBtn").click()
+        # strum: a guessed (◐ medium) section's arrows and weak detected strokes in --unsure; preset / user / high unchanged
+        FX = ROOT / "tests" / "data" / "strum_fixture.timeline.json"
+        fx = json.loads(FX.read_text(encoding="utf-8"))
+        adur = ujs("return audio.duration")
+        if abs(adur - float(fx["duration"])) <= 2:
+            open_page(ROOT / "player.html", FX)
+            ujs("setStrumMode('section')")
+
+            def lane(t):   # [classes, colour] of every slot of the bar at t
+                seek(t)
+                return ujs("return [...document.querySelectorAll('#lane .slot')].map(e => [e.className, getComputedStyle(e).color])")
+
+            def is_arrow(c):   # a strum arrow (the glyph of D / U / a stroke without a direction), not ✕ / ● / a pluck
+                cl = set(c.split())
+                return bool(cl & {"down", "up"}) and not cl & {"mute", "bass", "pluck", "ghost", "rest"}
+            res = ujs("return D.secRes.map(r => r && [r.source, r.level])")
+            spans = ujs("return TL.sections.map(s => [s.start, s.end])")
+            guess_ok, plain_ok, seen = True, True, []
+            for si, r in enumerate(res):
+                b0 = next((b for b in fx["bars"] if r and spans[si][0] - 1e-3 <= b["start"] < spans[si][1] - 1e-3), None)
+                if b0 is None:
+                    continue
+                sl = lane(b0["start"] + 0.001)
+                arr = [(c, col) for c, col in sl if is_arrow(c)]
+                if r[0] == "auto" and r[1] != "high":   # the ◐ 推測 chip
+                    seen.append(si)
+                    guess_ok &= bool(arr) and all("unsure" in c and ("hit" in c or rgb_of(col) == [143, 163, 184]) for c, col in arr) \
+                        and not any("unsure" in c for c, _ in sl if not is_arrow(c))
+                else:
+                    plain_ok &= not any("unsure" in c for c, _ in sl)
+            bgs = ujs(EFFBG, u.find_element(By.CSS_SELECTOR, "#lane .slot:not(.hit)"))
+            cr = contrast([143, 163, 184], bgs)
+            print(f"  U-12 strum arrows --unsure on a slot {[round(v) for v in bgs]}: {cr:.2f}:1 (large glyphs)")
+            check("U-12 段落: ◐ guessed sections draw their arrows in --unsure (not ✕ / ● / pluck); preset, user and high sections unchanged",
+                  bool(seen) and guess_ok and plain_ok and cr >= 3, f"guessed sections {seen} ok={guess_ok}, others ok={plain_ok}, {res}")
+            ujs("setStrumMode('bars')")
+            weak = [b for b in fx["bars"] if b.get("strum") and any(e["conf"] < 0.5 for e in b["strum"]["events"])]
+            strong = [b for b in fx["bars"] if b.get("strum") and b["strum"]["style"] == "strum" and b["strum"]["events"]
+                      and all(e["conf"] >= 0.5 for e in b["strum"]["events"])]
+            wl = lane(weak[0]["start"] + 0.001) if weak else []
+            sl = lane(strong[0]["start"] + 0.001) if strong else []
+            check("U-12b 實際刷點: a stroke with conf < 0.5 is drawn in --unsure (with its dashed .weak box), conf >= 0.5 is not",
+                  bool(weak and strong) and any("unsure" in c for c, _ in wl)
+                  and all(("unsure" in c) == ("weak" in c) for c, _ in wl if is_arrow(c)) and not any("unsure" in c for c, _ in sl),
+                  ([c for c, _ in wl][:3], [c for c, _ in sl][:3]))
+            ujs("setStrumMode('section')")
+        else:
+            print(f"  U-12 skipped: the strum fixture is made for test_song.wav ({fx['duration']} s), this audio is {adur:.1f} s")
+        errs = [x for x in u.get_log("browser") if x["level"] == "SEVERE"]
+        check("U-13 unsure chords: no severe console errors", not errs, str(errs)[:300])
+        # CP-B (1): an old timeline (no conf, no strum) looks exactly like main
+        ref, same = git_base("player.html")
+        if ref is None:
+            print("  U-14 skipped: no git (the page of main is not available)")
+        else:
+            # both pages side by side in one folder (Chrome may rasterise a page at another path a little differently)
+            cmp_dir = tmpu / "cmp"
+            cmp_dir.mkdir()
+            (cmp_dir / "main.html").write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:player.html"], capture_output=True, check=True).stdout)
+            shutil.copyfile(ROOT / "player.html", cmp_dir / "branch.html")
+
+            def grab():   # the same pixels twice in a row: Chrome may still be rasterising (e.g. right after a resize)
+                prev = None
+                for _ in range(15):
+                    im = Image.open(io.BytesIO(u.get_screenshot_as_png())).convert("RGB")
+                    if prev is not None and prev.size == im.size and ImageChops.difference(prev, im).getbbox() is None:
+                        return im
+                    prev = im
+                    time.sleep(0.2)
+                return im
+
+            def shots_of(page):
+                u.set_window_size(1280, 1000)
+                open_page(page, pold)
+                seek(bars[ub]["start"] + 0.05)
+                time.sleep(2.2)   # no toast left
+                out = [grab()]
+                ujs("document.querySelector('#chart').scrollIntoView()")
+                frames()
+                out.append(grab())
+                u.set_window_size(390, 844)
+                time.sleep(0.3)
+                ujs("window.scrollTo(0, 0)")
+                seek(bars[ub]["start"] + 0.06)
+                out.append(grab())
+                u.set_window_size(1280, 1000)
+                return out
+            # headless Chrome sometimes anti-aliases a rounded corner differently from one load to the next (the same page too):
+            # a view passes when some render of main and some render of this branch are pixel-identical (up to 3 each)
+            ra, rb = [shots_of(cmp_dir / "main.html")], [shots_of(cmp_dir / "branch.html")]
+
+            def same_view(i):
+                return any(x[i].size == y[i].size and ImageChops.difference(x[i], y[i]).getbbox() is None for x in ra for y in rb)
+            while not all(same_view(i) for i in range(len(ra[0]))) and len(ra) < 3:
+                ra.append(shots_of(cmp_dir / "main.html"))
+                rb.append(shots_of(cmp_dir / "branch.html"))
+            a, b = ra[0], rb[0]
+            diffs = [None if same_view(i) else ImageChops.difference(a[i], b[i]).getbbox() if a[i].size == b[i].size else "size" for i in range(len(a))]
+            print(f"  U-14 renders per page: {len(ra)}")
+            for i, y in enumerate(b):
+                y.save(shots / f"player_unsure_old_{i}.png")
+            check(f"U-14 an old timeline (no conf, no strum): pixel-identical to main ({ref[:8]}{' = this page: compared with itself' if same else ''}): top, chart, mobile",
+                  diffs == [None, None, None], str(diffs))
+        # a screenshot with the marks, for eyeballing
+        open_page(ROOT / "player.html", pconf)
+        seek(bars[ub]["start"] + 0.05)
+        time.sleep(2.2)
+        ujs("document.querySelector('#chart').scrollIntoView({block:'end'})")
+        frames()
+        u.save_screenshot(str(shots / "player_unsure_desktop.png"))
+    finally:
+        u.quit()
+        shutil.rmtree(tmpu, ignore_errors=True)
+
+
+unsure_tests()
+
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

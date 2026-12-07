@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
-  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--unsure:#8fa3b8;
   --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
@@ -78,6 +78,7 @@ body.showDiag #diagrams{display:flex}
 .cw{display:inline-block;vertical-align:baseline;text-indent:0;position:relative;padding-top:.81em}
 .cls{position:absolute;left:0;top:0;font-size:.7em;line-height:1.15;white-space:nowrap;text-align:left}
 .cl{font-weight:700;color:var(--hl)}
+.cl.unsure{color:var(--unsure);text-decoration:underline dotted;text-underline-offset:.15em}   /* chord confidence < CHORD_LOW (sheet only, never #proj) */
 .cls .cl+.cl{margin-left:.45em}
 .tail{margin-left:.5em}
 .tail .tx::before{content:"\00a0"}
@@ -208,6 +209,7 @@ body.audience #pFsHint{display:block}
   .grp h3{color:#444!important;break-after:avoid}
   .row.live,.row:hover{background:none;box-shadow:none}
   .cl,.chordrow{color:#000!important}
+  .cl.unsure{color:#6b6b6b!important}
   .lyl.unc{color:#000}
   .sst{color:#333!important}
   .sst .sm{color:#666!important}
@@ -458,7 +460,7 @@ function checkTL(tl){
     const v = Number(tl[k]); if(Number.isFinite(v) && v >= lo && v <= hi) tl[k] = v; else delete tl[k];
   }
   if(tl.strum != null && !/^[DUBX-]{2,16}$/i.test(String(tl.strum))) delete tl.strum;
-  checkStrum(tl);
+  checkStrum(tl); checkChordConf(tl);
   return tl;
 }
 /* ?timeline= / ?audio= may only point at this server, never at another site */
@@ -587,7 +589,22 @@ function sheetStrum(g){
 }
 /* ==== end strum ui ==== */
 
+/* ==== unsure chords ==== chord confidence (docs/architecture.md): chord_changes[j].conf 0..1 (no conf = certain), one display
+   level CHORD_LOW; the sheet and its print mark them (--unsure / grey + the dotted underline), the projection never does */
+const CHORD_LOW = 0.45;   // = autostrum/chords.py CHORD_LOW
+const isUnsure = (c, f) => f != null && f < CHORD_LOW && !!parseChord(c);
+function checkChordConf(tl){   // untrusted input: an unusable conf / alt is dropped (= certain / no suggestion), never the timeline
+  for(const b of tl.bars) if(isPlain(b) && Array.isArray(b.chord_changes)) for(const c of b.chord_changes){
+    if(!isPlain(c)) continue;
+    if("conf" in c && !(finite(c.conf) && c.conf >= 0 && c.conf <= 1)) delete c.conf;
+    if("alt" in c && !(typeof c.alt === "string" && c.alt.length <= 24 && parseChord(c.alt))) delete c.alt;
+  }
+}
+/* ==== end unsure chords ==== */
+
 /* ============================================================ chord placement (port of export.py build_mst) */
+/* [t, chord, conf]: conf = the lowest conf of the chord changes the event stands for (a chord held over several bars is one
+   event), null when none has one (= autostrum.sheet.chord_events(with_conf=True)) */
 function chordEvents(bars){
   const ev = []; let last = null;
   for(const b of bars){
@@ -595,7 +612,9 @@ function chordEvents(bars){
     for(const ch of chs){
       const ab = Math.min((ch.at_beat || 0) | 0, b.beats.length - 1), t = b.beats[ab], c = ch.chord;
       if(c == null || c === "" || c === "N"){ last = null; continue; }
-      if(c !== last){ ev.push([t, c]); last = c; }
+      const f = isPlain(ch) && finite(ch.conf) ? ch.conf : null;
+      if(c !== last){ ev.push([t, c, f]); last = c; }
+      else if(f != null){ const e = ev[ev.length - 1]; e[2] = e[2] == null ? f : Math.min(e[2], f); }
     }
   }
   return ev;
@@ -609,19 +628,23 @@ function simplifyBars(bars, flats){
   const maj = arr => { const cnt = new Map(); let best = "N", bc = 0;
     for(const c of arr) cnt.set(c, (cnt.get(c) || 0) + 1);
     for(const c of arr){ const v = cnt.get(c); if(v > bc){ bc = v; best = c; } } return best; };
-  let carry = "N";   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
+  let carry = "N", carryConf = null;   // the chord sounding at the end of the previous bar (a bar's beats before its first change keep it)
   return (bars || []).map(b => {
     if(!isPlain(b)) return b;
     const n = Array.isArray(b.beats) ? b.beats.length : 0, len = Math.max(n, 1);
     const chs = ((b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat: 0, chord: b.chord ?? "N"}])
-      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord)})).sort((x, y) => x.at - y.at);
-    const seq = []; let k = 0, cur = carry;
-    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; k++; } seq.push(cur); }
-    carry = seq[len - 1];
+      .map(ch => ({at: Math.min(Math.max((ch.at_beat || 0) | 0, 0), len - 1), c: simp(ch.chord), f: isPlain(ch) && finite(ch.conf) ? ch.conf : null}))
+      .sort((x, y) => x.at - y.at);
+    const seq = [], cf = []; let k = 0, cur = carry, curF = carryConf;
+    for(let i = 0; i < len; i++){ while(k < chs.length && chs[k].at <= i){ cur = chs[k].c; curF = chs[k].f; k++; } seq.push(cur); cf.push(curF); }
+    carry = seq[len - 1]; carryConf = cf[len - 1];
+    // chord confidence: a simplified chord keeps the lowest conf of the original chords it stands for (its beats in that half)
+    const mk = (at, c, a, z) => { let f = null; for(let i = a; i < z; i++) if(seq[i] === c && cf[i] != null) f = f == null ? cf[i] : Math.min(f, cf[i]);
+      return f == null ? {at_beat: at, chord: c} : {at_beat: at, chord: c, conf: f}; };
     let out;
-    if(b.irregular || n < 2) out = [{at_beat: 0, chord: maj(seq)}];
+    if(b.irregular || n < 2) out = [mk(0, maj(seq), 0, len)];
     else { const half = Math.ceil(len / 2), a = maj(seq.slice(0, half)), c = maj(seq.slice(half));
-      out = a === c ? [{at_beat: 0, chord: a}] : [{at_beat: 0, chord: a}, {at_beat: half, chord: c}]; }
+      out = a === c ? [mk(0, a, 0, len)] : [mk(0, a, 0, half), mk(half, c, half, len)]; }
     return Object.assign({}, b, {chord_changes: out, chord: out[0].chord});
   });
 }
@@ -635,29 +658,30 @@ function curBars(){
 const viewTL = () => S.simple && TL ? Object.assign({}, TL, {bars: curBars()}) : TL;
 /* ==== end simplified chords ==== */
 /* Returns {lines, groups}. groups mirror exactly where build_mst writes a heading:
-   {kind:"inst", label, chords:[[c,t]...]}  Intro / Interlude / Outro chord-only lines
-   {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t]]}], tail:[[c,t]], start, end}]} */
+   {kind:"inst", label, chords:[[c,t,conf]...]}  Intro / Interlude / Outro chord-only lines
+   {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t,conf]]}], tail:[[c,t,conf]], start, end}]}
+   (conf: see chordEvents; = autostrum.sheet.place_chords(tl, with_conf=True)) */
 function buildSheet(tl){
   const ts = tl.time_signature || 4, beat = 60 / Math.max(30, Number(tl.tempo ?? 90)), tol = 0.6 * beat, barLen = beat * ts;
   const lines = (tl.lyrics || []).filter(l => l.words && l.words.length);
   const events = chordEvents(tl.bars || []);
   const inline = lines.map(() => []), pre = lines.map(() => []), post = [], gaps = new Map();
-  for(const [t, c] of events){
+  for(const [t, c, f] of events){
     const i = lines.findIndex(l => l.words[0].start - tol <= t && t <= l.words[l.words.length-1].end + tol);
-    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c, t]); continue; }
+    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c, t, f]); continue; }
     let g = lines.findIndex(l => l.words[0].start > t); if(g < 0) g = lines.length;
-    if(!gaps.has(g)) gaps.set(g, []); gaps.get(g).push([t, c]);
+    if(!gaps.has(g)) gaps.set(g, []); gaps.get(g).push([t, c, f]);
   }
   for(let [g, evs] of gaps){
     const ns = g < lines.length ? lines[g].words[0].start : null;
     const pe = g > 0 ? lines[g-1].words[lines[g-1].words.length-1].end : null;
     const hasStart = g < lines.length ? inline[g].some(([k]) => k === 0) : true;
     if(ns != null && !hasStart && ns - evs[evs.length-1][0] <= barLen + tol){
-      const [t, c] = evs[evs.length-1]; inline[g].unshift([0, c, t]); evs = evs.slice(0, -1);
+      const [t, c, f] = evs[evs.length-1]; inline[g].unshift([0, c, t, f]); evs = evs.slice(0, -1);
     }
-    for(const [t, c] of evs){
-      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c, t]);
-      else if(g < lines.length) pre[g].push([c, t]); else post.push([c, t]);
+    for(const [t, c, f] of evs){
+      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c, t, f]);
+      else if(g < lines.length) pre[g].push([c, t, f]); else post.push([c, t, f]);
     }
   }
   // display labels: numbered runs of the same section name (like compute_sections)
@@ -671,7 +695,7 @@ function buildSheet(tl){
     }
     const sec = ln.section || null, header = !!sec && sec !== section;
     if(header || !cur){ cur = {kind:"lyr", name: sec, header, label: sec ? runLabel[i] : "", rows: []}; groups.push(cur); if(header) section = sec; }
-    const ins = {}; inline[i].forEach(([k, c, t]) => (ins[k] = ins[k] || []).push([c, t]));
+    const ins = {}; inline[i].forEach(([k, c, t, f]) => (ins[k] = ins[k] || []).push([c, t, f]));
     cur.rows.push({li: i, unc: !!ln.uncertain, text: ln.words.map(w => w.text).join(""),
       tokens: ln.words.map((w, j) => ({text: w.text, start: w.start, end: w.end, unc: !!w.uncertain, chords: ins[j] || []})),
       tail: ins[ln.words.length] || [], start: ln.words[0].start, end: ln.words[ln.words.length-1].end});
@@ -863,17 +887,19 @@ Object.defineProperty(window, "__keys", {value: Object.freeze({get state(){ retu
 /* ==== end keys ==== */
 
 /* ============================================================ rendering helpers */
-const clsHTML = cs => `<span class="cls">${cs.map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`).join("")}</span>`;
-function rowHTML(r, withChords){
+/* one chord label; mark (the sheet, never a slide): an unsure chord gets .unsure and a hint */
+const clHTML = ([c, t, f], mark) => `<span class="cl${mark && isUnsure(c, f) ? ` unsure" title="不太確定（信心 ${Math.round(f * 100)}%）` : ""}" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`;
+const clsHTML = (cs, mark) => `<span class="cls">${cs.map(x => clHTML(x, mark)).join("")}</span>`;
+function rowHTML(r, withChords, mark = false){
   let h = "";
   r.tokens.forEach((tk, j) => {
     const m = tk.text.match(/^(\s*)([\s\S]*?)(\s*)$/);
     const w = `<span class="w" data-j="${j}">${esc(m[2])}</span>`;
     h += esc(m[1]);
-    h += (withChords && tk.chords.length) ? `<span class="cw">${clsHTML(tk.chords)}<span class="tx">${w}</span></span>` : w;
+    h += (withChords && tk.chords.length) ? `<span class="cw">${clsHTML(tk.chords, mark)}<span class="tx">${w}</span></span>` : w;
     h += esc(m[3]);
   });
-  if(withChords && r.tail.length) h += `<span class="cw tail">${clsHTML(r.tail)}<span class="tx"></span></span>`;
+  if(withChords && r.tail.length) h += `<span class="cw tail">${clsHTML(r.tail, mark)}<span class="tx"></span></span>`;
   return h;
 }
 
@@ -918,10 +944,10 @@ function renderSheet(){
     const sst = sheetStrum(g); if(sst) anySst = true;
     if(g.label) h += `<h3>${esc(g.label)}${sst}</h3>`;
     if(g.kind === "inst"){
-      for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${esc(g.chords[k][1])}">${g.chords.slice(k, k+8).map(([c, t]) => `<span class="cl" data-c="${esc(c)}" data-t="${esc(t)}">${esc(lab(c))}</span>`).join("")}</div>`;
+      for(let k = 0; k < g.chords.length; k += 8) h += `<div class="row chordrow" data-t="${esc(g.chords[k][1])}">${g.chords.slice(k, k+8).map(x => clHTML(x, true)).join("")}</div>`;
     } else g.rows.forEach(r => {
       const hasC = r.tail.length || r.tokens.some(t => t.chords.length);
-      h += `<div class="row lyl${hasC ? "" : " noc"}${r.unc ? " unc" : ""}" data-li="${r.li}" data-t="${esc(r.start)}"${r.unc ? ' title="時間為推估"' : ""}>${rowHTML(r, true)}</div>`;
+      h += `<div class="row lyl${hasC ? "" : " noc"}${r.unc ? " unc" : ""}" data-li="${r.li}" data-t="${esc(r.start)}"${r.unc ? ' title="時間為推估"' : ""}>${rowHTML(r, true, true)}</div>`;
     });
     h += "</section>";
   });

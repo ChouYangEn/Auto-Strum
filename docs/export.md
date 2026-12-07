@@ -20,13 +20,13 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/ex
 | 檔案 | 內容 |
 |---|---|
 | `autostrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
-| `autostrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則）、歌詞行與段落 `lyric_blocks` |
+| `autostrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則；`with_conf=True` 另帶每個和弦的信心）、和弦信心 `chord_conf`／`CHORD_LOW`、歌詞行與段落 `lyric_blocks` |
 | `autostrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 改用 `place_chords`，輸出逐字不變 |
 | `autostrum/exporters/__init__.py` | 對外介面（下面的名稱都從這裡 import） |
 | `autostrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
 | `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
 | `autostrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
-| `autostrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字 |
+| `autostrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字；有和弦信心的歌另有「標示不確定的和弦」（見下方） |
 | `autostrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML |
 | `autostrum/exporters/lyrics.py` | `openlyrics`（`with_chords=none\|openlp\|standard`：openlp＝`<chord name/>` 標 0.8，OpenLP 只讀這種；standard＝0.9 的 root/structure/bass；預設不含和弦，FreeShow 不解析和弦）、`srt`（`split=line\|phrase`、`hold`） |
 | `autostrum/exporters/pptx.py` | PowerPoint：16:9、`per_page` 1–4（預設 2）、`font_size`（0＝自動）、`theme=black\|white`、`title_slide`、`labels=none\|corner\|slide`、`blank`、`footer`；微軟正黑體、純靜態 |
@@ -102,6 +102,21 @@ EXPORTERS = [
 
 共用選項：`key_options()` → `transpose`、`capo`、`chords`（`shape` 指型／`actual` 實際音，預設指型），所有和弦格式一律用這三個參數名稱；`footer_option()` → 頁尾版權文字（預設空白）。`chord_timeline(song, opts)` 依這三個選項回傳已轉好的 timeline：沒有移調也沒有 Capo 時就是原本的 timeline（所以預設輸出與分析結果完全相同）；有 Capo 且寫指型時，`key` 改成指型的調、`capo` 寫入格數。和弦名稱與頁面顯示一致（`transpose_chord` 是 JS 的移植，e2e 對 12 個調逐一比對）。
 
+### 標示不確定的和弦（`mark_unsure`）
+
+分析時每個和弦可能帶信心 `bars[i].chord_changes[j].conf`（0–1，只有內建 `builtin` 和弦辨識有；沒有＝確定，見
+[architecture.md](architecture.md)）。`conf < CHORD_LOW`（0.45，`autostrum/sheet.py` 與 `chords.py` 同值）的和弦在樂譜上印成
+**灰色 `#6b6b6b`（白底對比 5.3:1）加點狀底線**，黑白列印也分得出來；不加文字、圖例。
+
+- 只有 `html`／`pdf`／`png` 有這個選項：`mark_unsure`「標示不確定的和弦」，`bool`、預設開、`section="進階"`、只在「和弦」開著時顯示。
+  選項依歌曲產生（`options=_sheet_opts(song)`）：timeline 裡**沒有任何 `conf`**（舊 timeline、其他 backend、每個和弦都在播放器確認過）時
+  這個選項不存在，選項清單、預設輸出都與之前逐位元組相同；對這種歌送 `mark_unsure` 會被當成未知參數拒絕。
+- ChordPro、OpenLyrics、PPTX、`.mst`／`.lrc`／`.ass`、SRT 不標示，輸出與沒有信心的 timeline 相同。
+- 一個標籤可能代表好幾個和弦變化（同一個和弦跨小節只寫一次）：取其中**最低**的信心（`chord_events(with_conf=True)`，
+  與 `show.html` 的 `chordEvents` 同規則）。移調、Capo 不影響哪些和弦被標示。
+- 頁面上：播放器的小節總覽與目前和弦、歌譜頁與其列印用同一個門檻（深色頁用 `--unsure #8fa3b8`；目前正在彈的和弦維持琥珀色、只加點線；
+  放映模式不標示）。在播放器的改和弦對話框按「套用」（即使沒換和弦）就是確認：該小節的 `conf` 消失，存回曲庫後匯出也不再標示。
+
 ### 預覽（`make_preview` 回傳）
 
 | `type` | 其他欄位 | 頁面 |
@@ -167,4 +182,5 @@ EXPORTERS = [
 ```bash
 python tests/export_test.py [tests/out tests/out_en library]   # 單元：build_mst 逐字不變、移調、registry、各格式、job/ZIP、paths
 python tests/export_e2e.py library                               # 瀏覽器 + API（暫存曲庫、埠 8796/8797）
+python tests/export_sheet_test.py [library]                      # 樂譜：html/pdf/png/chordpro；檔尾「unsure chords」＝標示不確定的和弦（選項、標示位置、關閉時逐位元組相同、舊 timeline 與 main 相同、Chrome 灰階點線）
 ```
