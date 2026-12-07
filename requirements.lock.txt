@@ -131,6 +131,7 @@ soundfile==0.14.0                           # via requirements.txt
 soxr==1.1.0                                 # via beat-this, librosa
 sphn==0.2.1                                 # via demucs
 SQLAlchemy==2.1.9                           # via alembic, optuna
+swift-f0==0.3.0                             # via requirements.txt
 sympy==1.14.0                               # via torch
 threadpoolctl==3.8.0                        # via scikit-learn
 tokenizers==0.22.2                          # via faster-whisper, transformers
