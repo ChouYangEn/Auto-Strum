@@ -77,9 +77,10 @@ LOCATION_FILE = "models-location.txt"  # in local_dir(): that ASCII folder, for 
 
 def torch_home() -> Path:
     """TORCH_HOME of the installed version: models\\torch, unless that path has non-ASCII characters.
-    torch.jit.load (silero VAD, loaded by whisperx) hands the UTF-8 path to the C runtime's fopen,
-    which fails with "Illegal byte sequence" for a Chinese user name (Hugging Face models,
-    ctranslate2 and torch.load are fine). Then the torch hub files go to an ASCII folder,
+    torch.jit.load (e.g. whisperx's silero VAD fallback; the default ASR uses faster-whisper's bundled
+    ONNX VAD) hands the UTF-8 path to the C runtime's fopen, which fails with "Illegal byte sequence"
+    for a Chinese user name (Hugging Face models, ctranslate2 and torch.load are fine). So the torch
+    hub files (beat_this, the English alignment model) go to an ASCII folder,
     %ProgramData%\\AutoStrum\\<id>\\torch; the uninstaller finds it through local_dir()\\models-location.txt."""
     p = paths.models_dir() / "torch"
     if os.name != "nt" or str(p).isascii():
@@ -802,11 +803,13 @@ NOTES = [
     {"title": "NVIDIA CUDA 執行庫",
      "text": "只有選「NVIDIA 顯示卡版」時，PyTorch 的 cu126 套件會一併下載 NVIDIA CUDA 執行庫，依 NVIDIA 的授權條款使用。"},
     {"title": "模型",
-     "text": "模型在第一次設定時從 Hugging Face、PyTorch、JKU 等原始來源下載，依各自的授權使用（下表）。"},
+     "text": "模型在第一次設定時從 Hugging Face、PyTorch、JKU 等原始來源下載，依各自的授權使用（下表）；"
+             "中、英文以外的歌詞語言，對齊模型在第一次分析該語言時才從 Hugging Face 下載（都是寬鬆授權）。"},
     {"title": "安裝包內容",
      "text": "安裝包只含 AutoStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT，未修改）與 CPython 3.11"
              "（python-build-standalone 組建，PSF 授權，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等），完整條文見下方"
-             "「安裝包第三方授權」。其餘套件都在首次設定時從 PyPI／PyTorch 下載。"},
+             "「安裝包第三方授權」。其餘套件都在首次設定時從 PyPI／PyTorch 下載，"
+             "完整清單（requirements.lock.txt 的每個套件與版本、授權）也列在同一份檔案的最後一節。"},
 ]
 
 
@@ -823,8 +826,7 @@ def about() -> dict:
         "has_notices": notices.is_file(),
         "packages": packages(),
         "models": [{"label": m["label"], "license": m["license"], "present": fm.present(m),
-                    "source": f"https://huggingface.co/{m['repo']}" if m["kind"] == "hf"
-                    else (f"https://github.com/{m['repo']}" if m["kind"] == "torchhub" else m["url"].split("/")[2])}
+                    "source": f"https://huggingface.co/{m['repo']}" if m["kind"] == "hf" else m["url"].split("/")[2]}
                    for m in fm.MODELS],
         "notes": NOTES,
     }

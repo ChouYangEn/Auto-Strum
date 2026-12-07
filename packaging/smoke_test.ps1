@@ -15,6 +15,9 @@
    synthetic test song is analysed and scored with tests\evaluate.py]
   -> browser checks (tests\setup_e2e.py --url, needs selenium + Chrome in -Python) -> launcher --stop ->
   silent uninstall -> the program folder and AUTOSTRUM_LOCAL are gone, the library is still there.
+  Like any per-user install it registers itself for uninstalling (HKCU ...\Uninstall\{AppId}_is1) and puts
+  AutoStrum.lnk in the Start menu while installed; both are checked to be gone afterwards. It refuses to
+  run when AutoStrum is really installed on this computer.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Installer packaging\dist\AutoStrum-Setup-0.2.0.exe
@@ -52,6 +55,10 @@ $Ascii = Join-Path $WorkDir "ascii"   # instead of %ProgramData%: torch hub file
 $Tmp = Join-Path $WorkDir "tmp"
 if (-not $App -or -not $App.StartsWith($WorkDir) -or -not $Local.StartsWith($WorkDir)) { throw "bad paths (is this file saved as ASCII?)" }
 if (Test-Path $User) { throw "$User exists - remove it or use another -WorkDir" }
+# a real AutoStrum installation would have its Start menu entry / uninstall registration replaced by ours
+$UninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}_is1"
+$StartLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "AutoStrum.lnk"
+if ((Test-Path $UninstKey) -or (Test-Path $StartLnk)) { throw "AutoStrum is installed on this computer - uninstall it first (the smoke test installs and uninstalls the same AppId)" }
 New-Item -ItemType Directory -Force $Tmp | Out-Null
 $env:AUTOSTRUM_LOCAL = $Local
 $env:AUTOSTRUM_DATA = $Data
@@ -104,9 +111,13 @@ $p = Start-Process -FilePath $Installer -Wait -PassThru -ArgumentList @("/VERYSI
 Check "silent install (exit $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s)" ($p.ExitCode -eq 0)
 foreach ($f in "python\pythonw.exe", "app\server.py", "app\launcher.pyw", "app\packaging\components.json",
                "app\packaging\requirements-base.txt", "app\vendor\signalsmith-stretch\SignalsmithStretch.mjs",
-               "LICENSE.md", "THIRD-PARTY-NOTICES.txt", "unins000.exe") {
+               "app\packaging\licenses.json", "LICENSE.md", "THIRD-PARTY-NOTICES.txt", "unins000.exe") {
   Check "installed $f" (Test-Path (Join-Path $App $f))
 }
+$notices = [IO.File]::ReadAllText((Join-Path $App "THIRD-PARTY-NOTICES.txt"), [Text.Encoding]::UTF8)
+Check "notices: vendor\signalsmith-stretch + the locked packages (python-pptx, torch, whisperx)" (
+  $notices.Contains("signalsmith-stretch - LICENSE.txt") -and $notices -match "(?m)^  python-pptx\s" -and
+  $notices -match "(?m)^  torch\s" -and $notices -match "(?m)^  whisperx\s")
 Write-Host ("    program folder: {0:N1} MB" -f ((DirBytes $App) / 1MB))
 
 # ---- launcher
@@ -161,7 +172,7 @@ Write-Host ("    env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Lo
 if ($Full) {
   Check "analysis component installed (CPU)" ($st.components.analysis.state -eq "ok" -and $st.components.analysis.variant -eq "cpu")
   Check "models complete" ($st.models_ok -and $st.ready)
-  Check "torch hub files (silero VAD, beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "hubconf.py" -ErrorAction SilentlyContinue).Count -ge 1)
+  Check "torch hub checkpoint (beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "beat_this-final0.ckpt" -ErrorAction SilentlyContinue).Count -ge 1)
   Check "settings.json asr_model=medium" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq "medium")
   if (-not $SongMp3) { $SongMp3 = Join-Path $Root "library\test_song\test_song.mp3" }
   if (Test-Path $SongMp3) {
@@ -218,8 +229,8 @@ Check "uninstall: program folder removed" (-not (Test-Path $App))
 Check "uninstall: AUTOSTRUM_LOCAL (env, models, logs, settings) removed" (-not (Test-Path $Local))
 Check "uninstall: ASCII torch hub folder removed" (-not (Test-Path (Join-Path $Ascii "AutoStrum")))
 Check "uninstall: library kept" (Test-Path $Library)
-$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}_is1"
-Check "uninstall: registry entry removed" (-not (Test-Path $key))
+Check "uninstall: registry entry removed" (-not (Test-Path $UninstKey))
+Check "uninstall: Start menu shortcut removed" (-not (Test-Path $StartLnk))
 
 Write-Host ""
 if ($fails.Count) { Write-Host "$($fails.Count) FAIL: $($fails -join '; ')" -ForegroundColor Red } else { Write-Host "ALL PASS" -ForegroundColor Green }

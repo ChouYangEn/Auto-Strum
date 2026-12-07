@@ -2,20 +2,29 @@
 """THIRD-PARTY-NOTICES.txt for the Windows installer: what we redistribute and its licenses.
 
     python packaging/make_notices.py STAGED_PYTHON_DIR OUT_FILE [--version X.Y.Z] [--vendor VENDOR_DIR]
+                                     [--packages licenses.json --lock requirements.lock.txt]
 
 The installer redistributes: AutoStrum (LICENSE.md, installed next to this file), the unmodified
 third-party files its pages load (vendor/<name>/ with LICENSE.txt + VERSION.txt, e.g. Signalsmith
 Stretch, MIT) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR).
-This collects the vendor licenses, CPython's LICENSE.txt, the licenses of the libraries compiled
-into it (OpenSSL, SQLite, zlib, libffi, XZ, mpdecimal, Expat, bzip2, Tcl/Tk) and of the packages
-it bundles (pip, setuptools and everything they vendor). PyTorch, yt-dlp, ffmpeg, NVIDIA CUDA and the models are
-not in the installer: the first-run setup downloads them from their original sources, and
-about.html lists their licenses from the user's own installation.
+This collects the vendor licenses, CPython's LICENSE.txt (its Windows layout already appends bzip2,
+Tcl/Tk and Tix), the licenses of the other libraries compiled into it (OpenSSL, SQLite, zlib,
+libffi, XZ, mpdecimal, Expat) and of the packages it bundles (pip and everything it vendors).
+
+The Python packages of requirements.lock.txt (PyTorch, yt-dlp, whisperx, demucs ...), ffmpeg,
+NVIDIA CUDA and the models are not in the installer: the first-run setup downloads them from their
+original sources. The last section still lists every package of the lock file with its version
+and license (--packages: licenses.json, written by make_requirements.py from PyPI metadata), so a
+package added to the lock file appears on the next build without editing this file; --lock makes
+the build fail when licenses.json and the lock file disagree. about.html lists the licenses of the
+packages actually installed on the user's computer.
 Standard library only.
 """
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -111,6 +120,66 @@ def read(p: Path) -> str:
     return p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 
 
+def norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def lock_versions(lock: Path) -> dict[str, str]:
+    """{normalized name: version} of every `name==version [; marker]` line of a lock file."""
+    out = {}
+    for raw in read(lock).splitlines():
+        line = raw.split("#", 1)[0].split(";", 1)[0].strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*(\S+)", line)
+        if not m:
+            raise SystemExit(f"{lock.name}: not 'name==version': {raw!r}")
+        out[norm(m.group(1))] = m.group(2)
+    return out
+
+
+COMPONENTS = [("base", "base component (YouTube download, audio / video conversion, PowerPoint export)"),
+              ("torch", "PyTorch (from download.pytorch.org: the +cpu or the +cu126 build, as chosen)"),
+              ("analysis", "analysis component")]
+
+
+def packages_section(data: dict, lock: dict[str, str] | None = None) -> str:
+    """The list of the lock file's packages (licenses.json of make_requirements.py). With `lock`, every
+    package of the lock file must be in it at the same version, and nothing else (else SystemExit)."""
+    pkgs = [p for p in data.get("packages") or [] if isinstance(p, dict)]
+    gone = [p for p in data.get("not_installed") or [] if isinstance(p, dict)]
+    if lock is not None:
+        have = {norm(p["name"]): p["version"] for p in pkgs + gone}
+        bad = sorted(f"{n}=={v}" for n, v in lock.items() if have.get(n) != v)
+        bad += sorted(f"{n} (not in the lock file)" for n in have if n not in lock)
+        if bad:
+            raise SystemExit("licenses.json does not match the lock file (run make_requirements.py again): "
+                             + ", ".join(bad[:20]))
+    width = max([len(p["name"]) for p in pkgs] + [20]) + 2
+    body = [f"""AutoStrum's setup page installs exactly these versions ({data.get('lock') or 'requirements.lock.txt'},
+{len(pkgs)} packages, every file checked against its SHA-256) from PyPI, and PyTorch from
+download.pytorch.org, into %LOCALAPPDATA%\\AutoStrum\\env on your computer. They are NOT part of this
+installer; each keeps its own license, and each package's own license files are installed with it
+(env\\Lib\\site-packages\\<package>-<version>.dist-info\\). Some packages bundle native programs or
+libraries under their own licenses (e.g. imageio-ffmpeg's ffmpeg executable: GPLv3); their license
+files come with the package. The license column is each package's metadata on PyPI
+(https://pypi.org/project/<package>/<version>/); "(see PyPI)" = not stated there.
+Exception: the "update yt-dlp" button installs yt-dlp's newest release (Unlicense)."""]
+    for comp, title in COMPONENTS:
+        rows = sorted((p for p in pkgs if p.get("component") == comp), key=lambda p: norm(p["name"]))
+        if rows:
+            body.append(f"\n{title} - {len(rows)}:")
+            body += [f"  {p['name']:<{width}}{p['version']:<16}{p.get('license') or '(see PyPI)'}" for p in rows]
+    others = sorted((p for p in pkgs if p.get("component") not in dict(COMPONENTS)), key=lambda p: norm(p["name"]))
+    if others:
+        body.append(f"\nother - {len(others)}:")
+        body += [f"  {p['name']:<{width}}{p['version']:<16}{p.get('license') or '(see PyPI)'}" for p in others]
+    if gone:
+        body.append("\nin the lock file but not installed on Windows x64 / Python 3.11:")
+        body += [f"  {p['name']:<{width}}{p['version']:<16}({p.get('marker') or ''})" for p in gone]
+    return section("Python packages downloaded by the first-run setup (not in this installer)", "\n".join(body))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("python_dir", type=Path)
@@ -118,7 +187,13 @@ def main(argv=None) -> int:
     ap.add_argument("--version", default="")
     ap.add_argument("--python-build", default="", help="e.g. cpython-3.11.18+20261110 (shown in the header)")
     ap.add_argument("--vendor", type=Path, help="the staged vendor/ folder (one sub-folder per library)")
+    ap.add_argument("--packages", type=Path, help="licenses.json of make_requirements.py (the lock file's packages)")
+    ap.add_argument("--lock", type=Path, help="requirements.lock.txt: every package must be in --packages")
     a = ap.parse_args(argv)
+    pk_data = json.loads(read(a.packages)) if a.packages else None
+    if a.lock and pk_data is None:
+        raise SystemExit("--lock needs --packages")
+    pk_section = packages_section(pk_data, lock_versions(a.lock) if a.lock else None) if pk_data else None
     py = a.python_dir
     lic = py / "LICENSE.txt"
     if not lic.is_file():
@@ -146,9 +221,11 @@ What the installer contains:
 Nothing else is redistributed. PyTorch, yt-dlp, imageio-ffmpeg (ffmpeg executable: GPLv3), the
 NVIDIA CUDA runtime (NVIDIA EULA, only with the NVIDIA option) and the analysis models are
 downloaded by AutoStrum's first-run setup directly from their original sources (PyPI,
-download.pytorch.org, Hugging Face, ...) onto your computer, under their own licenses. AutoStrum's
-"關於與授權" page (about.html) lists every package installed that way with its license.
-""".format(build=f" - {a.python_build}" if a.python_build else "", names=names)]
+download.pytorch.org, Hugging Face, ...) onto your computer, under their own licenses.{pk_note}
+AutoStrum's "關於與授權" page (about.html) lists every package installed that way with its license.
+""".format(build=f" - {a.python_build}" if a.python_build else "", names=names,
+           pk_note="\nThe last section lists every one of those Python packages with its version and license." if pk_section
+           else "")]
 
     for d in vendors:
         head = read(d / "VERSION.txt").strip() + "\n\n" if (d / "VERSION.txt").is_file() else ""
@@ -172,6 +249,8 @@ download.pytorch.org, Hugging Face, ...) onto your computer, under their own lic
         for f in files:
             rel = f.relative_to(dist).as_posix()
             out.append(section(f"Bundled with CPython: {dist.name[:-10]} - {rel}", read(f)))
+    if pk_section:
+        out.append(pk_section)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\r\n")
     print(f"{a.out}: {a.out.stat().st_size:,} bytes, {len(out) - 1} sections")

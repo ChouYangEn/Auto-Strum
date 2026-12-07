@@ -3,11 +3,13 @@
     python tests/packaging_test.py
 
   - packaging/make_requirements.py: wheel tag filter, lock parsing with markers, hashed lines,
-    dependency markers
+    dependency markers, license names from PyPI metadata, licenses to review
+  - packaging/make_notices.py: vendor/ licenses, the lock file's package list (a package added to the
+    lock file, e.g. swift-f0, appears without code changes; a stale licenses.json fails the build)
   - autostrum/setup_api.py: component states, PyTorch variant, plan validation, hardware rules
     (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
     (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare
-  - tools/fetch_models.py: model selection, cache detection (HF / torch hub layouts), resumable
+  - tools/fetch_models.py: model selection, cache detection (HF / torch hub checkpoints), resumable
     download against a local HTTP server (interrupted transfer, server ignoring Range, bad hash)
   - server.py: static whitelist has setup.html / about.html, analyze uses the Whisper size from
     settings.json in installed mode only
@@ -75,6 +77,70 @@ check("hashed line: marker + sorted unique hashes",
 check("markers evaluated for Windows / CPython 3.11", MR.deps_of(
     ["colorama; sys_platform == 'win32'", "uvloop; sys_platform != 'win32'", "pytest; extra == 'test'",
      "tomli; python_version < '3.11'", "numpy>=2"]) == ["colorama", "numpy"])
+MIT_CLS = "License :: OSI Approved :: MIT License"
+for info, want in [({"license_expression": "MIT", "license": "whatever"}, "MIT"),
+                   ({"license": "BSD-3-Clause", "classifiers": [MIT_CLS]}, "BSD-3-Clause"),
+                   ({"license": "Copyright (c) 2005, NumPy Developers.\nAll rights reserved.\n\nRedistribution and use in "
+                                "source and binary forms ...", "classifiers": ["License :: OSI Approved :: BSD License"]},
+                    "BSD License"),
+                   ({"license": "                    GNU LESSER GENERAL PUBLIC LICENSE\n  Version 2.1 ..."}, "LGPL"),
+                   ({"license": None, "classifiers": ["Programming Language :: Python"]}, "")]:
+    check(f"license name from PyPI metadata -> {want or '(none)'}", MR.license_of(info) == want, MR.license_of(info))
+check("licenses to review: copyleft / non-commercial / unstated",
+      [MR.needs_review(x) for x in ("MIT", "Apache-2.0", "BSD-3-Clause AND MIT", "MPL-2.0", "LGPL-2.1-or-later",
+                                     "GPL-3.0", "CC-BY-NC-4.0", "Other/Proprietary License", "")]
+      == [False, False, False, False, True, True, True, True, True])
+
+# ------------------------------------------------------------------ make_notices.py
+MN = load("make_notices", ROOT / "packaging" / "make_notices.py")
+real = MN.lock_versions(ROOT / "requirements.lock.txt")
+check("real lock file parsed (python-pptx, torch, whisperx ...)", len(real) >= 100 and real.get("python-pptx")
+      and real.get("torch") and real.get("whisperx"), str(len(real)))
+pyd = TMP / "staged python"
+(pyd / "Lib" / "site-packages" / "pip-26.3.dist-info" / "licenses" / "src" / "pip" / "_vendor" / "packaging").mkdir(
+    parents=True)
+(pyd / "LICENSE.txt").write_text("PSF LICENSE AGREEMENT FOR PYTHON 3.11\n", encoding="utf-8")
+(pyd / "Lib" / "site-packages" / "pip-26.3.dist-info" / "licenses" / "src" / "pip" / "_vendor" / "packaging"
+ / "LICENSE.APACHE").write_text("Apache License\nVersion 2.0, January 2004\n", encoding="utf-8")
+lock2 = TMP / "lock2.txt"
+lock2.write_text("torch==2.8.0\nyt-dlp==2026.11.23  # via requirements.txt\npython-pptx==1.0.2\n"
+                 "swift-f0==0.3.0   # a package added later (melody track)\n"
+                 "uvloop==0.21.0 ; sys_platform != \"win32\"\n", encoding="utf-8")
+lic = {"lock": "lock2.txt", "packages": [
+    {"name": "torch", "version": "2.8.0", "license": "BSD-3-Clause", "component": "torch"},
+    {"name": "yt-dlp", "version": "2026.11.23", "license": "Unlicense", "component": "base"},
+    {"name": "python-pptx", "version": "1.0.2", "license": "MIT", "component": "base"},
+    {"name": "swift-f0", "version": "0.3.0", "license": "MIT", "component": "analysis"}],
+    "not_installed": [{"name": "uvloop", "version": "0.21.0", "marker": 'sys_platform != "win32"'}]}
+(TMP / "licenses.json").write_text(json.dumps(lic), encoding="utf-8")
+out = TMP / "notices" / "THIRD-PARTY-NOTICES.txt"
+args = [str(pyd), str(out), "--version", "9.9.9", "--vendor", str(ROOT / "vendor"),
+        "--packages", str(TMP / "licenses.json"), "--lock", str(lock2)]
+rc = MN.main(args)
+txt = out.read_text(encoding="utf-8") if out.is_file() else ""
+check("notices written", rc == 0 and txt.startswith("AutoStrum 9.9.9"))
+check("notices: vendor/signalsmith-stretch with its MIT license and VERSION.txt",
+      "app\\vendor\\signalsmith-stretch - LICENSE.txt" in txt and "MIT License" in txt and "1.3.2" in txt)
+check("notices: CPython license", "PSF LICENSE AGREEMENT" in txt and "Apache License" in txt)
+rows = {ln.split()[0]: ln.split()[1:] for ln in txt.splitlines() if ln.startswith("  ") and len(ln.split()) >= 3}
+check("notices: every locked package with version + license (swift-f0 added to the lock: listed)",
+      rows.get("swift-f0") == ["0.3.0", "MIT"] and rows.get("python-pptx") == ["1.0.2", "MIT"]
+      and rows.get("torch") == ["2.8.0", "BSD-3-Clause"] and rows.get("yt-dlp") == ["2026.11.23", "Unlicense"], str(rows))
+check("notices: not-installed lock entry listed with its marker", "uvloop" in txt and 'sys_platform != "win32"' in txt)
+check("notices: CRLF line ends (Notepad)", b"\r\n" in out.read_bytes())
+lock2.write_text(lock2.read_text(encoding="utf-8") + "onnx==1.20.0\n", encoding="utf-8")
+try:
+    MN.main(args)
+    check("lock file newer than licenses.json -> build fails", False)
+except SystemExit as e:
+    check("lock file newer than licenses.json -> build fails", "onnx==1.20.0" in str(e), str(e))
+lock2.write_text("torch==2.8.0\nyt-dlp==2026.11.23\npython-pptx==1.0.2\nswift-f0==0.4.0\nuvloop==0.21.0\n",
+                 encoding="utf-8")
+try:
+    MN.main(args)
+    check("version changed in the lock file -> build fails", False)
+except SystemExit as e:
+    check("version changed in the lock file -> build fails", "swift-f0==0.4.0" in str(e), str(e))
 
 # ------------------------------------------------------------------ setup_api.py
 from autostrum import paths  # noqa: E402
@@ -193,7 +259,8 @@ except ValueError:
 FM = load("fetch_models_t", ROOT / "tools" / "fetch_models.py")
 ids = lambda ms: [m["id"] for m in ms]  # noqa: E731
 check("select medium", ids(FM.select("medium")) == ["whisper-medium", "align-zh", "htdemucs", "htdemucs_6s",
-                                                     "beat_this", "silero-vad"])
+                                                     "beat_this"])
+check("no torch hub code download (faster-whisper brings its own VAD)", all(m["kind"] in ("hf", "url") for m in FM.MODELS))
 check("select large-v3 + english", "whisper-large-v3" in ids(FM.select("large-v3", True))
       and "align-en" in ids(FM.select("large-v3", True)) and "whisper-medium" not in ids(FM.select("large-v3", True)))
 check("align-zh: only pytorch_model.bin + json", set(FM.BY_ID["align-zh"]["files"]) ==
@@ -212,7 +279,7 @@ snap.mkdir(parents=True)
 check("hf model partial", not FM.present(m))
 (snap / "955717e8.safetensors").write_bytes(b"x")
 check("hf model present (refs/main + every file)", FM.present(m))
-check("torch hub silero dir", not FM.present(FM.BY_ID["silero-vad"]))
+check("torch hub checkpoint absent", not FM.present(FM.BY_ID["beat_this"]))
 
 payload = os.urandom(3 * 1024 * 1024 + 123)
 sha = hashlib.sha256(payload).hexdigest()

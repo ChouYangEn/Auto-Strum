@@ -6,7 +6,8 @@
   1. Downloads the relocatable CPython 3.11 (python-build-standalone, install_only) and checks its SHA-256.
   2. Stages it (without *.pdb, include\, libs\, test modules) plus the program files.
   3. Generates the hash-locked requirement files of the first-run setup from requirements.lock.txt
-     (packaging\make_requirements.py) and THIRD-PARTY-NOTICES.txt (packaging\make_notices.py).
+     (packaging\make_requirements.py, which also writes licenses.json: every locked package's license from
+     PyPI) and THIRD-PARTY-NOTICES.txt (packaging\make_notices.py: vendor\, CPython, the locked packages).
   4. Compiles packaging\autostrum.iss with ISCC.exe. Without -Iscc it looks in PATH and the usual install
      folders, else downloads Inno Setup 6.7.4 (SHA-256 + Authenticode checked) and unpacks it in portable
      mode into -WorkDir (no registry entries, no Start menu).
@@ -111,7 +112,8 @@ foreach ($d in "autostrum", "tools") {
 Copy-Item (Join-Path $Pack "autostrum.ico") (Join-Path $App "packaging\autostrum.ico")
 # third-party files the pages load (vendor\<name>\ with LICENSE.txt + VERSION.txt, docs/licensing.md), as is
 $Vendor = Join-Path $Root "vendor"
-if (Test-Path $Vendor) { Copy-Item -Recurse $Vendor (Join-Path $App "vendor") }
+if (-not (Test-Path (Join-Path $Vendor "signalsmith-stretch\SignalsmithStretch.mjs"))) { throw "vendor\ is missing (the player's pitch shifter)" }
+Copy-Item -Recurse $Vendor (Join-Path $App "vendor")
 Copy-Item (Join-Path $Root "LICENSE.md") (Join-Path $Stage "LICENSE.md")
 $dirty = $null
 try { $dirty = (& git -C $Root status --porcelain 2>$null) } catch { }
@@ -122,7 +124,9 @@ Step "requirements (from requirements.lock.txt, with SHA-256 hashes)"
 & $PyExe -I (Join-Path $Pack "make_requirements.py") --lock (Join-Path $Root "requirements.lock.txt") --out (Join-Path $App "packaging")
 if ($LASTEXITCODE -ne 0) { throw "make_requirements.py failed" }
 Step "THIRD-PARTY-NOTICES.txt"
-& $PyExe -I (Join-Path $Pack "make_notices.py") $Py (Join-Path $Stage "THIRD-PARTY-NOTICES.txt") --version $Version --python-build $PyBuild --vendor (Join-Path $App "vendor")
+# + every package of requirements.lock.txt with its license (licenses.json from make_requirements.py)
+& $PyExe -I (Join-Path $Pack "make_notices.py") $Py (Join-Path $Stage "THIRD-PARTY-NOTICES.txt") --version $Version --python-build $PyBuild `
+  --vendor (Join-Path $App "vendor") --packages (Join-Path $App "packaging\licenses.json") --lock (Join-Path $Root "requirements.lock.txt")
 if ($LASTEXITCODE -ne 0) { throw "make_notices.py failed" }
 & $PyExe -I -m compileall -q -j 0 $App | Out-Null   # syntax check of everything we ship
 if ($LASTEXITCODE -ne 0) { throw "a program file does not compile" }

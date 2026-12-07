@@ -5,9 +5,11 @@
                                  [--list] [--check] [--machine]
 
 Without arguments: the models one analysis needs (Whisper for rough positions, the Chinese
-alignment model, htdemucs + htdemucs_6s, beat_this, silero VAD); --english adds the English
-alignment model. Already complete models are skipped, so re-running after a network failure
-continues where it stopped (Hugging Face: *.incomplete blobs; others: *.part files + Range).
+alignment model, htdemucs + htdemucs_6s, beat_this); --english adds the English alignment model.
+The voice activity detector comes with faster-whisper (an ONNX file inside the package), so no
+torch hub download is needed. Already complete models are skipped, so re-running after a network
+failure continues where it stopped (Hugging Face: *.incomplete blobs; others: *.part files + Range).
+Other lyrics languages (autostrum/languages.py) download their alignment model on first use.
 
 Where the files go - the same places the libraries look, so nothing has to be configured:
     Hugging Face models  HF_HUB_CACHE, else HF_HOME/hub, else ~/.cache/huggingface/hub
@@ -72,8 +74,6 @@ MODELS: list[dict] = [
      "file": "beat_this-final0.ckpt",
      "sha256": "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331", "size": 81058141,
      "note": "JKU 伺服器較慢，可能要幾分鐘"},
-    {"id": "silero-vad", "label": "人聲偵測 silero VAD", "group": "core", "kind": "torchhub",
-     "repo": "snakers4/silero-vad", "dir": "snakers4_silero-vad_master", "license": "MIT", "size": 31_000_000},
     {"id": "align-en", "label": "英文歌詞對齊 wav2vec2（英文歌才需要）", "group": "english", "kind": "url",
      "license": "MIT",
      "url": "https://download.pytorch.org/torchaudio/models/wav2vec2_fairseq_base_ls960_asr_ls960.pth",
@@ -107,8 +107,6 @@ def model_dir(m: dict) -> Path:
     """The folder whose size tells how far the download got."""
     if m["kind"] == "hf":
         return hf_repo_dir(m["repo"])
-    if m["kind"] == "torchhub":
-        return torch_hub() / m["dir"]
     return torch_hub() / "checkpoints"
 
 
@@ -125,8 +123,6 @@ def present(m: dict) -> bool:
     if m["kind"] == "hf":
         snap = _hf_snapshot(m)
         return bool(snap) and all(_nonempty(snap / f) for f in m["files"])
-    if m["kind"] == "torchhub":
-        return (torch_hub() / m["dir"] / "hubconf.py").is_file()
     return _nonempty(torch_hub() / "checkpoints" / m["file"])
 
 
@@ -159,9 +155,7 @@ def done_bytes(m: dict) -> int:
         base = torch_hub() / "checkpoints" / m["file"]
         part = base.with_name(base.name + ".part")
         return min(m["size"], max(_size(base), _size(part)))
-    if m["kind"] == "hf":
-        return min(m["size"], _dir_bytes(hf_repo_dir(m["repo"]) / "blobs"))
-    return min(m["size"], _dir_bytes(model_dir(m)))
+    return min(m["size"], _dir_bytes(hf_repo_dir(m["repo"]) / "blobs"))
 
 
 def _size(p: Path) -> int:
@@ -219,10 +213,8 @@ class Fetcher:
     def fetch(self, m: dict):
         if m["kind"] == "hf":
             self._hf(m)
-        elif m["kind"] == "url":
-            self._url(m)
         else:
-            self._torchhub(m)
+            self._url(m)
 
     def _retry(self, what: str, fn):
         for attempt in range(1, self.retries + 1):
@@ -306,15 +298,6 @@ class Fetcher:
                     f.write(chunk)
         if size and _size(part) != size:
             raise ConnectionError(f"下載不完整（{_size(part)}/{size} bytes）")
-
-    def _torchhub(self, m: dict):
-        try:
-            import torch
-        except ImportError:
-            raise SystemExit("需要 PyTorch（請先安裝分析元件）") from None
-        # exactly what whisperx does at analysis time (writes <TORCH_HOME>/hub/<owner>_<repo>_master)
-        self._retry(m["repo"], lambda: torch.hub.load(repo_or_dir=m["repo"], model="silero_vad", force_reload=False,
-                                                     onnx=False, trust_repo=True, verbose=False))
 
     # ---- many models, with a progress line every second
     def run(self, models: list[dict]) -> int:

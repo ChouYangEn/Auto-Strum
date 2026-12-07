@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """requirements.lock.txt -> the hash-checked requirement files of the installer's first-run setup.
 
-    python packaging/make_requirements.py [--lock requirements.lock.txt] [--out DIR] [--offline-ok]
+    python packaging/make_requirements.py [--lock requirements.lock.txt] [--out DIR]
 
 Writes into DIR (default: packaging/_build/req):
 
@@ -10,11 +10,14 @@ Writes into DIR (default: packaging/_build/req):
     requirements-torch-cu126.txt   torch / torchaudio / torchvision  +cu126 (download.pytorch.org/whl/cu126)
     requirements-analysis.txt      everything else in the lock file (analysis: whisperx, demucs ...)
     components.json                download sizes per component (shown on setup.html)
+    licenses.json                  every package of the lock file: version, license (PyPI metadata),
+                                   component -> THIRD-PARTY-NOTICES.txt (packaging/make_notices.py)
 
 Every line carries the SHA-256 of each file pip may pick on Windows x64 / CPython 3.11
 (PyPI JSON API, PyTorch index #sha256 fragments), so `pip install --require-hashes` refuses any
 file that differs from what we tested. The lock file stays the single source of truth: new
-packages (e.g. python-pptx from the export tracks) are picked up on the next build.
+packages (e.g. python-pptx from the export tracks) are picked up on the next build, in the
+requirement files and in the license list alike.
 
 It also checks that the lock file is complete: the dependency closure of the packages it pins
 (PyPI metadata, markers evaluated for Windows / CPython 3.11) must not need anything unpinned.
@@ -111,8 +114,8 @@ def wheel_ok(filename: str) -> tuple[bool, int]:
     return best > 0, best
 
 
-def pypi_files(name: str, version: str) -> tuple[list[dict], list[str]]:
-    """(files pip may use [{"filename","sha256","size","rank"}], requires_dist) of one release."""
+def pypi_files(name: str, version: str) -> tuple[list[dict], list[str], dict]:
+    """(files pip may use [{"filename","sha256","size","rank"}], requires_dist, info) of one release."""
     d = json.loads(get(f"https://pypi.org/pypi/{name}/{version}/json"))
     files = []
     for f in d.get("urls", []):
@@ -128,7 +131,43 @@ def pypi_files(name: str, version: str) -> tuple[list[dict], list[str]]:
         files.append({"filename": fn, "sha256": f["digests"]["sha256"], "size": f.get("size") or 0, "rank": rank})
     if not files:
         raise SystemExit(f"{name}=={version}: no file for Windows x64 / CPython 3.11 on PyPI")
-    return files, d["info"].get("requires_dist") or []
+    return files, d["info"].get("requires_dist") or [], d["info"]
+
+
+# license texts some packages put in the License field instead of a name (first match wins)
+LICENSE_TEXTS = [("GNU AFFERO GENERAL PUBLIC", "AGPL"), ("GNU LESSER GENERAL PUBLIC", "LGPL"),
+                 ("GNU LIBRARY GENERAL PUBLIC", "LGPL"), ("GNU GENERAL PUBLIC", "GPL"),
+                 ("Apache License", "Apache-2.0"), ("Mozilla Public License", "MPL-2.0"),
+                 ("Permission is hereby granted, free of charge", "MIT"),
+                 ("Redistribution and use in source and binary forms", "BSD"),
+                 ("PYTHON SOFTWARE FOUNDATION LICENSE", "PSF-2.0"), ("This is free and unencumbered", "Unlicense")]
+
+
+def license_of(info: dict) -> str:
+    """The license of a PyPI release from its metadata: License-Expression (PEP 639), else a one-line License
+    field, else the trove classifiers, else the kind of license text the License field holds; "" if none."""
+    lic = (info.get("license_expression") or "").strip()
+    if lic:
+        return lic[:100]
+    raw = (info.get("license") or "").strip()
+    if raw and "\n" not in raw and len(raw) <= 60:
+        return raw
+    cls = [c.split("::")[-1].strip() for c in info.get("classifiers") or [] if c.startswith("License ::")]
+    cls = [c for c in cls if c != "OSI Approved"]
+    if cls:
+        return " / ".join(dict.fromkeys(cls))[:100]
+    for needle, name in LICENSE_TEXTS:
+        if needle.lower() in raw.lower():
+            return name
+    return ""
+
+
+REVIEW_RE = re.compile(r"GPL|GNU|Non-?Commercial|\bNC\b|-NC|Proprietary|Commercial|EULA|Other/", re.I)
+
+
+def needs_review(license_name: str) -> bool:
+    """Copyleft, non-commercial, proprietary or unstated licenses: listed by the build for a person to check."""
+    return not license_name or bool(REVIEW_RE.search(license_name))
 
 
 class _Links(HTMLParser):
@@ -197,19 +236,22 @@ def main(argv=None) -> int:
         if t not in by:
             raise SystemExit(f"{t} is missing from {args.lock}")
 
-    info, deps = {}, {}
+    info, deps, lic = {}, {}, {}
     for i, e in enumerate(lock, 1):
         if e["norm"] in TORCH:
             continue
         if not applies(e["marker"]):
             continue
         print(f"[{i}/{len(lock)}] {e['name']}=={e['version']}", flush=True)
-        files, rd = pypi_files(e["name"], e["version"])
+        files, rd, meta = pypi_files(e["name"], e["version"])
         info[e["norm"]] = files
         deps[e["norm"]] = deps_of(rd)
+        lic[e["norm"]] = license_of(meta)
     torch_deps = {}
-    for t in TORCH:  # dependencies of the torch family: from the PyPI release with the same version
-        torch_deps[t] = deps_of(pypi_files(t, by[t]["version"])[1])
+    for t in TORCH:  # dependencies + license of the torch family: from the PyPI release with the same version
+        _, rd, meta = pypi_files(t, by[t]["version"])
+        torch_deps[t] = deps_of(rd)
+        lic[t] = license_of(meta)
 
     # completeness: everything a pinned package needs must be pinned too
     missing = sorted({f"{d} (needed by {n})" for n, ds in list(deps.items()) + list(torch_deps.items())
@@ -261,6 +303,17 @@ def main(argv=None) -> int:
         comp["torch"][v] = {"index": TORCH_INDEX[v], "download": sum(f["size"] for f in files.values()),
                             "version": by["torch"]["version"] + "+" + v}
     (args.out / "components.json").write_text(json.dumps(comp, indent=1) + "\n", encoding="utf-8")
+    # every package of the lock file with its license, for THIRD-PARTY-NOTICES.txt (make_notices.py)
+    pkgs = [{"name": e["name"], "version": e["version"], "license": lic[e["norm"]],
+             "component": "torch" if e["norm"] in TORCH else ("base" if e["norm"] in base else "analysis"),
+             "url": f"https://pypi.org/project/{e['name']}/{e['version']}/"} for e in lock if e["norm"] in lic]
+    skipped = [{"name": e["name"], "version": e["version"], "marker": e["marker"]} for e in lock if e["norm"] not in lic]
+    (args.out / "licenses.json").write_text(json.dumps(
+        {"lock": src, "generated": comp["generated"], "packages": pkgs, "not_installed": skipped},
+        ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for pk in pkgs:
+        if needs_review(pk["license"]):
+            print(f"REVIEW license: {pk['name']}=={pk['version']}: {pk['license'] or '(not stated on PyPI)'}")
     mb = lambda b: f"{b / 2**20:,.0f} MB"  # noqa: E731
     print(f"base {len(base)} packages ({mb(comp['base']['download'])}), analysis {len(rest)} "
           f"({mb(comp['analysis']['download'])}), torch cpu {mb(comp['torch']['cpu']['download'])}, "
