@@ -18,6 +18,8 @@ Other lyrics languages (autostrum/languages.py) download their alignment model o
 Where the files go - the same places the libraries look, so nothing has to be configured:
     Hugging Face models  HF_HUB_CACHE, else HF_HOME/hub, else ~/.cache/huggingface/hub
     torch hub files      TORCH_HOME/hub, else ~/.cache/torch/hub
+Demucs falls back to Meta's server when Hugging Face fails; that copy lands in the torch hub cache
+(checkpoints/<sig>-<hash>.th, "meta_file") and counts as downloaded too (present()).
 The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\AutoStrum\\models
 (autostrum/setup_api.py), so uninstalling removes them.
 
@@ -67,13 +69,13 @@ MODELS: list[dict] = [
      "kind": "hf", "repo": "adefossez/HTDemucs", "license": "MIT",
      "files": {"htdemucs.yaml": None,
                "955717e8.safetensors": "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"},
-     "size": 84025461},
+     "meta_file": "955717e8-8726e21a.th", "size": 84025461},
     # optional (group "strum"): only analyze.py --strum-analysis on loads it, and downloads it on first use
     {"id": "htdemucs_6s", "label": "吉他分軌 Demucs htdemucs_6s（刷法分析）", "group": "strum",
      "kind": "hf", "repo": "adefossez/HTDemucs-6s", "license": "MIT",
      "files": {"htdemucs_6s.yaml": None,
                "5c90dfd2.safetensors": "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"},
-     "size": 54885765},
+     "meta_file": "5c90dfd2-34c22ccb.th", "size": 54885765},
     {"id": "beat_this", "label": "節拍偵測 beat_this", "group": "core", "kind": "url", "license": "MIT",
      "url": "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt",
      "file": "beat_this-final0.ckpt",
@@ -124,10 +126,15 @@ def _hf_snapshot(m: dict) -> Path | None:
 
 
 def present(m: dict) -> bool:
-    """True when every file of the model is in the cache (what the library would load offline)."""
+    """True when every file of the model is in the cache (what the library would load offline).
+    Demucs ("meta_file"): demucs 4.1 loads a model from Hugging Face (HF cache: <name>.yaml +
+    <sig>.safetensors) and, when that fails, from Meta's server through torch.hub (TORCH_HOME/hub/
+    checkpoints/<sig>-<hash>.th, demucs/remote/files.txt); either copy loads offline."""
     if m["kind"] == "hf":
         snap = _hf_snapshot(m)
-        return bool(snap) and all(_nonempty(snap / f) for f in m["files"])
+        if snap and all(_nonempty(snap / f) for f in m["files"]):
+            return True
+        return bool(m.get("meta_file")) and _nonempty(torch_hub() / "checkpoints" / m["meta_file"])
     return _nonempty(torch_hub() / "checkpoints" / m["file"])
 
 

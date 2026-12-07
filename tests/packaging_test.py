@@ -363,6 +363,29 @@ check("hf model partial", not FM.present(m))
 (snap / "955717e8.safetensors").write_bytes(b"x")
 check("hf model present (refs/main + every file)", FM.present(m))
 check("torch hub checkpoint absent", not FM.present(FM.BY_ID["beat_this"]))
+# demucs 4.1 falls back to Meta's server (torch.hub -> TORCH_HOME/hub/checkpoints/<sig>-<hash>.th)
+# when Hugging Face fails: that copy loads offline too, so it counts as downloaded
+m6 = FM.BY_ID["htdemucs_6s"]
+ck = FM.torch_hub() / "checkpoints"
+check("demucs Meta copy: htdemucs_6s absent (no HF snapshot, no .th)", not FM.present(m6))
+ck.mkdir(parents=True, exist_ok=True)
+(ck / m6["meta_file"]).write_bytes(b"")
+check("demucs Meta copy: an empty .th is not a download", not FM.present(m6))
+(ck / m6["meta_file"]).write_bytes(b"x")
+check("demucs Meta copy: TORCH_HOME/hub/checkpoints/5c90dfd2-34c22ccb.th alone -> present",
+      FM.present(m6) and m6["meta_file"] == "5c90dfd2-34c22ccb.th" and FM.done_bytes(m6) == m6["size"])
+(ck / m6["meta_file"]).unlink()
+check("demucs Meta copy: gone again -> absent", not FM.present(m6))
+_spec = importlib.util.find_spec("demucs")
+if _spec and _spec.origin:  # the names demucs' own legacy repo would download (without importing torch)
+    _files = (Path(_spec.origin).parent / "remote" / "files.txt").read_text(encoding="utf-8").split()
+    check("demucs Meta copy: meta_file == demucs/remote/files.txt (htdemucs, htdemucs_6s)",
+          all(FM.BY_ID[i]["meta_file"] in _files and any(FM.BY_ID[i]["meta_file"].startswith(f.split(".")[0] + "-")
+                                                          for f in FM.BY_ID[i]["files"] if f.endswith(".safetensors"))
+              for i in ("htdemucs", "htdemucs_6s")),
+          [FM.BY_ID[i]["meta_file"] for i in ("htdemucs", "htdemucs_6s")])
+else:
+    print("  (demucs not installed: meta_file names not compared with demucs/remote/files.txt)")
 
 
 def fake_present(mid: str):

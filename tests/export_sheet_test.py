@@ -11,10 +11,12 @@ on one syllable, chords after the last word, a long song).
 Checks:
   - registry: the four formats, option schema, order (PDF is the sheet tab's default, .mst last)
   - HTML: every lyric line == the timeline's words; every chord on the syllable place_chords gives;
-    group labels / chord-only rows; no <script>, no external file; transpose / capo / shape / actual;
+    group labels / chord-only rows; no <script>, no external file (a URL in the lyric text is only
+    text: real lyrics taken from a video description have them); transpose / capo / shape / actual;
     chords / diagrams / labels / columns / font / paper / footer options; hostile text escaped
-  - ChordPro: {title} {key} {capo}; lines == the .mst lines; without directives and [chords] the
-    text == the lyrics; sections balanced
+  - ChordPro: {title} {key} {capo}; lines == the .mst lines (lyric [ ] { } -> ( ), a leading # ->
+    full-width); without directives and [chords] the text == the lyrics; one start / end pair per
+    labelled section (a song without labels has none); lyrics with [x] / {x} / #x stay lyrics
   - PDF (system Edge / Chrome): %PDF, A4 portrait / landscape, page count, 1 and 2 columns,
     selectable text; PNG: width = A4 width x scale, nothing cut off at the bottom, long song
   - no browser (AUTOSTRUM_BROWSER = a missing file): clear error, fallback link to a printable page
@@ -173,6 +175,7 @@ class SheetParser(html.parser.HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.stack, self.rows, self.labels, self.tags, self.attrs = [], [], [], set(), []
+        self.values = []  # every attribute value
         self.unsure = []
         self.cur = None
         self.style = ""
@@ -185,6 +188,7 @@ class SheetParser(html.parser.HTMLParser):
     def handle_starttag(self, tag, a):
         self.tags.add(tag)
         self.attrs += [k for k, _ in a]
+        self.values += [v or "" for _, v in a]
         c = self.cls(a)
         if tag == "svg":
             self.svgs += 1
@@ -350,9 +354,13 @@ def sec_html(lib, slugs):
             words = [("".join(w["text"] for w in ln["words"])) for ln in tl["lyrics"] if ln["words"]]
             check(f"html lyric lines == the timeline's words: {tag}", [r["text"] for r in p.rows if r["kind"] == "lyl"] == words)
             low = h.lower()
+            # what could load something: the style sheet and the attribute values (the svg xmlns is
+            # a name, not a fetch); a URL in the lyrics is escaped text, as the other checks show
+            code = (p.style + "\n" + "\n".join(v for v in p.values if v != "http://www.w3.org/2000/svg")).lower()
             check(f"html static, self-contained: {tag}", "<script" not in low and not ({"img", "link", "iframe", "object", "embed", "script"} & p.tags)
-                  and not {"src", "href", "onload", "onerror"} & set(p.attrs) and "url(" not in low and "@import" not in low
-                  and "http://" not in low.replace("http://www.w3.org/2000/svg", "") and "https://" not in low)
+                  and not {"src", "href", "srcset", "poster", "data", "action"} & set(p.attrs) and not any(a.startswith("on") for a in p.attrs)
+                  and "url(" not in code and "@import" not in code and "http:" not in code and "https:" not in code and "//" not in code,
+                  sorted({"img", "link", "iframe", "object", "embed", "script"} & p.tags) or [v for v in p.values if "//" in v][:3])
             if slug == "fx" and vo:
                 v = X.voicing_for(song, opts)
                 check(f"html header names the key / capo: {tag}", f"調 <b>{v.actual_key}</b>" in h
@@ -420,11 +428,14 @@ def sec_chordpro(lib, slugs):
             tag = f"{slug} {vo or 'default'}"
             lines = cho.split("\n")
             body = [ln for ln in lines if ln and not ln.startswith("{")]
-            check(f"chordpro lines == .mst lines (same chords on the same syllables): {tag}", body == mst_rows(tl),
-                  next(((a, b) for a, b in zip(body, mst_rows(tl)) if a != b), (len(body), len(mst_rows(tl)))))
-            words = [("".join(w["text"] for w in ln["words"])) for ln in tl["lyrics"] if ln["words"]]
+            want = mst_rows(cho_safe(tl))
+            check(f"chordpro lines == .mst lines (same chords on the same syllables): {tag}", body == want,
+                  next(((a, b) for a, b in zip(body, want) if a != b), (len(body), len(want))))
+            words = [("".join(w["text"] for w in ln["words"])) for ln in cho_safe(tl)["lyrics"] if ln["words"]]
             stripped = [re.sub(r"\[[^\]]*\]", "", ln).rstrip() for ln in body]
-            check(f"chordpro without directives / chords == lyrics: {tag}", [s for s in stripped if s.strip()] == [w.rstrip() for w in words])
+            check(f"chordpro without directives / chords == lyrics: {tag}", [s for s in stripped if s.strip()] == [w.rstrip() for w in words],
+                  next(((a, b) for a, b in zip([s for s in stripped if s.strip()], words) if a != b.rstrip()), None))
+            check(f"chordpro: no lyric line is a comment: {tag}", not any(ln.startswith("#") for ln in lines))
             head = lines[:6]
             v = X.voicing_for(song, opts)
             check(f"chordpro {{title}} {{key}} {{capo}}: {tag}", head[0] == f"{{title: {tl['title']}}}"
@@ -432,7 +443,11 @@ def sec_chordpro(lib, slugs):
                   and ((f"{{capo: {v.capo}}}" in head) if v.capo else not any(x.startswith("{capo") for x in head)), head)
             opens = re.findall(r"^\{start_of_(\w+)", cho, re.M)
             closes = re.findall(r"^\{end_of_(\w+)\}", cho, re.M)
-            check(f"chordpro sections balanced: {tag}", opens == closes and opens, (opens, closes))
+            # one environment per labelled lyric group; a song whose lyrics have no section labels
+            # (most real songs) has none - the synthetic songs below must have them
+            envs = [{"c": "chorus", "b": "bridge"}.get(sheet.section_kind(g["name"]), "verse")
+                    for g in sheet.place_chords(tl)["groups"] if g["kind"] != "inst" and g["header"] and g["name"]]
+            check(f"chordpro sections balanced: {tag}", opens == closes == envs and (opens or slug.startswith("real")), (opens, closes, envs))
     cho = X.produce(X.get("chordpro"), X.load_song(lib, "syn"), opts_for("chordpro", X.load_song(lib, "syn"))).data.decode()
     check("chordpro: chorus / bridge / verse environments, Intro as a comment",
           "{start_of_chorus: Chorus}" in cho and "{start_of_bridge: Bridge}" in cho and "{start_of_verse: Verse}" in cho
@@ -440,6 +455,41 @@ def sec_chordpro(lib, slugs):
     check("chordpro: UTF-8 without BOM, no blank line at the end", not cho.startswith("﻿") and cho.endswith("\n") and not cho.endswith("\n\n"))
     cx = X.produce(X.get("chordpro"), X.load_song(lib, "xss"), opts_for("chordpro", X.load_song(lib, "xss"))).data.decode()
     check("chordpro: braces in the title cannot open a directive", cx.split("\n")[0].count("{") == 1 and cx.split("\n")[0].count("}") == 1)
+    # lyrics a reader would take for a chord / directive / comment (real songs whose lyrics came from
+    # a video description): read back like a ChordPro reader, every line's text is still there
+    bt = synth_timeline("Brackets")
+    odd = ["[錄音 Recording] Studio (CA)", "#讚美之泉 #我們愛", "{tempo: 200} 不是指令", "a]b[c"]
+    for ln, t in zip([l for l in bt["lyrics"] if l["words"]], odd):
+        ln["words"] = [{"text": t, "start": ln["words"][0]["start"], "end": ln["words"][-1]["end"]}]
+        ln["line"] = t
+    cb = XS.build_chordpro(bt)
+    read = [re.sub(r"\[[^\]]*\]", "", ln).strip() for ln in cb.split("\n") if ln and not ln.startswith(("{", "#"))]
+    read = [x for x in read if x]
+    check("chordpro: lyric [x] {x} #x read back as lyrics (( ) and the full-width \uff03)",
+          read[:4] == ["(錄音 Recording) Studio (CA)", "\uff03讚美之泉 #我們愛", "(tempo: 200) 不是指令", "a)b(c"]
+          and "{tempo: 200}" not in cb, read[:4])
+    check("chordpro: tempo directive not doubled by the lyrics", cb.count("{tempo:") == 1)
+
+
+def cho_escaped_only(old: str, new: str) -> bool:
+    """ChordPro ``new`` differs from ``old`` (an older exporter) only by the lyric escapes: same lines,
+    directives unchanged, and every changed character is [ ] { } -> ( ) or # -> the full-width one."""
+    ok = {("[", "("), ("]", ")"), ("{", "("), ("}", ")"), ("#", "＃")}
+    a, b = old.split("\n"), new.split("\n")
+    return len(a) == len(b) and all(
+        x == y or (not x.startswith("{") and len(x) == len(y) and all(p == q or (p, q) in ok for p, q in zip(x, y)))
+        for x, y in zip(a, b))
+
+
+def cho_safe(tl: dict) -> dict:
+    """The timeline with its words as ChordPro writes them: [ ] { } -> ( ), a line's leading # -> \uff03."""
+    t = json.loads(json.dumps(tl))
+    for ln in t["lyrics"]:
+        for i, w in enumerate(ln["words"]):
+            w["text"] = w["text"].translate(str.maketrans("[]{}", "()()"))
+            if i == 0 and w["text"].startswith("#"):
+                w["text"] = "\uff03" + w["text"][1:]
+    return t
 
 
 def _pdf_mediabox(data: bytes):
@@ -1008,7 +1058,8 @@ def sec_unsure(lib, slugs, tmp):
             slug, rest = key.split("/", 1)
             fid, o = rest[:rest.index("{")], json.loads(rest[rest.index("{"):])
             song = X.load_song(lib, slug)
-            if X.produce(X.get(fid), song, X.parse_options(X.get(fid), song, o)).data.decode("utf-8") != text:
+            now = X.produce(X.get(fid), song, X.parse_options(X.get(fid), song, o)).data.decode("utf-8")
+            if now != text and not (fid == "chordpro" and cho_escaped_only(text, now)):
                 bad.append(key)
         check(f"U-X9 old timelines ({len(slugs) + 1} songs): html / html +2 capo 3 / chordpro / .mst byte-identical to main ({ref})",
               not bad and len(outs) == 4 * (len(slugs) + 1), bad[:4])

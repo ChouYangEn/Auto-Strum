@@ -85,7 +85,8 @@ def chord_stems(audio: Path, work: Path, device: str, args):
     """--chord-source stems: the htdemucs_6s stems A3 reads (the same separation and cache as A5,
     which then finds them cached). Returns ({stem: path}, None), or (None, why A3 reads
     no_vocals instead): "strum_analysis_off" (no 6s separation), "no_guitar" (guitar presence
-    below the threshold A5 uses), "error" (the separation failed; A5 retries and reports it)."""
+    below the threshold A5 uses), "error" (the separation failed; A5 reports it without a second
+    try: args.stems6_error keeps the exception - offline, every try waits ~37 s for the download)."""
     if args.strum_analysis == "off":
         return None, "strum_analysis_off"
     try:
@@ -96,6 +97,7 @@ def chord_stems(audio: Path, work: Path, device: str, args):
                                      shifts=args.shifts, force=args.force, log=log)
     except Exception as e:  # noqa: BLE001 - the mix is always there
         log(f"  htdemucs_6s separation failed: {type(e).__name__}: {str(e)[:200]}")
+        args.stems6_error = e  # the same separation in A5 would fail the same way: it reuses this
         return None, "error"
     args.stems6_fresh = True  # already separated in this run: A5 must not redo it under --force
     if not info["guitar"]["present"]:
@@ -117,6 +119,9 @@ def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, section
     try:
         from autostrum.separate import separate_stems
 
+        failed = getattr(args, "stems6_error", None)
+        if failed is not None:  # A3 already tried in this run (offline: the model download): same log, same meta
+            raise failed
         t = time.time()
         stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s", shifts=args.shifts,
                                      force=args.force and not getattr(args, "stems6_fresh", False), log=log)

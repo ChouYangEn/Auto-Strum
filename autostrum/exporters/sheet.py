@@ -307,13 +307,26 @@ def _cho_value(s) -> str:
     return clean_text(s, 200).replace("{", "(").replace("}", ")")
 
 
+# lyric text that a ChordPro reader would not show as lyrics: [x] is a chord, {x} a directive and
+# a line starting with # a comment (seen in real songs whose lyrics came from a video description)
+_CHO_LYRIC = str.maketrans({"[": "(", "]": ")", "{": "(", "}": ")"})
+
+
+def cho_lyric(text: str, first: bool = False) -> str:
+    """A word's text as ChordPro lyrics: brackets / braces -> parentheses, a leading # (first word
+    of the line) -> the full-width ＃, so the reader shows it instead of dropping it."""
+    t = str(text).translate(_CHO_LYRIC)
+    return "＃" + t[1:] if first and t.startswith("#") else t
+
+
 def cho_row(r: dict) -> str:
-    """A sung line with [Chord] before its syllable - the same text as the .mst line."""
+    """A sung line with [Chord] before its syllable - the .mst line, with the lyric text made safe
+    for ChordPro (cho_lyric); a line without [ ] { } or a leading # is the .mst line byte for byte."""
     s = ""
-    for tk in r["tokens"]:
+    for i, tk in enumerate(r["tokens"]):
         for c, _ in tk["chords"]:
             s += f"[{c}]"
-        s += tk["text"]
+        s += cho_lyric(tk["text"], first=i == 0)
     if r["tail"]:
         s += " " + "".join(f"[{c}]" for c, _ in r["tail"])
     return s
