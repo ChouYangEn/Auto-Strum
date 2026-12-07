@@ -10,11 +10,10 @@
 
 | 分支 | worktree | 狀態 | 接手步驟 |
 |---|---|---|---|
-| `feat/analysis-toggle` | `../chord_catcher-analysis-toggle` | 第三輪 R2：首頁步驟 3 刷法分析開關（預設關、localStorage、`has_strum`）、download.html 帶 `strum` | 讀回報 → CP-B → rebase → `--no-ff` 合併 |
 | `feat/unsure-ui` | `../chord_catcher-unsure-ui` | 第三輪 R3：`--unsure` 灰藍＋點線（播放器、歌譜頁、樂譜匯出 `mark_unsure`）、`alt` 排第一、改和弦即確認 | 同上；與 R2 無共同檔（R2 只動 index.html／home_e2e） |
 | `core/melody` | `../chord_catcher-melody` | 第三輪 R4：合成歌 `--song melody`、追蹤器實測、`autostrum/melody.py`／`score.py`、melody.json、MusicXML、MIDI（Opus xhigh，同日開工） | 讀回報 → CP-M0／M1 驗收 → 合併 → 派 R5 `feat/melody-export`（OSMD vendor）→ R6 `hotfix/packaging-round3` |
 
-已合併：安裝包文件與 `prepare_lyrics.py --asr-model`（`5841af4`）、R1 `core/round3-analysis`（`9cff961`：`/api/analyze strum`、CLI 預設 off、`has_strum`、歌詞沒變不重寫、和弦 `conf`／`alt`、`CHORD_LOW = 0.45`）。
+已合併：安裝包文件與 `prepare_lyrics.py --asr-model`（`5841af4`）、R1 `core/round3-analysis`（`9cff961`：`/api/analyze strum`、CLI 預設 off、`has_strum`、歌詞沒變不重寫、和弦 `conf`／`alt`、`CHORD_LOW = 0.45`）、R2 `feat/analysis-toggle`（`e091145`：首頁刷法分析開關）。
 
 安裝包待使用者實測：使用者 12/07 回報舊版安裝包「failed to import／failed to run model」，agent 查出的根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤）已修並加自我檢查；**還沒拿到使用者的實際錯誤文字與安裝位置**。新安裝檔在 scratchpad `packaging\dist8\AutoStrum-Setup-0.1.0.exe`，重建用 `packaging/build.ps1`。
 

@@ -10,6 +10,8 @@
 ### Added
 - 和弦信心：builtin 和弦辨識的每個和弦附 `bars[i].chord_changes[j].conf`（0–1；沒有 `conf` ＝確定），低於 `CHORD_LOW` 0.45 時另附第二名 `alt`；timeline 加 `analysis.chord_confidence: 1`。
   辨識結果本身不變。校正資料 21 首（《主我神》參考解答＋合成歌）合計 6389 拍：低信心組錯誤率是其餘的 6.0 倍、AUC 0.81、標示 6%。`tests/chord_bench.py --source/--conf`、`evaluate.py` 的 `[chord conf]` 段落
+- 首頁步驟 3「🎸 吉他刷法分析」開關：預設關；分析過且有刷法的歌自動打開，否則記住上次選擇（localStorage）；已分析但沒刷法時按鈕變「▶ 補上刷法分析」，只補跑需要的步驟。
+  4 分鐘的歌 GPU 約多 20 秒（無顯卡約多 1–3 分鐘）。`download.html`（舊單頁）一律不做刷法分析，記錄會提示到首頁工作區
 - 分析開關後端：`POST /api/analyze {"strum": true|false}`（預設 false，非布林 400）；`GET /api/song/<slug>` 回 `has_strum`；進度條加 `[A5]` 階段
 - Windows 安裝包 `AutoStrum-Setup-x.y.z.exe`（約 16 MB，Inno Setup＋內嵌 Python 3.11，免系統管理員）：啟動器小視窗（`launcher.pyw`，寫 `logs\launcher.log`、可開記錄檔）、
   首次設定頁 `setup.html`（依顯示卡選 CPU 或 NVIDIA 版，下載約 4／7 GB，可續傳取消；缺 Microsoft Visual C++ 執行階段時先停下並附官方連結）、
@@ -105,7 +107,7 @@
   合成歌 L1 刷點 F1 76→98%、方向 86→95%；L2 F1 52→87%、段落逐格 51→87%；GuitarSet 刷奏 F1 67→79%
 - 依賴加入 python-pptx（MIT）
 - `.mst`／`.lrc`／`.ass` 改由匯出頁即時產生（`analyze.py` 照舊寫檔、內容不變）；有 Capo 且選指型時，`.mst` 的 `key:` 寫指型的調
-- 有 A5 時第一次分析在 GPU 上多約 8–15 秒（CPU 約 45 秒）；工作資料夾多 4 個單聲道分軌 wav（約 95–160 MB）
+- 有 A5 時第一次分析在 GPU 上多約 8–15 秒（CPU 約 45 秒；和弦改讀分軌後 12/07 重測：GPU 約多 20 秒、CPU 約多 1–3 分鐘）；工作資料夾多 4 個單聲道分軌 wav（約 95–160 MB）
 - 文件拆分：README 只留介紹、安裝、使用與已知限制；技術細節移到 `docs/`（`architecture.md` 運作方式／是否用雲端 AI／依賴／模型／執行時間、
   `api.md`、`testing.md`、`development.md`、新增 `transpose-capo.md` 記錄移調／Capo 現況與待決提案），README 底部「技術文件」表連過去
 - 內建和弦辨識的先驗：七和弦不再扣分、sus 扣分加重（-0.10）。以使用者提供的《主我神》Chordify 解答（709 拍）與合成測試歌掃 54 組參數：
