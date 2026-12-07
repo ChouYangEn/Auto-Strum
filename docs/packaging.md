@@ -131,6 +131,8 @@ PyTorch、CTranslate2、ONNX Runtime 等需要 `msvcp140.dll`／`msvcp140_1.dll`
 | 關於頁「檢查更新」（按了才連） | api.github.com/repos/ChouYangEn0401/Auto-Strum/releases/latest | 最新版本號，不送出任何使用者資料 |
 | 平常使用 | YouTube（yt-dlp）、i.ytimg.com（縮圖）；設定了金鑰才用 AcoustID | 下載與找原曲，見 [security.md](security.md) |
 
+**沒有網路也能分析**：模型都下載好之後，分析與整理歌詞完全不連 Hugging Face。huggingface_hub 平常每次載入都會先向 Hub 確認版本，沒有網路時每個檔案要重試約 25 秒才改用快取（教會筆電離線分析一首歌會多好幾分鐘）；`analyze.py`／`tools/prepare_lyrics.py` 的 `--offline auto`（預設，伺服器不另外傳）在這次要用的模型（htdemucs、beat_this、設定的 Whisper、歌詞語言的對齊模型、開刷法時的 htdemucs_6s）都在 `models\` 時設 `HF_HUB_OFFLINE=1` 直接讀快取，缺一個就照舊連線下載（例如第一次開刷法、第一次分析中英以外的語言）。細節見 [architecture.md](architecture.md#模型下載第一次執行自動下載)。
+
 Hugging Face 的遙測已關閉（`HF_HUB_DISABLE_TELEMETRY=1`）。VC++ 的連結只顯示給使用者，程式不會自己下載。建置時另外連 github.com（CPython、Inno Setup）與 raw.githubusercontent.com（繁中訊息檔）。
 
 ## 冒煙測試（packaging/smoke_test.ps1）

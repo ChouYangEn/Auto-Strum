@@ -180,6 +180,15 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
 - 語音辨識（只用來找每句大概的位置）是 Whisper large-v3（MIT），涵蓋上面所有語言。
 - 已知限制：阿拉伯文、希伯來文等由右往左的文字，播放器與歌譜頁的版面沒有特別處理。
 
+**模型都下載好之後不再連 Hugging Face**：huggingface_hub 每次載入模型都會先向 Hub 確認最新版本（快取裡已經有也一樣），沒有網路時每個檔案要重試到逾時（實測約 25 秒）才改用快取，一次分析多花好幾分鐘。所以 `analyze.py` 與 `tools/prepare_lyrics.py` 有 `--offline auto|on|off`（預設 `auto`）：
+這次要用的模型都已經在快取裡時，在載入任何模型之前就設 `HF_HUB_OFFLINE=1`（記錄一行 `models: every model this run needs is downloaded: offline mode, Hugging Face is not contacted`），直接讀快取、不連 Hugging Face；缺任何一個就照舊（記錄寫缺哪個，例如 `models: htdemucs_6s not downloaded yet: Hugging Face is asked as usual`），讓它照常下載。
+
+- 「這次要用的」＝ htdemucs（`--demucs-model`）、beat_this、Whisper（`--asr-model`；`--no-asr` 不算）、歌詞語言的對齊模型、開刷法分析時的 htdemucs_6s；整理歌詞只用 htdemucs 與 Whisper。判斷用 `tools/fetch_models.py` 的 `needed()`／`missing()`（`present()` 看的是 `HF_HOME`／`TORCH_HOME` 指到的快取：開發版 `~/.cache`，安裝版 `%LOCALAPPDATA%\AutoStrum\models`），切換在 `autostrum/setup_api.py` 的 `hub_offline()`。
+- 判斷放在 `analyze.py` 裡、不在伺服器：`--lang auto` 的語言要等清理歌詞後才確定（`clean_lyrics` 看歌詞行、不看標題與製作名單），伺服器猜錯語言的話會讓真正要用的對齊模型在離線模式下載不到。伺服器組的指令不帶 `--offline`，命令列直接跑也是同一個判斷。
+- 中、英以外語言的對齊模型不在 `fetch_models.py` 的清單裡：以 `languages.py` 指定的 repo 在快取裡有 `config.json`、`preprocessor_config.json`、`vocab.json` 加一份權重（`pytorch_model.bin` 或 `model.safetensors`）為準；英文用 torch hub 的 `wav2vec2_fairseq_base_ls960_asr_ls960.pth`。不認得的模型名稱（例如別的 Whisper 大小）一律算沒下載。
+- `--offline on` 一律離線（缺模型就立刻失敗，不下載）；`off` 不設；環境裡已經有 `HF_HUB_OFFLINE` 時 `auto` 不動它。只設 `HF_HUB_OFFLINE` 就夠：transformers 的離線判斷取自 huggingface_hub，`TRANSFORMERS_OFFLINE` 不必另設。torch hub 的模型（beat_this、英文對齊、demucs 的 Meta 備份）本來就是檔案在就不連網。
+- 另一個好處：系統設了 proxy 但 proxy 連不上時（`ProxyError`、SSL 錯誤），huggingface_hub 不會退回快取而是直接報錯，以前連 htdemucs 都載不起來（demucs 改試 Meta 伺服器也失敗，分析在 A1 中止）；模型齊全時離線模式根本不連線，所以照常完成。
+
 Windows 未開「開發人員模式」時，Hugging Face 第一次下載可能報 `WinError 1314`（無法建立 symlink）；程式會自動重試一次，檔案其實已經下載好。也可以開啟開發人員模式避免這個警告。
 
 中文／日文對齊模型只會下載一份權重（`pytorch_model.bin`）。舊版會在背景另外抓一份從不使用的 `model.safetensors`（中文多 1.2 GB）；已經下載過的人可以刪掉 `~/.cache/huggingface/hub/models--jonatasgrosman--wav2vec2-large-xlsr-53-chinese-zh-cn/` 底下 `snapshots/*/model.safetensors` 與 `refs/refs/pr/5` 省空間。

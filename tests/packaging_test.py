@@ -18,9 +18,13 @@
   - tools/fetch_models.py: model selection (htdemucs_6s only with strum), cache detection (HF / torch hub
     checkpoints), resumable download against a local HTTP server (interrupted transfer, server ignoring
     Range, bad hash)
+  - Hugging Face offline mode: fetch_models.needed() / missing() per Whisper size, language (registry or the
+    language's repo) and strum; setup_api.hub_offline auto / on / off, an HF_HUB_OFFLINE already set is kept
   - server.py: static whitelist has setup.html / about.html, analyze and 整理歌詞 (prepare_lyrics) use
     the Whisper size from settings.json in installed mode only, lang "auto" / missing = automatic; the
-    strum switch without htdemucs_6s: "first use downloads it" in the job log, offline one plain sentence
+    strum switch without htdemucs_6s: "first use downloads it" in the job log, offline one plain sentence;
+    the commands it builds, run for real against the stand-in caches: offline mode exactly when every model
+    of that run is there
   - launcher.pyw --stop: no run file -> nothing to do; never ends a process that is not ours
 """
 from __future__ import annotations
@@ -423,6 +427,57 @@ st = S.status()
 check("htdemucs_6s downloaded later (first strum analysis): listed as present, models_ok still true",
       st["models_ok"] and next(m for m in st["models"] if m["id"] == "htdemucs_6s")["present"]
       and S.strum_model_missing() is None)
+
+# Hugging Face offline mode (analyze.py / prepare_lyrics.py --offline auto): the models one run loads, per language
+check("needed(): A1 htdemucs, beat_this, Whisper, the language's alignment model (+ htdemucs_6s with strum)",
+      ids(FM.needed("medium", "zh")) == ["htdemucs", "beat_this", "whisper-medium", "align-zh"]
+      and ids(FM.needed("medium", "zh", strum=True))[-1] == "htdemucs_6s"
+      and ids(FM.needed("large-v3", "en")) == ["htdemucs", "beat_this", "whisper-large-v3", "align-en"],
+      str(ids(FM.needed("medium", "zh", strum=True))))
+check("needed(): prepare_lyrics = htdemucs + Whisper only", ids(FM.needed("medium", beats=False)) == ["htdemucs", "whisper-medium"])
+check("missing(): everything of a zh / medium / strum run there -> []",
+      FM.missing(FM.needed("medium", "zh", strum=True)) == [])
+check("missing(): another Whisper size / English alignment not downloaded",
+      FM.missing(FM.needed("large-v3", "zh")) == ["whisper-large-v3"] and FM.missing(FM.needed("medium", "en")) == ["align-en"])
+check("missing(): a model the registry does not know counts as missing (never offline)",
+      FM.missing(FM.needed("small", "zh")) == ["whisper-small"] and FM.missing(FM.needed("medium", "zh", demucs="mdx_extra")) == ["mdx_extra"])
+fake_present("align-en")
+check("English alignment (torch hub) there -> nothing missing", FM.missing(FM.needed("medium", "en")) == [])
+ja = FM.align_entry("ja")
+check("align_entry: a language outside the registry -> its Hugging Face repo (languages.py)",
+      ja["kind"] == "hf" and ja["repo"] == "jonatasgrosman/wav2vec2-large-xlsr-53-japanese"
+      and FM.align_entry("zh") is FM.BY_ID["align-zh"] and FM.align_entry("vi") is None, str(ja))
+jd = FM.hf_repo_dir(ja["repo"])
+(jd / "refs").mkdir(parents=True)
+(jd / "refs" / "main").write_text("abc", encoding="utf-8")
+(jd / "snapshots" / "abc").mkdir(parents=True)
+for name in ("config.json", "preprocessor_config.json", "vocab.json"):
+    (jd / "snapshots" / "abc" / name).write_bytes(b"x")
+check("ja alignment: json files but no weights yet -> missing", FM.missing(FM.needed("medium", "ja")) == ["align-ja"])
+(jd / "snapshots" / "abc" / "model.safetensors").write_bytes(b"x")
+check("ja alignment: + a weight file (either) -> there", FM.missing(FM.needed("medium", "ja")) == [])
+shutil.rmtree(jd)
+saved_off = os.environ.pop("HF_HUB_OFFLINE", None)
+said = []
+check("hub_offline auto, every model there: HF_HUB_OFFLINE=1",
+      S.hub_offline("auto", said.append, asr="medium", lang="zh", strum=True) and os.environ.get("HF_HUB_OFFLINE") == "1"
+      and "offline mode" in said[-1], str(said))
+os.environ.pop("HF_HUB_OFFLINE")
+check("hub_offline auto, one missing (large-v3): not set, the missing model named",
+      not S.hub_offline("auto", said.append, asr="large-v3", lang="zh") and "HF_HUB_OFFLINE" not in os.environ
+      and "whisper-large-v3" in said[-1], said[-1])
+check("hub_offline auto, other language's model missing (ja): not set",
+      not S.hub_offline("auto", said.append, asr="medium", lang="ja") and "HF_HUB_OFFLINE" not in os.environ)
+check("hub_offline off: never set", not S.hub_offline("off", said.append, asr="medium", lang="zh")
+      and "HF_HUB_OFFLINE" not in os.environ)
+os.environ["HF_HUB_OFFLINE"] = "0"
+check("hub_offline auto: an HF_HUB_OFFLINE already set is kept", not S.hub_offline("auto", said.append, asr="medium",
+                                                                                lang="zh") and os.environ["HF_HUB_OFFLINE"] == "0")
+check("hub_offline on: set even with a model missing", S.hub_offline("on", said.append, asr="large-v3", lang="zh")
+      and os.environ["HF_HUB_OFFLINE"] == "1")
+os.environ.pop("HF_HUB_OFFLINE")
+if saved_off is not None:
+    os.environ["HF_HUB_OFFLINE"] = saved_off
 shutil.rmtree(FM.hf_repo_dir(FM.BY_ID["htdemucs_6s"]["repo"]))  # back to "not downloaded" for the server tests below
 
 payload = os.urandom(3 * 1024 * 1024 + 123)
@@ -594,6 +649,36 @@ try:
     check("lang: unknown code refused", False)
 except ValueError:
     check("lang: unknown code refused", True)
+
+
+
+def child_says(cmd):
+    """Run the command server.py built (up to the point where analyze.py / prepare_lyrics.py fail on the
+    stand-in mp3): its output."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    env.pop("HF_HUB_OFFLINE", None)
+    r = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, timeout=300)
+    return (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+# the command server.py builds: analyze.py / prepare_lyrics.py decide on the offline mode themselves (--offline
+# auto, after the lyrics' language is known), so the server passes nothing
+(lib / "abc" / "abc.lyrics.txt").write_text("[Verse]\n奇異恩典何等甘甜\n我罪已得赦免\n", encoding="utf-8")
+server.run_proc = lambda job, cmd, on_line: seen.append(cmd) or 0
+check("server: no --offline in the commands (the children's auto applies)",
+      not any(a.startswith("--offline") for a in analyze_cmd() + lyrics_cmd()))
+out = child_says(analyze_cmd())
+check("server's analyze command, dev (large-v3 not downloaded): online as before, the missing model named",
+      "whisper-large-v3 not downloaded yet" in out and "offline mode" not in out, out[-600:])
+os.environ["AUTOSTRUM_MODE"] = "installed"
+paths.settings_path().write_text('{"asr_model": "medium"}', encoding="utf-8")
+out = child_says(analyze_cmd())
+check("server's analyze command, installed (medium; zh lyrics; every model there): HF offline mode",
+      "every model this run needs is downloaded: offline mode" in out, out[-600:])
+out = child_says(lyrics_cmd())
+check("server's 整理歌詞 command (htdemucs + medium there): HF offline mode",
+      "every model this run needs is downloaded: offline mode" in out, out[-600:])
+os.environ.pop("AUTOSTRUM_MODE")
 
 # ------------------------------------------------------------------ launcher.pyw --stop
 env = dict(os.environ, AUTOSTRUM_LOCAL=str(TMP / "launcher local"))
