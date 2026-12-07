@@ -203,6 +203,8 @@ begin
   RemoveTree(D + '\run');
   DeleteFile(D + '\settings.json');
   DeleteFile(D + '\settings.json.tmp');
+  DeleteFile(D + '\selfcheck.json');
+  DeleteFile(D + '\selfcheck.json.tmp');
   RemoveDir(D);
 end;
 

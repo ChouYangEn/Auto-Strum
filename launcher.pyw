@@ -377,8 +377,8 @@ def run_gui(args) -> int:
     server_buttons = (b_open, b_setup, b_ytdlp, b_libdir, b_about)
     busy = {"v": False}
 
-    def ui(fn, *a):
-        root.after(0, lambda: fn(*a))
+    def ui(fn, *a, **kw):  # run on the tk thread (b_quit.configure(text=...) needs the keyword)
+        root.after(0, lambda: fn(*a, **kw))
 
     def set_state(text: str, color: str):
         state.set(text)

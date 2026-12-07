@@ -250,6 +250,11 @@ if (Test-Path $Python) {
   Run-Native { & $Python @args2 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $WorkDir "pages.txt") | ForEach-Object { Write-Host "    $_" } }
   Check "browser checks (tests\setup_e2e.py --url)" ($LASTEXITCODE -eq 0)
 } else { Write-Host "    (no ${Python}: browser checks skipped)" }
+# pythonw.exe has no console: the launcher's own tracebacks land in launcher.log, the server's in server.log
+foreach ($lf in "launcher.log", "server.log") {
+  $hits = @(Select-String -Path (Join-Path $Local "logs\$lf") -Pattern "Traceback" -ErrorAction SilentlyContinue)
+  Check "logs\$lf has no Python traceback" ($hits.Count -eq 0) $(if ($hits) { $hits[0].Line })
+}
 
 if ($Keep) { Write-Host "kept installed (-Keep): $App"; exit $fails.Count }
 

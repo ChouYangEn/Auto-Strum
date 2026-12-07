@@ -138,7 +138,7 @@ def browse(base: str, song: str | None):
         drv.get(base + "/setup.html")
         check("setup: hardware shown", wait(drv, "return document.querySelector('#hw dt') && "
                                                  "document.querySelector('#hw').textContent.includes('顯示卡')"))
-        check("setup: chips", wait(drv, "return document.querySelectorAll('#chips .chip').length === 3"))
+        check("setup: chips", wait(drv, "return document.querySelectorAll('#chips .chip').length === 4"))
         check("setup: estimate", wait(drv, "return document.querySelector('#est').textContent.length > 3"))
         drv.get(base + "/about.html")
         check("about: version", wait(drv, "return /\\d+\\.\\d+/.test(document.querySelector('#ver').textContent)"))
