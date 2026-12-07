@@ -35,7 +35,11 @@ python tests/lyrics_prep_unit.py        # 歌詞整理：真實 YouTube 說明�
 python tests/import_e2e.py [shot_dir]   # 首頁本機檔案／候選清單／語言選單的瀏覽器測試（Playwright：pip install playwright；--chrome 指定瀏覽器）
 python tests/security_e2e.py            # 安全性：XSS、CSP、白名單、請求限制、觀眾視窗（會啟動暫存伺服器，需 selenium + Chrome）
 python tests/deps_check.py [--align zh]  # 依賴都能 import；--align zh 另外檢查中文對齊模型只下載一份權重
+python tests/packaging_test.py          # 安裝包單元測試：make_requirements／make_notices（雜湊、授權、lock 與 licenses.json 不符就失敗）、setup_api（元件狀態、硬體建議、安裝計畫、取消、中文路徑的 TORCH_HOME、自我檢查）、fetch_models 續傳、分析與整理歌詞的 --asr-model、launcher --stop（約 6 秒，不需網路與模型）
+python tests/setup_e2e.py [--url http://127.0.0.1:PORT]   # 安裝版設定頁／關於頁：在含中文與空格的暫存「安裝版」副本跑真的 server.py，用本機假 wheel 走完基本元件安裝＋自我檢查、同站與 /api/quit token、缺 VC++、版面與 CSP（約 20 秒，需 selenium + Chrome；--url 只瀏覽執行中的安裝版，冒煙測試用）
 ```
+
+安裝檔本身的端到端測試（靜默安裝 → 首次設定 → 解除安裝）是 `packaging/smoke_test.ps1`，見 [packaging.md](packaging.md#冒煙測試packagingsmoke_testps1)。
 
 最近一次結果（`evaluate.py`；抽樣 = 隨機 20 字）：
 
