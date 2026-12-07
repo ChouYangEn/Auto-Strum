@@ -3,11 +3,13 @@
 協調流程：parallel-dev-orchestrator（規劃 → 核准 → core → 平行軌道 → 檢查節點）。合併一律 `git merge --no-ff`。
 2026-12-02 使用者指示「全部先 auto approve，直接開發完再一起看」：以下待決事項一律採規劃者推薦方案。
 
+交接單：[docs/handoff.md](docs/handoff.md)（下次從這裡接）。
+
 規劃書：[刷法分析](docs/plans/2026-12-strum-analysis.md)、[打包與匯出](docs/plans/2026-12-packaging-export.md)；調查：[教會放映](docs/research/worship-presentation.md)。
 
 ## 軌道
 
-第三輪：規劃與研究（Fable medium）進行中——分析開關、不確定顯示、主旋律與鋼琴譜。
+第三輪（分析開關、不確定顯示、主旋律與鋼琴譜）：規劃書 [docs/plans/2026-12-round3.md](docs/plans/2026-12-round3.md) 完成、待決已定案，**程式未開始**。開工前要先對照 12/03–12/06 的 main 變更校正（`chords.py` 已重構並加 `--chord-complexity`、`analyze.py` 多 `--arrange`、`server.py` 大改）。
 
 實作與檢查一律 Opus 5.5 extra-high（xhigh）；規劃 Fable（medium）。
 
@@ -28,7 +30,11 @@
 | 匯出：樂譜（html/pdf/png/chordpro） | `feat/export-sheet` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：歌詞（openlyrics/pptx/srt） | `feat/export-lyrics` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
 | 匯出：影音（mp3 分軌、mp4） | `feat/export-media` | （已移除） | Opus xhigh | 已合併 | 2026-12-02 | |
-| 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中 | 2026-12-02 | |
+| 安裝包 | `feat/packaging` | `../chord_catcher-packaging` | Opus xhigh | 進行中：rebase 到 12/06 main（server.py 衝突）、補第三方授權彙整、CP4 冒煙 | 2026-12-07 | |
+| 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | `../chord_catcher-thumbs` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | `../chord_catcher-round3-analysis`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 等 packaging、thumbnails（server.py） |
+| 第三輪：主旋律核心 | `core/melody` | `../chord_catcher-melody`（空，需 reset 到 main） | Opus xhigh | 待辦 | 2026-12-07 | 可與上一列平行 |
+| 第三輪：分析開關 UI／不確定顏色／鋼琴譜匯出／安裝包補依賴 | `feat/analysis-toggle`、`feat/unsure-ui`、`feat/melody-export`、`hotfix/packaging-round3` | | | 待辦 | 2026-12-07 | 等兩條 core |
 | 本機 mp3／mp4 匯入＋找 YouTube 原曲；多國語言歌詞（授權把關） | `claude/keen-clarke-h6gxu3` | （雲端工作階段） | Claude Code | 已合併 | 2026-12-03 | |
 | 移調／Capo 重設計 | `feat/transpose-capo` | （已移除） | Fable（low）設計 → Opus xhigh 實作 | 已合併 | 2026-12-02 | |
 | 歌譜頁練習改版：和弦圖側欄、跟著播放捲動、變速、放映「練習」視圖、簡化和弦 | （直接在 main） | — | Fable 5.1 high | 已合併（95549bb） | 2026-12-05 | |
@@ -77,6 +83,8 @@
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
+
+- 2026-12-02 協調者在共用 venv 安裝 swift-f0 0.3.0（MIT，模型 model.onnx 內含於套件、無額外下載；依賴的 onnxruntime 已存在），供主旋律音高追蹤；`requirements.txt` 由 core/melody 或 hotfix/packaging-round3 補上。
 
 
 - 刷法基準（合併 strum-sections 後）：L1 F1 98.7%、方向 97.9%、段落 100%、樣式 100%（CP2 全過）；L2 F1 88.0%、方向 90.9%、段落 82.1%（門檻 90，未達，原因見「已決定」與 docs/strum.md）；留出集 L1 段落 98.3%、L2 81.2%。
