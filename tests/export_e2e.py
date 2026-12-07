@@ -18,6 +18,10 @@ Checks:
            tabs of an unanalysed song; upload / restore / title UI; JS chord + key transposition
            == Python (show.html / export.html functions); escaping; 390 px / 1280 px without
            horizontal overflow; mobile download bar; empty library; file:// banner; no JS / CSP errors
+  score    (track_score; needs LIBRARY_DIR/test_song/test_song_work/vocals.wav, else SKIP) the staff-notation
+           formats: listed and available, 需要重新分析 without vocals, MusicXML / MIDI / PDF / PNG / HTML jobs,
+           static previews, ZIP, the vendored OSMD not served, a third server without a browser (fallback),
+           the page: rows, preview iframe, carried key, job download, 390 px
 Each export track adds its own section near the end (one function + one line in TRACKS).
 """
 from __future__ import annotations
@@ -627,7 +631,9 @@ def track_keys():
             time.sleep(0.15)
         return False
 
-    KV = """return ST.info.formats.filter(f => f.options.some(o => o.id === 'transpose')).map(f => [f.id, vals(f).transpose, vals(f).capo, vals(f).chords])"""
+    # chord formats = the ones with the key AND capo options (the staff-notation formats have a key but no capo: track_score)
+    KV = """return ST.info.formats.filter(f => f.options.some(o => o.id === 'transpose') && f.options.some(o => o.id === 'capo'))""" \
+         """.map(f => [f.id, vals(f).transpose, vals(f).capo, vals(f).chords])"""
     K0 = KEY or "C"
     try:
         drv.get(BASE + "/export.html?slug=test_song")
@@ -694,8 +700,234 @@ def track_keys():
         drv.quit()
 
 
+def track_score():
+    """Staff notation (round 3 M2): lead sheet / piano score PDF, PNG, HTML, MusicXML, MIDI (autostrum/exporters/score.py)."""
+    import re
+
+    print("== staff notation")
+    voc = src / "test_song" / "test_song_work" / "vocals.wav"
+    if not voc.is_file():
+        print("SKIP staff notation: LIBRARY_DIR/test_song/test_song_work/vocals.wav is missing (an analysed test_song)")
+        return
+    sc = lib / "sc_song"
+    (sc / "sc_song_work").mkdir(parents=True)
+    for f, g in (("test_song.mp3", "sc_song.mp3"), ("test_song.timeline.json", "sc_song.timeline.json"), ("test_song.lyrics.txt", "sc_song.lyrics.txt")):
+        shutil.copy2(d / f, sc / g)
+    shutil.copy2(voc, sc / "sc_song_work" / "vocals.wav")
+    (sc / "meta.json").write_text(json.dumps({"slug": "sc_song", "title": "五線譜測試", "duration": 55.4}, ensure_ascii=False), encoding="utf-8")
+    sx = lib / "sc_xss"
+    shutil.copytree(sc, sx, ignore=shutil.ignore_patterns("*.melody.json", "*_export"))
+    for f in list(sx.iterdir()):
+        if f.name.startswith("sc_song"):
+            f.rename(sx / f.name.replace("sc_song", "sc_xss"))
+    (sx / "meta.json").write_text(json.dumps({"slug": "sc_xss", "title": XSS, "duration": 55.4}, ensure_ascii=False), encoding="utf-8")
+    ids = ("melody_pdf", "melody_png", "melody_html", "piano_pdf", "piano_png", "piano_html", "musicxml", "midi")
+    k = KEY or "C"
+
+    def job(slug, fmt, options, port=P, timeout=120):
+        st, _, b = req("POST", f"/api/export/{slug}/{fmt}", None, {"options": options}, port=port)
+        if st != 200:
+            return {"status": f"http {st}", "error": b[:200]}
+        jid = json.loads(b)["job"]
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            st, v = jget(f"/api/jobs/{jid}", port=port)
+            if st == 200 and v["status"] in ("done", "error", "cancelled"):
+                return v
+            time.sleep(0.25)
+        return {"status": "timeout"}
+
+    # ---- API
+    st, info = jget("/api/export/sc_song")
+    fm = {f["id"]: f for f in info["formats"]}
+    check("score: the 8 formats are described in the sheet tab and available (analysed + vocals)",
+          all(i in fm and fm[i]["group"] == "sheet" and fm[i]["available"] and fm[i]["mode"] == "job" and "實驗" in fm[i]["desc"] for i in ids),
+          {i: (fm.get(i) or {}).get("reason") for i in ids})
+    check("score: MusicXML / MIDI under 進階; options per format (difficulty only for the piano, no capo)",
+          [i for i in ids if fm[i]["advanced"]] == ["musicxml", "midi"] and fm["piano_pdf"]["options"][0]["id"] == "difficulty"
+          and not any(o["id"] == "difficulty" for o in fm["melody_pdf"]["options"])
+          and not any(o["id"] in ("capo", "chords") for i in ids for o in fm[i]["options"]))
+    um = {f["id"]: f for f in jget("/api/export/test_song")[1]["formats"]}
+    check("score: a song without _work/vocals.wav -> 需要重新分析 (and the other sheet formats stay available)",
+          all(not um[i]["available"] and um[i]["reason"] == "需要重新分析" for i in ids) and um["pdf"]["available"])
+    st, _, _ = req("GET", "/api/export/sc_song/musicxml")
+    check("score: GET of a job format -> 400", st == 400)
+    st, _, b = req("POST", "/api/export/test_song/melody_pdf", None, {"options": {}})
+    check("score: POST for a song without vocals -> 409 需要重新分析", st == 409 and "重新分析" in json.loads(b).get("error", ""))
+    st, _, _ = req("POST", "/api/export/sc_song/piano_pdf", None, {"options": {"difficulty": "hard"}})
+    check("score: bad difficulty -> 400", st == 400)
+    t0 = time.time()
+    v = job("sc_song", "musicxml", {"score": "piano", "difficulty": "standard", "transpose": 2})
+    st, h, xb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
+    xml = xb.decode("utf-8", "replace")
+    check(f"score: MusicXML job (piano, +2) -> file with the song title, two staves ({time.time() - t0:.1f}s, first time with the pitch tracker)",
+          st == 200 and xml.startswith("<?xml") and "<staves>2</staves>" in xml
+          and cd_name(h) == f"五線譜測試 - 鋼琴譜（標準） ({sheet.transpose_key(k, 2)}).musicxml", f"{v.get('status')} {v.get('error')} {cd_name(h)}")
+    from autostrum import score as SC
+
+    tl_sc = json.loads((sc / "sc_song.timeline.json").read_text(encoding="utf-8"))
+    check("score: the downloaded MusicXML has every measure right", xml and not SC.check_measures(xml, tl_sc))
+    try:
+        import music21
+
+        s = music21.converter.parse(xml, format="musicxml")
+        check("score: music21 parses the downloaded MusicXML (2 staves)", len(s.parts) == 2)
+    except ImportError:
+        print("SKIP music21 parse: music21 is not installed")
+    v = job("sc_song", "midi", {})
+    st, h, mb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
+    check("score: MIDI job -> a .mid (MThd) with the melody", st == 200 and mb[:4] == b"MThd" and cd_name(h).endswith(".mid")
+          and len(SC.read_midi(mb)["notes"]) > 10)
+    st, p = jget("/api/export/sc_song/melody_pdf/preview?footer=CCLI%20%23777")
+    html = p.get("html", "") if st == 200 else ""
+    check("score: lead sheet preview = static iframe page (SVG, no script, footer), header with the draft sentence",
+          p.get("type") == "iframe" and "<svg" in html and "<script" not in html.lower() and "CCLI #777" in html
+          and "草稿" in p.get("info", "") and "共 " in p.get("info", ""), f"{st} {p.get('type')} {p.get('info')}")
+    check("score: the preview's fallback opens the MusicXML format", p.get("fallback", {}).get("url") == "/export.html?slug=sc_song&fmt=musicxml")
+    pdfs = {}
+    for fmt, opts in (("melody_pdf", {}), ("piano_pdf", {"difficulty": "broken"})):
+        t0 = time.time()
+        v = job("sc_song", fmt, opts)
+        st, h, pb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
+        from autostrum.exporters import score as XS
+
+        pdfs[fmt] = XS.pdf_page_count(pb) if pb[:5] == b"%PDF-" else 0
+        check(f"score: {fmt} job -> PDF of {pdfs[fmt]} page(s) ({time.time() - t0:.1f}s)", st == 200 and pdfs[fmt] >= 1, f"{v.get('status')} {v.get('error')}")
+    v = job("sc_song", "piano_png", {"scale": 1})
+    st, h, gb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
+    check("score: piano PNG job -> PNG 794 px wide", st == 200 and gb[:4] == b"\x89PNG" and int.from_bytes(gb[16:20], "big") == 794)
+    v = job("sc_song", "melody_html", {})
+    st, h, hb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
+    check("score: HTML job -> the static page (no script)", st == 200 and b"<svg" in hb and b"<script" not in hb.lower() and cd_name(h).endswith(".html"))
+    st, _, b = req("POST", "/api/export/sc_song/zip", None, {"items": [{"format": "melody_pdf"}, {"format": "musicxml"}, {"format": "midi"},
+                                                                         {"format": "piano_pdf", "options": {"difficulty": "broken"}}]})
+    v = wait_job(json.loads(b)["job"], timeout=120) if st == 200 else {}
+    names = []
+    if v.get("status") == "done":
+        names = zipfile.ZipFile(io.BytesIO(req("GET", v["result"]["url"])[2])).namelist()
+    check("score: ZIP with the new formats", sorted(n.rsplit(".", 1)[1] for n in names) == ["mid", "musicxml", "pdf", "pdf"], names)
+    st, p = jget("/api/export/sc_xss/melody_pdf/preview")
+    hx = p.get("html", "")
+    check("score: a title with markup stays text in the engraved page", st == 200 and "<svg" in hx and "<img" not in hx.lower()
+          and not re.search(r"<[^>]*\son\w+=", hx) and "&lt;img" in hx, f"{st} {p.get('type')}")
+    bad = [(u, req("GET", u)[0]) for u in ("/vendor/opensheetmusicdisplay/opensheetmusicdisplay.min.js", "/vendor/opensheetmusicdisplay/LICENSE.txt",
+                                           "/vendor/opensheetmusicdisplay/VERSION.txt", "/library/sc_song/sc_song.melody.json",
+                                           "/library/sc_song/sc_song_export/score/")]
+    check("score: the vendored OSMD, melody.json and the engraving cache are not served", all(s == 404 for _, s in bad), bad)
+
+    # ---- a server that finds no browser: the formats stay listed, the reason + fallback instead of an error
+    env3 = dict(env, AUTOSTRUM_BROWSER="none")
+    P3 = P + 7  # clear of the other tests' default ports (8793-8798)
+    srv3 = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(P3), "--quiet", "--library", str(lib)],
+                            cwd=str(ROOT), env=env3, stdout=slog, stderr=slog)
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{P3}/api/library", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.1)
+        st, info3 = jget("/api/export/sc_song", port=P3)
+        f3 = {f["id"]: f for f in info3["formats"]} if st == 200 else {}
+        check("no browser: score formats still available (listed)", all(f3.get(i, {}).get("available") for i in ids))
+        st, p3 = jget("/api/export/sc_song/piano_pdf/preview?difficulty=standard", port=P3)
+        check("no browser: preview = the reason (not an error), fallback to MusicXML",
+              st == 200 and p3["type"] == "none" and "找不到" in p3.get("text", "") and p3.get("fallback", {}).get("url", "").endswith("fmt=musicxml"),
+              f"{st} {p3}")
+        v = job("sc_song", "melody_pdf", {"footer": "x"}, port=P3)
+        check("no browser: the PDF job ends with the sentence (改用 MusicXML), no traceback",
+              v.get("status") == "error" and "改用 MusicXML" in (v.get("error") or "") and "Traceback" not in (v.get("error") or ""), str(v.get("error")))
+        v = job("sc_song", "musicxml", {"lyrics": False}, port=P3)
+        check("no browser: MusicXML still made", v.get("status") == "done")
+    finally:
+        srv3.terminate()
+        try:
+            srv3.wait(5)
+        except subprocess.TimeoutExpired:
+            srv3.kill()
+    if args.no_browser:
+        return
+
+    # ---- the page
+    from selenium import webdriver
+
+    opt = webdriver.ChromeOptions()
+    for a in ("--headless=new", "--window-size=1280,1000", "--no-first-run"):
+        opt.add_argument(a)
+    opt.add_experimental_option("prefs", {"download.default_directory": str(dl), "download.prompt_for_download": False})
+    opt.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+    drv = webdriver.Chrome(options=opt)
+    drv.execute_cdp_cmd("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(dl)})
+
+    def js(code, *a):
+        return drv.execute_script(code, *a)
+
+    def wait(cond, timeout=10.0, *a):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            try:
+                if js("return !!(" + cond + ")", *a):
+                    return True
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.15)
+        return False
+
+    try:
+        drv.get(BASE + "/export.html?slug=sc_song&fmt=melody_pdf&transpose=2&capo=3&chords=shape")
+        check("page: opens on 主旋律譜 PDF (fmt=), the carried key applies (no capo option)",
+              wait("ST.info && cur() && cur().id === 'melody_pdf'", 10) and js("return vals(cur()).transpose") == 2
+              and js("return vals(cur()).capo") is None and js("return ST.tab") == "sheet")
+        rows = js("return [...document.querySelectorAll('#fmtList .fmt')].map(r => [r.dataset.f, r.querySelector('.fl').textContent, r.querySelector('.fd').textContent])")
+        adv = js("return [...document.querySelectorAll('#advList .fmt')].map(r => r.dataset.f)")
+        check("page: the six sheets in the list with 實驗, MusicXML / MIDI under 進階",
+              [r[0] for r in rows if r[0] in ids] == list(ids[:6]) and all("實驗" in r[2] for r in rows if r[0] in ids)
+              and "musicxml" in adv and "midi" in adv, f"{rows} {adv}")
+        check("page: preview = sandboxed iframe with the engraved sheet, header with the draft sentence",
+              wait("document.querySelector('#pvBody iframe') && document.querySelector('#pvBody iframe').srcdoc.includes('<svg')", 30)
+              and js("return document.querySelector('#pvBody iframe').getAttribute('sandbox')") == ""
+              and "草稿" in js("return document.querySelector('#pvTitle').textContent")
+              and f"調 {sheet.transpose_key(k, 2)}" in js("return document.querySelector('#pvTitle').textContent"))
+        check("page: fallback link to MusicXML under the button", wait("!document.querySelector('#fbLink').hidden", 5)
+              and "fmt=musicxml" in js("return document.querySelector('#fbLink a').getAttribute('href')"))
+        js("document.querySelector('#optPanel input[name=fmt][value=\"piano_pdf\"]').click()")
+        check("page: 鋼琴譜 PDF has the difficulty choice (簡易／標準／分解)", wait("cur().id === 'piano_pdf' && document.querySelector('input[name=o_difficulty]')", 5)
+              and js("return [...document.querySelectorAll('input[name=o_difficulty]')].map(i => i.parentNode.textContent.trim())") == ["簡易", "標準", "分解"])
+        js("document.querySelector('input[name=o_difficulty][data-ci=\"2\"]').click()")
+        check("page: difficulty 分解 -> the preview is engraved again", wait("document.querySelector('#pvBody iframe') && document.querySelector('#pvBody iframe').srcdoc.includes('鋼琴譜（分解）')", 30))
+        for f in list(dl.iterdir()):
+            f.unlink()
+        js("document.querySelector('#dlBtn').click()")
+        want = f"五線譜測試 - 鋼琴譜（分解） ({sheet.transpose_key(k, 2)}).pdf"
+        t0 = time.time()
+        got = None
+        while time.time() - t0 < 90 and got is None:
+            got = next((p for p in dl.iterdir() if p.name == want), None)
+            time.sleep(0.3)
+        check("page: 產生並下載 -> the PDF arrives with its Chinese name", got is not None and got.read_bytes()[:5] == b"%PDF-", [p.name for p in dl.iterdir()])
+        drv.get(BASE + "/export.html?slug=test_song")
+        wait("ST.info", 10)
+        js("document.querySelector('.tab[data-g=\"sheet\"]').click()")
+        time.sleep(0.3)
+        check("page: a song without vocals shows 需要重新分析 on the score rows (disabled)",
+              js("return [...document.querySelectorAll('#fmtList .fmt.off')].filter(r => r.dataset.f.startsWith('melody_') || r.dataset.f.startsWith('piano_'))"
+                 ".every(r => r.querySelector('.badge').textContent === '需要重新分析')")
+              and js("return document.querySelectorAll('#fmtList .fmt.off').length") >= 6)
+        drv.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+        drv.get(BASE + "/export.html?slug=sc_song&fmt=piano_pdf")
+        wait("ST.info && cur()", 10)
+        time.sleep(0.5)
+        check("page: 390 px wide without horizontal overflow (score rows)", js("return document.documentElement.scrollWidth <= window.innerWidth + 1"))
+        logs = drv.get_log("browser")
+        errs = [m["message"] for m in logs if m["level"] == "SEVERE" and "favicon" not in m["message"]]
+        csp = [m["message"] for m in logs if "Content Security Policy" in m["message"] or "Refused to" in m["message"]]
+        check("page: no JS errors / CSP violations with the score formats", not errs and not csp, "; ".join((errs + csp)[:3]))
+    finally:
+        drv.quit()
+
+
 # export tracks: add one function + one line here
-TRACKS: list = [("keys", track_keys)]
+TRACKS: list = [("keys", track_keys), ("score", track_score)]
 
 try:
     sec_api()
