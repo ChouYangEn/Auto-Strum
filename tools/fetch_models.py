@@ -25,6 +25,9 @@ The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\AutoStrum\\
 
 Only pytorch_model.bin (+ the small json files) of the Chinese alignment model is fetched: the
 model.safetensors copy in its PR branch is never used (see autostrum/align.py).
+needed() / missing() tell which models one analysis (or tools/prepare_lyrics.py) loads and which of them are
+not in the cache: with none missing, analyze.py --offline auto runs huggingface_hub in offline mode
+(autostrum/setup_api.py hub_offline), so an offline PC loads them at once instead of retrying the Hub.
 --machine prints "@total N", "@model ID", "@progress DONE TOTAL", "@done ID", "@error ID MSG"
 lines for autostrum/setup_api.py. The registry (MODELS) is also read by setup_api.py; keep the
 module importable with the standard library only (huggingface_hub / torch are imported lazily).
@@ -132,10 +135,13 @@ def present(m: dict) -> bool:
     checkpoints/<sig>-<hash>.th, demucs/remote/files.txt); either copy loads offline."""
     if m["kind"] == "hf":
         snap = _hf_snapshot(m)
-        if snap and all(_nonempty(snap / f) for f in m["files"]):
+        if (snap and all(_nonempty(snap / f) for f in m["files"])
+                and (not m.get("weights") or any(_nonempty(snap / f) for f in m["weights"]))):
             return True
         return bool(m.get("meta_file")) and _nonempty(torch_hub() / "checkpoints" / m["meta_file"])
-    return _nonempty(torch_hub() / "checkpoints" / m["file"])
+    if m["kind"] == "url":
+        return _nonempty(torch_hub() / "checkpoints" / m["file"])
+    return False  # "unknown": a model this registry does not describe (needed())
 
 
 def _nonempty(p: Path) -> bool:
@@ -189,6 +195,57 @@ def select(asr: str, english: bool = False, only=None, strum: bool = False) -> l
     if strum:
         out += [m for m in MODELS if m["group"] == "strum"]
     return out
+
+
+# ------------------------------------------------------------------ what one run loads (offline mode)
+
+def align_entry(lang: str) -> dict | None:
+    """The alignment model of a lyrics language (autostrum/languages.py) as a MODELS entry: the registry's
+    align-zh / align-en, else the language's Hugging Face repo as transformers caches it on first use (config,
+    feature extractor, vocabulary and either weight file: "weights"). None for a language that is not aligned."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from autostrum import languages
+
+    if not languages.valid(lang):
+        return None
+    repo = languages.align_model(lang)
+    if repo is None:  # WhisperX's default (English: torchaudio's wav2vec2 in the torch hub cache)
+        return BY_ID["align-en"] if lang == "en" else {"id": f"align-{lang}", "kind": "unknown"}
+    for m in MODELS:
+        if m.get("repo") == repo:
+            return m
+    return {"id": f"align-{lang}", "kind": "hf", "repo": repo,
+            "files": {"config.json": None, "preprocessor_config.json": None, "vocab.json": None},
+            "weights": ("pytorch_model.bin", "model.safetensors")}
+
+
+def needed(asr: str | None, lang: str | None = None, strum: bool = False, demucs: str = "htdemucs",
+           beats: bool = True) -> list[dict]:
+    """The models one run loads: demucs `demucs` (A1 vocals), beat_this (A2, beats=True), Whisper `asr` (None =
+    no ASR), the alignment model of `lang` (None = no alignment, e.g. tools/prepare_lyrics.py), htdemucs_6s
+    (strum = the strum analysis, whose stems A3 reads too). A name this registry does not know (another demucs
+    or Whisper model) is {"kind": "unknown"}, never present()."""
+    def by_id(i):
+        return BY_ID.get(i) or {"id": i, "kind": "unknown"}
+
+    out = [by_id(demucs)]
+    if beats:
+        out.append(BY_ID["beat_this"])
+    if asr:
+        out.append(by_id(f"whisper-{asr}"))
+    if lang:
+        a = align_entry(lang)
+        if a:
+            out.append(a)
+    if strum:
+        out.append(BY_ID["htdemucs_6s"])
+    return out
+
+
+def missing(models: list[dict]) -> list[str]:
+    """Ids of the models not in the cache (empty: the run can load everything offline)."""
+    return [m["id"] for m in models if not present(m)]
 
 
 def default_asr() -> str:

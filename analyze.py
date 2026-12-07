@@ -2,7 +2,7 @@
 """AutoStrum analysis (stage A).
 
     python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu] [--strum-analysis on|off]
-                      [--arrange auto|on|off]
+                      [--arrange auto|on|off] [--offline auto|on|off]
 
 Outputs <stem>.timeline.json, <stem>.lrc, <stem>.ass, <stem>.mst next to the song (or in
 --out-dir). Intermediate stems and caches go to <out-dir>/<stem>_work/.
@@ -16,6 +16,9 @@ the default: on the htdemucs_6s stems that A5 also uses; on no_vocals when there
 --strum-analysis off or with --chord-source mix), A5 strum analysis, only with --strum-analysis on
 (htdemucs_6s guitar stem -> strokes per bar + a pattern per section, see docs/strum.md; the default off
 writes no strum fields at all). The builtin chord backend also rates every chord (conf 0..1).
+--offline (default auto): when every model this run loads is already downloaded, huggingface_hub runs in
+offline mode (HF_HUB_OFFLINE=1) and loads them from the cache without asking the Hub first, which
+without a network costs ~25 s of retries per file (autostrum/setup_api.py hub_offline).
 """
 from __future__ import annotations
 
@@ -268,6 +271,9 @@ def main(argv=None):
                          "(slower; off, the default: no strum fields in the timeline, chords from no_vocals)")
     ap.add_argument("--capo", type=int, default=0)
     ap.add_argument("--force", action="store_true", help="ignore caches")
+    ap.add_argument("--offline", default="auto", choices=["auto", "on", "off"],
+                    help="Hugging Face offline mode (load cached models without asking the Hub): auto = when every "
+                         "model this run needs is downloaded; on = always; off = never")
     args = ap.parse_args(argv)
 
     from autostrum.audio import load_audio, pick_device
@@ -305,6 +311,12 @@ def main(argv=None):
             print(f"error: {e}", file=sys.stderr, flush=True)
             return 2
     log(f"AutoStrum {__version__} | device={device} | {audio.name}")
+    # before anything imports huggingface_hub (A1 demucs): the models this run loads, for this language
+    from autostrum.setup_api import hub_offline
+
+    hub_offline(args.offline, log, asr=None if args.no_asr else args.asr_model,
+                lang=lang if languages.valid(lang) else None, strum=args.strum_analysis == "on",
+                demucs=args.demucs_model, beats=args.beat_backend in ("auto", "beat_this"))
 
     y, sr = load_audio(audio, sr=None, mono=True)
     duration = round(len(y) / sr, 3)

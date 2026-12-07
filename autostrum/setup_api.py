@@ -316,6 +316,44 @@ def strum_model_missing() -> dict | None:
         return None
 
 
+OFFLINE_MODES = ("auto", "on", "off")
+
+
+def hub_offline(mode: str = "auto", log=print, **need) -> bool:
+    """--offline of analyze.py / tools/prepare_lyrics.py: huggingface_hub's offline mode for this process (and
+    its children). huggingface_hub asks the Hub for the latest revision of every file it loads, cached or not;
+    without a network each request is retried until it times out (about 25 s a file, minutes per analysis)
+    before the cached copy is used. HF_HUB_OFFLINE=1 loads the cached copies at once.
+      auto  on when every model this run loads is in the cache (fetch_models.needed(**need): asr, lang,
+            strum, demucs, beats), so a model still missing is downloaded as before; an HF_HUB_OFFLINE
+            already in the environment is left as it is
+      on    always (a missing model then fails at once instead of downloading)
+      off   never set here
+    Must run before huggingface_hub is imported (it reads the variable once; transformers takes its value
+    from huggingface_hub, so TRANSFORMERS_OFFLINE is not needed). Returns True if offline mode is on."""
+    if mode == "off":
+        return False
+    if mode == "auto":
+        if "HF_HUB_OFFLINE" in os.environ:
+            return os.environ["HF_HUB_OFFLINE"].strip().upper() in ("1", "ON", "YES", "TRUE")
+        try:
+            fm = _fm()
+            gone = fm.missing(fm.needed(**need))
+        except Exception as e:  # noqa: BLE001 - cannot tell: stay online (the behaviour before)
+            log(f"  models: cache not checked ({type(e).__name__}): Hugging Face is asked as usual")
+            return False
+        if gone:
+            log(f"  models: {', '.join(gone)} not downloaded yet: Hugging Face is asked as usual")
+            return False
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    hub = sys.modules.get("huggingface_hub.constants")
+    if hub is not None:  # imported already (not by analyze.py / prepare_lyrics.py): switch it there too
+        hub.HF_HUB_OFFLINE = True
+    log("  models: " + ("every model this run needs is downloaded" if mode == "auto" else "--offline on")
+        + ": offline mode, Hugging Face is not contacted")
+    return True
+
+
 # ------------------------------------------------------------------ hardware
 
 _HW: dict = {}
