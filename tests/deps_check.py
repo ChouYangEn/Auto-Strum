@@ -29,6 +29,7 @@ IMPORT_NAME = {
     "yt-dlp": "yt_dlp",
     "imageio-ffmpeg": "imageio_ffmpeg",
     "python-pptx": "pptx",
+    "Pillow": "PIL",
 }
 WEIGHT_SUFFIXES = (".bin", ".safetensors")
 fails: list[str] = []

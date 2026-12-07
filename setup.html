@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>AutoStrum 設定與元件</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--hl2:#ff7b47;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--bad:#ff6b6b;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{line-height:1.5}
+[hidden]{display:none !important}
+button,select,input{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  padding:6px 12px;cursor:pointer;text-decoration:none;color:var(--fg);font-size:14px;line-height:1.4;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--faint)}
+button:disabled,.btn.off{opacity:.4;cursor:default;pointer-events:none}
+button.primary,.btn.primary{background:var(--hl);color:#1a1205;border-color:var(--hl);font-weight:700}
+.btn.go{background:var(--ok);color:#06210f;border-color:var(--ok);font-weight:700}
+a{color:var(--cool)}
+code{font-family:var(--mono);font-size:.92em;background:#0c0d10;border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header nav{display:flex;gap:8px;flex-wrap:wrap}
+header nav a{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;white-space:nowrap}
+header nav a:hover{border-color:var(--faint)}
+header nav a.cur{border-color:var(--hl);color:var(--hl)}
+
+main{max-width:920px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.panel > h2{margin:0 0 10px;font-size:16px;font-weight:700}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lab{color:var(--dim);font-size:13px}
+.note{color:var(--faint);font-size:12px;margin-top:8px}
+.err{color:var(--bad);font-size:13px;margin-top:8px}
+.err:empty{display:none}
+.okmsg{color:var(--ok);font-size:13px;margin-top:8px}
+.okmsg:empty{display:none}
+.warnmsg{color:var(--warn);font-size:13px;margin-top:8px}
+.warnmsg:empty{display:none}
+.banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
+.banner b{color:#fff}
+.banner ol{margin:8px 0 0;padding-left:22px}
+.dev{border:1px solid #5e4f2c;background:#221d12;color:#f1dfb8;border-radius:var(--r);padding:12px 16px;font-size:14px}
+
+.hero h1{margin:0 0 4px;font-size:22px;line-height:1.35}
+.hero .lead{color:var(--dim);margin:0 0 12px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:13px;color:var(--dim);background:var(--panel2)}
+.chip::before{content:"○";color:var(--faint)}
+.chip.ok{color:var(--ok);border-color:#2f5b40}
+.chip.ok::before{content:"✓";color:var(--ok);font-weight:800}
+.chip.part{color:var(--warn);border-color:#5e4f2c}
+.chip.part::before{content:"…";color:var(--warn)}
+.chip.bad{color:var(--bad);border-color:#6b2f2f}
+.chip.bad::before{content:"✗";color:var(--bad);font-weight:800}
+ul.checks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:13px;color:var(--dim)}
+ul.checks li::before{content:"· ";color:var(--faint);font-weight:700}
+ul.checks li.ok::before{content:"✓ ";color:var(--ok)}
+ul.checks li.bad{color:var(--bad)}
+ul.checks li.bad::before{content:"✗ ";color:var(--bad)}
+ul.checks li.run::before{content:"… ";color:var(--warn)}
+ul.checks .why{display:block;margin-left:1.3em;color:var(--dim);font-size:12px;word-break:break-word}
+ul.checks .d{color:var(--faint);font-size:12px;word-break:break-word}
+.lab.bad{color:var(--bad)}
+.ready{margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#12261a;border:1px solid #2f5b40;border-radius:10px;padding:10px 14px;color:#cdeed9}
+.ready b{color:var(--ok)}
+
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;font-size:14px}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;word-break:break-word}
+
+.opt{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.opt > label.top{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.opt > label.top input{margin-top:5px;accent-color:var(--hl);flex:none}
+.opt .t{font-weight:700}
+.opt .d{color:var(--dim);font-size:13px}
+.opt .st{margin-left:auto;font-size:12px;white-space:nowrap;color:var(--faint)}
+.opt .st.ok{color:var(--ok)}
+.opt .st.part{color:var(--warn)}
+.sub{margin:10px 0 0 26px;display:grid;gap:6px}
+.sub label{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.sub label input{margin-top:4px;accent-color:var(--hl);flex:none}
+.sub label small{color:var(--dim);display:block;font-size:12px}
+.sub label.off{opacity:.45;cursor:default}
+ul.models{list-style:none;margin:8px 0 0 26px;padding:0;display:grid;gap:2px;font-size:13px;color:var(--dim)}
+ul.models li::before{content:"· ";color:var(--faint);font-weight:700}
+ul.models li.ok::before{content:"✓ ";color:var(--ok);font-weight:700}
+ul.models li.skip{opacity:.5}
+.est{font-size:14px;margin:4px 0 10px;color:var(--dim)}
+.est b{color:var(--fg)}
+.est.bad b{color:var(--bad)}
+
+.job{margin-top:12px}
+.prog{height:10px;background:var(--bg);border-radius:5px;overflow:hidden;border:1px solid var(--line);flex:1;min-width:120px}
+.prog > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hl),var(--hl2));transition:width .3s}
+.prog.err > i{background:var(--bad)}
+.prog.ok > i{background:var(--ok)}
+.jobst{font-size:13px;color:var(--dim);min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
+pre.log{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0;font-size:12px;line-height:1.5;
+  color:#b9bec6;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:var(--mono)}
+details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top:6px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.big{padding:9px 18px;font-size:15px}
+
+@media (max-width:640px){
+  header{padding:8px 10px;flex-wrap:wrap;gap:8px}
+  header .meta{display:none}
+  header nav{margin-left:auto;gap:5px}
+  header nav a{padding:5px 8px;font-size:13px}
+  main{padding:10px 10px 36px;gap:10px}
+  .panel{padding:12px}
+  .hero h1{font-size:19px}
+  .sub,ul.models{margin-left:4px}
+  .opt .st{display:none}
+  .kv{grid-template-columns:minmax(0,1fr)}
+  .kv dt{margin-top:4px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta">設定與元件</div>
+  <nav>
+    <a href="index.html">首頁</a>
+    <a href="download.html">下載</a>
+    <a href="player.html">播放器</a>
+    <a href="show.html">歌譜／放映</a>
+    <a href="setup.html" class="cur">設定</a>
+    <a href="about.html">關於</a>
+  </nav>
+</header>
+
+<main>
+  <div class="banner" id="noServer" hidden>
+    <b>AutoStrum 沒有在執行</b>：這個頁面需要本機伺服器。
+    <ol>
+      <li>安裝版：從開始功能表或桌面的 <b>AutoStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</li>
+      <li>開發版：到 AutoStrum 資料夾雙擊 <code>start.bat</code>。</li>
+    </ol>
+    <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
+  </div>
+
+  <section class="panel hero">
+    <h1>設定與元件</h1>
+    <p class="lead">分析歌曲需要再下載一些元件與模型，只要做一次。這些檔案放在這台電腦的 <code>%LOCALAPPDATA%\AutoStrum</code>，解除安裝時會一併刪除；你的曲庫放在「文件\AutoStrum\library」，解除安裝時會保留。</p>
+    <div class="chips" id="chips"></div>
+    <div class="ready" id="ready" hidden><span><b>都裝好了！</b>可以開始下載與分析歌曲。</span><a class="btn go" href="index.html">回首頁開始使用</a></div>
+  </section>
+
+  <div class="dev" id="devNote" hidden>這是<b>開發版</b>（用 <code>start.bat</code> 啟動）：元件請照 README 用 pip 安裝，這一頁只顯示目前環境偵測到的狀態，不會安裝任何東西。</div>
+
+  <section class="panel">
+    <h2>這台電腦</h2>
+    <dl class="kv" id="hw"><dt>偵測中…</dt><dd></dd></dl>
+    <div class="note" id="hwNote"></div>
+    <div class="warnmsg" id="vcNote" hidden></div>
+  </section>
+
+  <section class="panel" id="installPanel">
+    <h2>要安裝的元件</h2>
+
+    <div class="opt">
+      <label class="top"><input type="checkbox" id="cBase" checked>
+        <span><span class="t">基本元件</span><br><span class="d">YouTube 下載（yt-dlp）、mp3／影片轉檔（ffmpeg）、PowerPoint 匯出。<span id="baseSize"></span></span></span>
+        <span class="st" id="stBase"></span></label>
+    </div>
+
+    <div class="opt">
+      <label class="top"><input type="checkbox" id="cAna" checked>
+        <span><span class="t">分析元件</span><br><span class="d">自動找出拍點、和弦與逐字歌詞時間（PyTorch、WhisperX、Demucs…）。會一併安裝基本元件。</span></span>
+        <span class="st" id="stAna"></span></label>
+      <div class="sub" id="variants">
+        <label id="lGpu"><input type="radio" name="variant" value="cu126"><span>NVIDIA 顯示卡版 <span id="gpuSize"></span>
+          <small>分析一首歌約半分鐘；需要 NVIDIA 顯示卡與較新的驅動程式。</small></span></label>
+        <label id="lCpu"><input type="radio" name="variant" value="cpu"><span>CPU 版 <span id="cpuSize"></span>
+          <small>任何電腦都能用；分析一首歌約需數分鐘（較舊的筆電會更久）。</small></span></label>
+      </div>
+    </div>
+
+    <div class="opt">
+      <label class="top"><input type="checkbox" id="cModels" checked>
+        <span><span class="t">模型</span><br><span class="d">語音辨識、歌詞對齊、人聲分離、節拍偵測的模型檔。也可以之後第一次分析時再自動下載，但建議現在先抓好。</span></span>
+        <span class="st" id="stModels"></span></label>
+      <div class="sub">
+        <label><input type="radio" name="asr" value="medium"><span>語音辨識 Whisper <b>medium</b>（約 1.5 GB）
+          <small>較快；沒有顯示卡時建議用這個。辨識只用來找每句歌詞的大概位置，影響不大。</small></span></label>
+        <label><input type="radio" name="asr" value="large-v3"><span>語音辨識 Whisper <b>large-v3</b>（約 3.1 GB）
+          <small>較準；建議有 8 GB 以上顯示卡記憶體時使用。</small></span></label>
+        <label><input type="checkbox" id="cEn"><span>英文歌詞對齊模型（約 360 MB）
+          <small>只分析中文歌可以不裝。</small></span></label>
+      </div>
+      <ul class="models" id="modelList"></ul>
+    </div>
+
+    <div class="est" id="est"></div>
+    <div class="btns">
+      <button class="primary big" id="installBtn" disabled>開始安裝</button>
+      <button id="cancelBtn" hidden>取消</button>
+    </div>
+    <div class="job" id="job" hidden>
+      <div class="row"><div class="prog" id="prog"><i></i></div><span class="jobst" id="jobst"></span></div>
+      <div class="lab" id="jobStep"></div>
+      <ul class="checks" id="jobSteps"></ul>
+      <details class="logd" open><summary>安裝記錄</summary><pre class="log" id="log"></pre></details>
+    </div>
+    <div class="err" id="installErr"></div>
+    <div class="warnmsg" id="installWarn"></div>
+    <div class="okmsg" id="installOk"></div>
+    <div class="note">下載中斷（網路不穩、關機）也沒關係：再按一次「繼續安裝」會從中斷處接著下載。完整記錄在記錄資料夾的 <code>setup.log</code>。</div>
+  </section>
+
+  <section class="panel" id="checkPanel">
+    <h2>自我檢查</h2>
+    <p class="lab" id="checkSum">讀取中…</p>
+    <ul class="checks" id="checkFail"></ul>
+    <details class="logd" id="checkPassBox" hidden><summary id="checkPassSum"></summary><ul class="checks" id="checkPass"></ul></details>
+    <div class="btns"><button id="checkBtn">重新檢查</button></div>
+    <div class="err" id="checkErr"></div>
+    <div class="note">每次安裝的最後都會自動檢查：逐一載入每個元件、執行 ffmpeg 與 PyTorch（有顯示卡時也試顯示卡），並把每個模型實際載入、跑一小段。有一項沒通過就不算安裝完成；原因列在上面，完整記錄在記錄資料夾的 <code>setup.log</code>。</div>
+  </section>
+
+  <section class="panel">
+    <h2>YouTube 下載元件</h2>
+    <p class="lab" style="margin:0 0 10px">YouTube 改版時下載可能會失敗；更新下載元件（yt-dlp）通常就能解決。目前版本：<b id="ytVer">–</b></p>
+    <div class="btns"><button id="ytBtn">更新下載元件</button></div>
+    <div class="job" id="ytJob" hidden>
+      <div class="row"><div class="prog" id="ytProg"><i></i></div><span class="jobst" id="ytSt"></span></div>
+    </div>
+    <div class="err" id="ytErr"></div>
+    <div class="okmsg" id="ytOk"></div>
+  </section>
+
+  <section class="panel">
+    <h2>資料夾</h2>
+    <div class="btns">
+      <button data-open="library">開啟曲庫資料夾</button>
+      <button data-open="logs">開啟記錄資料夾</button>
+      <button data-open="models">開啟模型資料夾</button>
+    </div>
+    <div class="err" id="folderErr"></div>
+    <div class="note">要變更曲庫位置：在 AutoStrum 的小視窗按「變更曲庫位置…」。原本的歌曲不會自動搬移，可以自己把資料夾複製過去。</div>
+    <div class="note"><a href="about.html">關於 AutoStrum、授權與第三方元件 →</a></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const gb = b => b == null || isNaN(b) ? "?" : (b >= 2**30 ? (b / 2**30).toFixed(1) + " GB" : Math.max(1, Math.round(b / 2**20)) + " MB");
+const STATE = {ok:"已安裝", missing:"未安裝", partial:"未完成", outdated:"需要更新", unknown:"未知",
+               unchecked:"尚未檢查", stale:"需要重新檢查", fail:"未通過"};
+let ST = null, jobStop = null, estTimer = null;
+
+async function api(path, body){
+  const opt = body === undefined ? {cache:"no-store"} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+function serverDown(why){
+  $("#noServer").hidden = false;
+  $("#noServerWhy").textContent = why ? "（" + why + "）" : "";
+  $("#installBtn").disabled = true; $("#ytBtn").disabled = true;
+}
+
+function plan(){
+  const comps = [];
+  if($("#cBase").checked) comps.push("base");
+  if($("#cAna").checked) comps.push("analysis");
+  if($("#cModels").checked) comps.push("models");
+  const v = document.querySelector('input[name=variant]:checked');
+  const a = document.querySelector('input[name=asr]:checked');
+  return {components: comps, variant: v ? v.value : "cpu", asr: a ? a.value : "medium", english: $("#cEn").checked};
+}
+
+function render(st){
+  ST = st;
+  const hw = st.hardware, c = st.components;
+  const ana = c.analysis, base = c.base;
+  // chips + ready
+  const chip = (label, state) => `<span class="chip ${state === "ok" ? "ok" : state === "partial" || state === "outdated" || state === "stale" ? "part" : state === "fail" ? "bad" : ""}">${esc(label)}：${esc(label === "自我檢查" && state === "ok" ? "通過" : STATE[state] || state)}</span>`;
+  $("#chips").innerHTML = chip("基本元件", base.state)
+    + chip("分析元件" + (ana.variant ? (ana.variant === "cu126" ? "（NVIDIA）" : "（CPU）") : ""), ana.state)
+    + chip("模型", st.models_ok ? "ok" : st.models.some(m => m.needed && m.present) ? "partial" : "missing")
+    + chip("自我檢查", !st.check ? "unchecked" : st.check.stale ? "stale" : st.check.ok ? "ok" : "fail");
+  renderCheck(st);
+  $("#ready").hidden = !st.ready;
+  $("#devNote").hidden = st.installed;
+  // hardware
+  const g = hw.gpu;
+  const rows = [
+    ["顯示卡", g ? `NVIDIA ${esc(g.name)}（驅動 ${esc(g.driver)}${g.vram_mb ? "，" + (g.vram_mb / 1024).toFixed(0) + " GB" : ""}）`
+               : hw.old_driver ? `NVIDIA ${esc(hw.gpus[0].name)}（驅動 ${esc(hw.gpus[0].driver)} 太舊，需要 ${esc(hw.min_driver)} 以上）`
+               : "沒有偵測到 NVIDIA 顯示卡"],
+    ["CPU 執行緒", hw.cpu_threads || "?"],
+    ["記憶體", hw.ram ? gb(hw.ram) : "?"],
+    ["可用磁碟空間", gb(st.disk_free)],
+  ];
+  const vc = hw.vcrt || {ok: true};
+  if(!vc.ok || vc.old) rows.push(["VC++ 執行階段", vc.ok ? `${esc(vc.version)}（較舊）` : "沒有安裝（分析元件需要）"]);
+  $("#vcNote").hidden = vc.ok && !vc.old;
+  $("#vcNote").innerHTML = (vc.ok ? "Microsoft Visual C++ 執行階段的版本較舊，分析元件可能無法載入，建議先更新："
+    : "這台電腦還沒有 Microsoft Visual C++ 執行階段，分析元件（PyTorch 等）需要它。請先下載並執行微軟官方的安裝程式（需要系統管理員權限），裝好後再按「開始安裝」：")
+    + ` <a href="${esc(vc.url)}" target="_blank" rel="noopener noreferrer">下載 VC++ 執行階段（vc_redist.x64.exe）</a>`;
+  $("#hw").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+  $("#hwNote").textContent = g ? "建議安裝 NVIDIA 顯示卡版，分析最快。" :
+    "沒有 NVIDIA 顯示卡也可以分析，只是比較慢（一首歌約數分鐘）。" + (hw.old_driver ? "更新顯示卡驅動程式後重新整理這頁，就能改裝顯示卡版。" : "");
+  // component states
+  const stl = (el, s) => { el.textContent = STATE[s] || s; el.className = "st " + (s === "ok" ? "ok" : s === "partial" || s === "outdated" ? "part" : ""); };
+  stl($("#stBase"), base.state);
+  stl($("#stAna"), ana.state);
+  $("#stAna").textContent += ana.variant ? (ana.variant === "cu126" ? "（NVIDIA）" : "（CPU）") : "";
+  stl($("#stModels"), st.models_ok ? "ok" : st.models.some(m => m.needed && m.present) ? "partial" : "missing");
+  $("#baseSize").textContent = base.download ? `（下載約 ${gb(base.download)}）` : "";
+  const dl = ana.download || {};
+  $("#gpuSize").textContent = dl.cu126 ? `（下載約 ${gb(dl.cu126)}，安裝後約 ${gb(st.installed_bytes["torch-cu126"] + st.installed_bytes.analysis)}）` : "";
+  $("#cpuSize").textContent = dl.cpu ? `（下載約 ${gb(dl.cpu)}，安裝後約 ${gb(st.installed_bytes["torch-cpu"] + st.installed_bytes.analysis)}）` : "";
+  // defaults (only the first time)
+  if(!document.querySelector('input[name=variant]:checked')){
+    const v = ana.variant || hw.recommend.variant;
+    const r = document.querySelector(`input[name=variant][value="${v === "cu126" && g ? "cu126" : "cpu"}"]`);
+    if(r) r.checked = true;
+  }
+  const gpuIn = document.querySelector('input[name=variant][value=cu126]');
+  gpuIn.disabled = !g; $("#lGpu").classList.toggle("off", !g);
+  if(!g && gpuIn.checked) document.querySelector('input[name=variant][value=cpu]').checked = true;
+  if(!document.querySelector('input[name=asr]:checked')){
+    const r = document.querySelector(`input[name=asr][value="${st.settings.asr_model || hw.recommend.asr}"]`);
+    if(r) r.checked = true;
+  }
+  if(!render.didEn){ render.didEn = true; $("#cEn").checked = st.models.some(m => m.group === "english" && m.present); }
+  // default checkboxes: skip what is already installed
+  if(!render.didChecks){
+    render.didChecks = true;
+    $("#cBase").checked = base.state !== "ok";
+    $("#cAna").checked = ana.state !== "ok";
+    $("#cModels").checked = !st.models_ok;
+    if(st.ready) { $("#cBase").checked = $("#cAna").checked = $("#cModels").checked = false; }
+  }
+  renderModels();
+  $("#ytVer").textContent = base.yt_dlp || "未安裝";
+  $("#ytBtn").disabled = !st.can_install || base.state === "missing";
+  const busyJob = !!(st.job);
+  $("#installBtn").textContent = [base.state, ana.state].some(s => s === "partial") || (!st.models_ok && st.models.some(m => m.needed && m.present)) ? "繼續安裝" : "開始安裝";
+  $("#installBtn").disabled = !st.can_install || busyJob;
+  scheduleEstimate();
+}
+
+function renderModels(){
+  if(!ST) return;
+  const p = plan();
+  $("#modelList").innerHTML = ST.models.filter(m => m.group !== "asr" || m.asr === p.asr).filter(m => m.group !== "english" || p.english)
+    .map(m => `<li class="${m.present ? "ok" : ""}">${esc(m.label)}　<span>${gb(m.size)}</span>${m.present ? "　已下載" : ""}</li>`).join("");
+}
+
+function scheduleEstimate(){
+  clearTimeout(estTimer);
+  estTimer = setTimeout(async () => {
+    const p = plan();
+    renderModels();
+    if(!p.components.length){ $("#est").textContent = "沒有勾選要安裝的元件。"; $("#installBtn").disabled = true; return; }
+    try{
+      const e = await api("/api/setup/estimate", p);
+      const short = e.free && e.disk > e.free;
+      $("#est").className = "est" + (short ? " bad" : "");
+      $("#est").innerHTML = !e.steps.length ? "勾選的元件都已安裝。" :
+        `預計下載約 <b>${gb(e.download)}</b>，需要約 <b>${gb(e.disk)}</b> 磁碟空間（目前可用 ${gb(e.free)}）。` + (short ? "　空間不足，請先清出空間。" : "");
+      $("#installBtn").disabled = !ST.can_install || !!ST.job || !e.steps.length || short;
+    }catch(err){ $("#est").textContent = err.message; }
+  }, 200);
+}
+
+function fmtTime(s){ const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("zh-TW", {hour12:false}); }
+function renderCheck(st){
+  const c = st.check, fails = c ? c.checks.filter(x => !x.ok) : [], passes = c ? c.checks.filter(x => x.ok) : [];
+  let sum;
+  if(!c) sum = st.installed ? "還沒有做過自我檢查：裝好元件後會自動檢查，也可以按「重新檢查」。"
+                            : "還沒有做過自我檢查（開發版：檢查的是目前執行伺服器的 Python 環境）。";
+  else if(c.stale) sum = `上次檢查（${fmtTime(c.time)}）之後元件有變動，請按「重新檢查」。`;
+  else if(c.ok) sum = `全部通過（${c.checks.length} 項，${fmtTime(c.time)}` + (c.device ? (c.device === "cuda" ? "，使用顯示卡" : "，使用 CPU") : "") + "）。"
+                      + (c.full ? "" : "模型還沒裝齊，裝好後會再檢查一次。");
+  else sum = `有 ${fails.length} 項沒有通過（${fmtTime(c.time)}），分析可能會失敗：`;
+  $("#checkSum").textContent = sum;
+  $("#checkSum").className = "lab" + (c && !c.ok && !c.stale ? " bad" : "");
+  $("#checkFail").innerHTML = (c && c.stale ? [] : fails).map(x => `<li class="bad">${esc(x.label)}<span class="why">${esc(x.error || "失敗")}</span></li>`).join("");
+  $("#checkPassBox").hidden = !passes.length;
+  $("#checkPassSum").textContent = `通過的項目（${passes.length}）`;
+  $("#checkPass").innerHTML = passes.map(x => `<li class="ok">${esc(x.label)}${x.detail ? `　<span class="d">${esc(x.detail)}</span>` : ""}</li>`).join("");
+  $("#checkBtn").disabled = !!st.job;
+}
+$("#checkBtn").onclick = async () => {
+  $("#checkErr").textContent = "";
+  $("#checkBtn").disabled = true;
+  try{ const r = await api("/api/setup/check", {}); followInstall(r.job); }
+  catch(e){ $("#checkErr").textContent = e.message; $("#checkBtn").disabled = false; }
+};
+
+/* ---------------------------------------------------------------- jobs */
+function showJob(v, box, bar, st){
+  box.hidden = false;
+  bar.querySelector("i").style.width = (100 * (v.status === "done" ? 1 : v.progress || 0)).toFixed(1) + "%";
+  bar.classList.toggle("err", v.status === "error" || v.status === "cancelled"); bar.classList.toggle("ok", v.status === "done");
+  st.textContent = {queued:"排隊中…", running:(100 * (v.progress || 0)).toFixed(1) + "%", done:"完成", error:"失敗", cancelled:"已取消"}[v.status] || v.status;
+}
+function poll(id, onTick, onEnd){
+  let stop = false, fails = 0;
+  const tick = async () => {
+    if(stop) return;
+    try{
+      const v = await api("/api/jobs/" + id); fails = 0;
+      onTick(v);
+      if(["done", "error", "cancelled"].includes(v.status)){ stop = true; onEnd(v); return; }
+    }catch(e){
+      if(++fails > 30){ stop = true; onEnd({status:"error", error:"和伺服器的連線中斷（AutoStrum 被關掉了？）"}); return; }
+    }
+    setTimeout(tick, 800);
+  };
+  tick();
+  return () => { stop = true; };
+}
+function followInstall(id){
+  $("#installErr").textContent = $("#installOk").textContent = $("#installWarn").textContent = "";
+  $("#installBtn").disabled = true; $("#cancelBtn").hidden = false; $("#cancelBtn").disabled = false;
+  $("#cancelBtn").onclick = async () => { $("#cancelBtn").disabled = true; try{ await api(`/api/jobs/${id}/cancel`, {}); }catch(e){} };
+  if(jobStop) jobStop();
+  jobStop = poll(id, v => {
+    showJob(v, $("#job"), $("#prog"), $("#jobst"));
+    const lines = v.log || [], r = v.result || {};
+    $("#jobStep").textContent = v.status === "running" && r.step && r.index ? `目前（${r.index}/${r.count}）：${r.step}` +
+      (r.total ? `　已下載約 ${gb(Math.min(1, v.progress || 0) * r.total)}／${gb(r.total)}` : "") : "";
+    $("#jobSteps").innerHTML = (r.steps || []).map(s => {
+      const cls = s.state === "ok" ? "ok" : s.state === "error" ? "bad" : s.state === "running" && v.status === "running" ? "run" : "";
+      return `<li class="${cls}">${esc(s.label)}${s.error ? `<span class="why">${esc(s.error)}</span>` : ""}</li>`;
+    }).join("");
+    const log = $("#log"), stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+    log.textContent = lines.join("\n");
+    if(stick) log.scrollTop = log.scrollHeight;
+  }, async v => {
+    jobStop = null;
+    $("#cancelBtn").hidden = true;
+    if(v.status === "done"){
+      const r = v.result || {};
+      $("#installOk").textContent = !r.steps ? "自我檢查全部通過。" + (r.ready ? "可以回首頁開始分析歌曲。" : "")
+        : r.ready ? "安裝完成，自我檢查也全部通過！可以回首頁開始分析歌曲。" : "安裝完成。";
+      $("#installWarn").textContent = (r.warnings || []).join("；");
+    } else if(v.status === "cancelled"){
+      $("#installErr").textContent = "已取消。已下載的部分會保留，按「繼續安裝」可以接著下載。";
+    } else {
+      $("#installErr").textContent = v.error || "安裝失敗";
+    }
+    render.didChecks = false;
+    await refresh();
+  });
+}
+$("#installBtn").onclick = async () => {
+  $("#installErr").textContent = "";
+  try{
+    const r = await api("/api/setup/install", plan());
+    followInstall(r.job);
+  }catch(e){ $("#installErr").textContent = e.message; }
+};
+for(const el of document.querySelectorAll("#installPanel input")) el.addEventListener("change", () => {
+  if(el.id === "cBase" && !el.checked && $("#cAna").checked) $("#cBase").checked = true;  // analysis needs base
+  if(el.id === "cAna" && el.checked) $("#cBase").checked = true;
+  scheduleEstimate();
+});
+
+$("#ytBtn").onclick = async () => {
+  $("#ytErr").textContent = $("#ytOk").textContent = "";
+  $("#ytBtn").disabled = true;
+  try{
+    const r = await api("/api/setup/update-ytdlp", {});
+    poll(r.job, v => showJob(v, $("#ytJob"), $("#ytProg"), $("#ytSt")), async v => {
+      $("#ytBtn").disabled = false;
+      if(v.status === "done"){
+        const x = v.result || {};
+        $("#ytOk").textContent = !x.changed ? `已經是最新版（${x.after}）。` :
+          `已更新：${x.before || "未安裝"} → ${x.after}。` + (x.restart ? "請在 AutoStrum 小視窗按「結束」後重新開啟，新版本才會生效。" : "");
+      } else $("#ytErr").textContent = v.error || "更新失敗";
+      await refresh();
+    });
+  }catch(e){ $("#ytErr").textContent = e.message; $("#ytBtn").disabled = false; }
+};
+
+for(const b of document.querySelectorAll("[data-open]")) b.onclick = async () => {
+  $("#folderErr").textContent = "";
+  try{ await api("/api/setup/open", {what: b.dataset.open}); }catch(e){ $("#folderErr").textContent = e.message; }
+};
+
+async function refresh(){
+  try{
+    const st = await api("/api/setup/status");
+    render(st);
+    if(st.job && st.job.kind === "setup" && !jobStop) followInstall(st.job.id);
+    return st;
+  }catch(e){ serverDown(e.message); return null; }
+}
+
+if(location.protocol === "file:") serverDown("目前是直接開啟檔案（file://），不是透過伺服器");
+else refresh();
+</script>
+</body>
+</html>

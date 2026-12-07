@@ -52,9 +52,17 @@ API:
     POST /api/export/<slug>/<fmt> {"options"}      -> {"job"}   background formats (PDF, video ...)
     POST /api/export/<slug>/zip {"items":[{"format","options"}]} -> {"job"}   ZIP of several formats
     GET  /api/jobs/<id>/file               -> the finished export;  POST /api/jobs/<id>/cancel
+  setup / about (installed version; logic in autostrum/setup_api.py, see docs/api.md):
+    GET  /api/setup/status                 -> hardware, components, models, active setup job
+    POST /api/setup/estimate {plan}        -> download / disk space of an install plan
+    POST /api/setup/install {"components","variant","asr","english"} -> {"job"}   (installed version only)
+    POST /api/setup/update-ytdlp {}        -> {"job"}       POST /api/setup/open {"what"} opens a fixed folder
+    POST /api/setup/check {}               -> {"job"}   self-check (tools/selfcheck.py); result in /api/setup/status
+    GET  /api/about  (+ /api/about/license, /api/about/notices: text)   POST /api/about/check-update {}
+    POST /api/quit {}  with X-AutoStrum-Control: <token from launcher.pyw> -> the server exits
 
 Security (a single-user / LAN tool; see docs/api.md):
-    - static files are a whitelist: the five pages + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
+    - static files are a whitelist: the pages (PAGES) + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
       + the exact VENDOR files (vendor/signalsmith-stretch: the audio pitch shifter, MIT)
     - every response has CSP (inline <script> allowed by sha256 hash only; 'wasm-unsafe-eval' on the
       player and sheet pages only, for the pitch shifter's WebAssembly), X-Frame-Options,
@@ -92,6 +100,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from autostrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
 from autostrum import languages, paths
+from autostrum import setup_api as SETUP  # first-run setup of the installed version (standard library only)
 
 ROOT = Path(__file__).resolve().parent
 LIBRARY = paths.library_dir()  # ./library unless installed / AUTOSTRUM_LIBRARY / --library
@@ -637,6 +646,10 @@ STAGES = [("[A1]", 0.05), ("[A2]", 0.35), ("[A4]", 0.45), ("[A3]", 0.85), ("done
 # headers) with the ASR: "sung order: Verse 1 → Chorus → ..." and "not heard in the recording (dropped): a | b"
 SUNG_ORDER_RE = re.compile(r"sung order:\s*(.*)")
 DROPPED_RE = re.compile(r"not heard.*?\(dropped\):\s*(.*)")
+# analyze.py tries the optional backends first (madmom, Chordino via vamp, autochord: not in requirements.txt nor in
+# the installer) and logs "... unavailable: ModuleNotFoundError ..." before using the built-in one. In the job log
+# that reads like a failure on every analysis; show what it means instead (the original line goes to the server log)
+OPTIONAL_BACKEND_RE = re.compile(r"(beat|chord) backend (\w+) unavailable: ModuleNotFoundError: No module named '([\w.]+)'")
 
 
 def arranged_result(job: dict, line: str) -> bool:
@@ -692,9 +705,16 @@ def analyze_job(slug: str, title: str | None, lang: str = "auto"):
                "--out-dir", str(d), f"--lang={lang}"]
         if title:
             cmd.append(f"--title={title}")  # "--title", "-x" would make argparse read "-x" as an option
+        asr = paths.load_settings().get("asr_model") if paths.is_installed() else None
+        if asr in SETUP.ASR_MODELS:  # installed version: the Whisper size chosen in setup.html
+            cmd.append(f"--asr-model={asr}")
         job_log(job, "執行 analyze.py …")
 
         def on_line(part):
+            m = OPTIONAL_BACKEND_RE.search(part)
+            if m:
+                server_log(f"[job {job['id']}] {part}")
+                part = f"（選用的 {m.group(3)} 沒有安裝，{'節拍' if m.group(1) == 'beat' else '和弦'}改用其他方法；這不是錯誤）"
             job_log(job, part)
             arranged_result(job, part)  # raw lyrics were cleaned / ordered and <slug>.lyrics.txt rewritten
             for tag, p in STAGES:
@@ -972,6 +992,56 @@ def active_jobs(slug: str) -> list[dict]:
     return [{"id": j["id"], "kind": j["kind"], "status": j["status"]} for j in jobs]
 
 
+# ------------------------------------------------------------------ setup (installed version; autostrum/setup_api.py)
+
+SETUP_SEM = threading.Semaphore(1)  # one setup / yt-dlp update at a time
+CONTROL = {"token": None, "server": None}  # launcher.pyw's token for POST /api/quit (installed version only)
+
+
+def setup_job(fn_name: str, plan: dict | None = None):
+    """Background job around setup_api.run_install / check_job / update_ytdlp: SetupError -> its message,
+    Cancelled -> "已取消"; the full pip output and the self-check's tracebacks are in logs/setup.log."""
+    def fn(job):
+        ctx = SETUP.Ctx(log=lambda line: job_log(job, line),
+                        progress=lambda p: job.__setitem__("progress", max(float(job["progress"]), min(0.999, p))),
+                        cancelled=lambda: bool(job.get("cancel")),
+                        step=lambda info: job.__setitem__("result", info))  # shown while running
+        try:
+            run = {"install": lambda: SETUP.run_install(plan, ctx), "check": lambda: SETUP.check_job(ctx),
+                   "ytdlp": lambda: SETUP.update_ytdlp(ctx)}[fn_name]
+            job["result"] = run()
+        except SETUP.Cancelled:
+            raise EXP.ExportCancelled() from None
+        except SETUP.SetupError as e:
+            raise JobError(str(e)) from None
+
+    return fn
+
+
+def setup_status() -> dict:
+    st = SETUP.status()
+    with JOBS_LOCK:
+        act = [j for j in JOBS.values() if j["kind"] in ("setup", "ytdlp") and j["status"] in ("queued", "running")]
+        st["busy"] = any(j["status"] in ("queued", "running")
+                         and j["kind"] in ("analyze", "lyrics", "download", "import", "export") for j in JOBS.values())
+    st["job"] = {"id": act[0]["id"], "kind": act[0]["kind"]} if act else None
+    return st
+
+
+def quit_server():
+    """POST /api/quit: stop the child processes of running jobs (by PID), then the server."""
+    with JOBS_LOCK:
+        pids = [j["pid"] for j in JOBS.values() if j.get("pid") and j["status"] in ("queued", "running")]
+        for j in JOBS.values():
+            j["cancel"] = True
+    for pid in pids:
+        SETUP.kill_tree(pid)
+    SETUP.kill_running()
+    srv = CONTROL["server"]
+    if srv is not None:
+        srv.shutdown()
+
+
 # ------------------------------------------------------------------ library
 
 def song_dir(slug) -> Path:
@@ -1155,7 +1225,7 @@ def library_list() -> list[dict]:
 
 # ------------------------------------------------------------------ static files
 
-PAGES = ("index.html", "player.html", "show.html", "download.html", "export.html")
+PAGES = ("index.html", "player.html", "show.html", "download.html", "export.html", "setup.html", "about.html")
 # third-party files the pages load (docs/licensing.md): exact paths only, no folder prefix / pattern
 VENDOR = {"/vendor/signalsmith-stretch/SignalsmithStretch.mjs": "text/javascript; charset=utf-8",
           "/vendor/signalsmith-stretch/LICENSE.txt": "text/plain; charset=utf-8"}
@@ -1170,7 +1240,7 @@ LIB_TYPES = {".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8", "
 
 
 def static_file(url_path: str) -> Path | None:
-    """Whitelist of static files: the five pages, the VENDOR files and library/<slug>/<slug>{.mp3,
+    """Whitelist of static files: the pages (PAGES), the VENDOR files and library/<slug>/<slug>{.mp3,
     .timeline.json,.lyrics.txt}. Everything else - source, docs, .git / .venv (also as 8.3 short names
     like GIT~1), music_answer, <slug>_work/, meta.json, symlinks, other spellings of the same file - is None."""
     p = unquote(url_path)
@@ -1250,6 +1320,8 @@ POST_ROUTES = ("/api/info", "/api/download", "/api/analyze", "/api/lyrics/prepar
 POST_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})/([^/]{1,200})")
 POST_SONG_RE = re.compile(r"/api/song/([A-Za-z0-9_-]{1,64})/(timeline|title)")
 POST_CANCEL_RE = re.compile(r"/api/jobs/([0-9a-f]{1,32})/cancel")
+POST_SETUP_ROUTES = ("/api/setup/install", "/api/setup/estimate", "/api/setup/update-ytdlp", "/api/setup/open",
+                     "/api/setup/check", "/api/about/check-update", "/api/quit")
 GET_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})(?:/([^/]{1,200})(/preview(?:/file)?)?)?")
 FMT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -1424,6 +1496,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/jobs/([0-9a-f]{1,32})/file", path)
         if m:
             return self._job_file(m.group(1))
+        if path.startswith(("/api/setup/", "/api/about")):
+            return self._setup_get(path, query)
         if path.startswith("/api/"):
             return self._err(404, "unknown endpoint")
         if path == "/favicon.ico":
@@ -1531,11 +1605,81 @@ class Handler(BaseHTTPRequestHandler):
         run_job(job, EXPORT_SEM, export_job(song, exp, opts, items))
         return self._json({"job": job["id"]})
 
+    # ---- setup / about (autostrum/setup_api.py)
+    def _setup_get(self, path: str, query: str):
+        if not self._same_site():
+            raise HttpError(403, "forbidden origin")
+        if query:
+            raise HttpError(400, "未知的參數")
+        if path == "/api/setup/status":
+            return self._json(setup_status())
+        if path == "/api/about":
+            return self._json(SETUP.about())
+        if path in ("/api/about/license", "/api/about/notices"):
+            text = SETUP.license_text() if path.endswith("license") else SETUP.notices_text()
+            if text is None:
+                raise HttpError(404, "開發版沒有安裝包的第三方授權檔（建置安裝檔時產生）")
+            return self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
+        raise HttpError(404, "unknown endpoint")
+
+    def _setup_post(self, path: str, body: dict):
+        if path == "/api/quit":
+            token = CONTROL["token"]
+            if not token:
+                raise HttpError(404, "unknown endpoint")
+            if not secrets.compare_digest(self.headers.get("X-AutoStrum-Control") or "", token):
+                raise HttpError(403, "forbidden")
+            self._json({"ok": True})
+            threading.Thread(target=quit_server, daemon=True).start()
+            return None
+        if path == "/api/setup/open":
+            what = body.get("what")
+            if set(body) - {"what"} or not isinstance(what, str):
+                raise ValueError("請指定 what")
+            SETUP.open_folder(what, LIBRARY if what == "library" else None)
+            return self._json({"ok": True})
+        if path == "/api/about/check-update":
+            if body:
+                raise ValueError("不需要參數")
+            try:
+                return self._json(SETUP.check_update())
+            except SETUP.SetupError as e:
+                raise HttpError(502, str(e)) from None
+        if path == "/api/setup/estimate":
+            return self._json(SETUP.estimate(SETUP.parse_plan(body)))
+        # install / check / update-ytdlp: background jobs, one at a time
+        if path != "/api/setup/check" and not SETUP.can_install():
+            raise HttpError(409, "開發版請照 README 用 pip 安裝元件（安裝版才會在這裡安裝）")
+        with JOBS_LOCK:
+            busy = next((j for j in JOBS.values() if j["kind"] in ("setup", "ytdlp")
+                         and j["status"] in ("queued", "running")), None)
+        if busy:
+            raise HttpError(409, "已經有一個安裝工作在進行中")
+        if path == "/api/setup/install":
+            plan = SETUP.parse_plan(body)
+            try:
+                SETUP.check_space(plan)
+            except SETUP.SetupError as e:
+                raise HttpError(507, str(e)) from None
+            job = new_job("setup")
+            run_job(job, SETUP_SEM, setup_job("install", plan))
+        elif path == "/api/setup/check":
+            if body:
+                raise ValueError("不需要參數")
+            job = new_job("setup")  # shown like an install on setup.html
+            run_job(job, SETUP_SEM, setup_job("check"))
+        else:
+            if body:
+                raise ValueError("不需要參數")
+            job = new_job("ytdlp")
+            run_job(job, SETUP_SEM, setup_job("ytdlp"))
+        return self._json({"job": job["id"]})
+
     def _cancel(self, jid: str):
         job = get_job(jid)
         if not job:
             raise HttpError(404, "no such job")
-        if job["kind"] != "export":
+        if job["kind"] not in ("export", "setup", "ytdlp"):
             raise HttpError(400, "這個工作不能取消")
         if job["status"] in ("queued", "running"):
             job["cancel"] = True
@@ -1548,10 +1692,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/upload":
             return self._upload()
         m_exp, m_song, m_cancel = POST_EXPORT_RE.fullmatch(path), POST_SONG_RE.fullmatch(path), POST_CANCEL_RE.fullmatch(path)
-        if path not in POST_ROUTES and not (m_exp or m_song or m_cancel):
+        if path not in POST_ROUTES and path not in POST_SETUP_ROUTES and not (m_exp or m_song or m_cancel):
             raise HttpError(404, "unknown endpoint")
         body = self._body(UPLOAD_MAX if m_song and m_song.group(2) == "timeline" else MAX_BODY)
         try:
+            if path in POST_SETUP_ROUTES:
+                return self._setup_post(path, body)
             if m_exp:
                 return self._export_post(m_exp.group(1), m_exp.group(2), body)
             if m_song:
@@ -1896,6 +2042,10 @@ def main(argv=None):
         return 1
     srv.daemon_threads = True
     srv.quiet = args.quiet
+    if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\AutoStrum, its quit token
+        SETUP.configure_environment()
+        CONTROL["token"] = os.environ.pop("AUTOSTRUM_CONTROL_TOKEN", None) or None
+    CONTROL["server"] = srv
     print(f"AutoStrum server: {url}  (Ctrl+C 結束)", flush=True)
     print(f"曲庫資料夾：{LIBRARY}", flush=True)
     if args.open:

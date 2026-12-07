@@ -57,6 +57,9 @@ main{max-width:1080px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-tem
 .banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
 .banner b{color:#fff}
 .banner ol{margin:8px 0 0;padding-left:22px}
+.setupBanner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid #5e4f2c;background:#221d12;color:#f1dfb8;border-radius:var(--r);padding:12px 16px;font-size:14px}
+.setupBanner b{color:var(--hl)}
+.setupBanner .btn{margin-left:auto}
 
 /* hero / flow */
 .hero h1{margin:0 0 4px;font-size:22px;line-height:1.35}
@@ -264,6 +267,7 @@ a.t:hover{text-decoration:underline}
     <a href="download.html">下載</a>
     <a href="player.html">播放器</a>
     <a href="show.html">歌譜／放映</a>
+    <a href="setup.html">設定</a>
   </nav>
 </header>
 
@@ -274,7 +278,12 @@ a.t:hover{text-decoration:underline}
       <li>到 AutoStrum 資料夾，雙擊 <code>start.bat</code>（會開一個黑色視窗＝伺服器，請不要關）。</li>
       <li>瀏覽器會自動打開 <code>http://127.0.0.1:8765/</code>；沒有的話手動貼上這個網址。</li>
     </ol>
+    <div class="note" style="color:#e9b7b7">安裝版：從開始功能表或桌面的 <b>AutoStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</div>
     <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
+  </div>
+  <div class="setupBanner" id="setupBanner" hidden>
+    <b id="setupBannerT">分析元件尚未安裝</b><span id="setupBannerD">：第一次使用請先到「設定」下載分析需要的元件與模型（只要做一次）。</span>
+    <a class="btn primary" href="setup.html">前往設定</a>
   </div>
 
   <section class="panel hero">
@@ -1161,6 +1170,18 @@ if(location.protocol === "file:"){
   loadLanguages(); loadLimits();
   loadLibrary().then(ok => { if(ok) routeHash(); });
   window.addEventListener("hashchange", routeHash);
+  // installed version: point to setup.html until the analysis components and models are there and pass the self-check
+  api("/api/setup/status").then(st => {
+    if(!st || !st.installed || st.ready) return;
+    if(st.base_ready){
+      const installed = st.components.analysis.state === "ok" && st.models_ok, chk = st.check;
+      $("#setupBannerT").textContent = st.components.analysis.state !== "ok" ? "分析元件尚未安裝" : !st.models_ok ? "模型尚未下載完成"
+        : chk && !chk.stale && !chk.ok ? "分析元件的自我檢查沒有通過" : "分析元件還沒有做自我檢查";
+      $("#setupBannerD").textContent = installed ? "：分析可能會失敗。請到「設定」看是哪一項有問題，或按「重新檢查」。"
+        : "：可以先下載歌曲；要分析之前，請到「設定」把元件與模型裝好（只要做一次）。";
+    }
+    $("#setupBanner").hidden = false;
+  }).catch(() => {});
 }
 </script>
 </body>

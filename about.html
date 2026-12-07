@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>AutoStrum 關於與授權</title>
+<style>
+:root{
+  --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
+  --hl:#ffb547;--cool:#7cc7ff;--ok:#62d394;--warn:#e7c27d;--bad:#ff6b6b;
+  --r:12px;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{line-height:1.55}
+[hidden]{display:none !important}
+button,input{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  padding:6px 12px;cursor:pointer;text-decoration:none;color:var(--fg);font-size:14px;line-height:1.4;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--faint)}
+button:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--hl);color:#1a1205;border-color:var(--hl);font-weight:700}
+input[type=search]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;width:100%;max-width:320px}
+a{color:var(--cool)}
+code{font-family:var(--mono);font-size:.92em;background:#0c0d10;border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .brand{font-weight:800;letter-spacing:.02em}
+header .brand b{color:var(--hl)}
+header .meta{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header nav{display:flex;gap:8px;flex-wrap:wrap}
+header nav a{color:var(--fg);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;white-space:nowrap}
+header nav a:hover{border-color:var(--faint)}
+header nav a.cur{border-color:var(--hl);color:var(--hl)}
+
+main{max-width:920px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.panel > h2{margin:0 0 10px;font-size:16px;font-weight:700}
+.panel p{margin:6px 0;font-size:14px;color:#d6d2cb}
+.lab{color:var(--dim);font-size:13px}
+.note{color:var(--faint);font-size:12px;margin-top:8px}
+.err{color:var(--bad);font-size:13px;margin-top:6px}
+.err:empty{display:none}
+.okmsg{color:var(--ok);font-size:13px;margin-top:6px}
+.okmsg:empty{display:none}
+.banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
+.banner b{color:#fff}
+.ver{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.ver .v{font-size:26px;font-weight:800}
+.ver .v b{color:var(--hl)}
+.notice{font-family:var(--mono);font-size:12px;background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;word-break:break-all}
+ul.can{margin:8px 0;padding-left:0;list-style:none;font-size:14px;color:#d6d2cb}
+ul.can li{margin:2px 0}
+.notes{display:grid;gap:8px}
+.notes div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;color:#d6d2cb}
+.notes b{color:var(--fg)}
+.tblWrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--dim);padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:4px 8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
+td.n{white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
+details > summary{cursor:pointer;font-weight:600;font-size:14px;margin-top:8px}
+pre.txt{background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.5;color:#c9cdd3;
+  max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);margin:8px 0 0}
+@media (max-width:640px){
+  header{padding:8px 10px;flex-wrap:wrap;gap:8px}
+  header .meta{display:none}
+  header nav{margin-left:auto;gap:5px}
+  header nav a{padding:5px 8px;font-size:13px}
+  main{padding:10px 10px 36px;gap:10px}
+  .panel{padding:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Auto<b>Strum</b></div>
+  <div class="meta">關於與授權</div>
+  <nav>
+    <a href="index.html">首頁</a>
+    <a href="download.html">下載</a>
+    <a href="player.html">播放器</a>
+    <a href="show.html">歌譜／放映</a>
+    <a href="setup.html">設定</a>
+    <a href="about.html" class="cur">關於</a>
+  </nav>
+</header>
+
+<main>
+  <div class="banner" id="noServer" hidden><b>AutoStrum 沒有在執行</b>：請從開始功能表的 AutoStrum 捷徑（開發版：<code>start.bat</code>）啟動後再開這一頁。<span id="noServerWhy"></span></div>
+
+  <section class="panel">
+    <div class="ver"><div class="v">Auto<b>Strum</b> <span id="ver">–</span></div><span class="lab" id="mode"></span></div>
+    <p>從 YouTube 下載歌曲、自動找出拍點、和弦與逐字歌詞時間，給樂手練習與敬拜團隊使用。整個分析在這台電腦上執行，不使用雲端 AI、不上傳歌曲。</p>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <button id="updBtn">檢查更新</button>
+      <a class="btn" id="repo" href="https://github.com/ChouYangEn0401/Auto-Strum" target="_blank" rel="noopener noreferrer">專案網站（GitHub）</a>
+    </div>
+    <div class="okmsg" id="updOk"></div>
+    <div class="err" id="updErr"></div>
+    <div class="note">「檢查更新」只會向 GitHub 查詢最新版本號，不會送出任何關於你或這台電腦的資訊。</div>
+  </section>
+
+  <section class="panel">
+    <h2>AutoStrum 的授權</h2>
+    <p><b>PolyForm Noncommercial 1.0.0</b>：原始碼公開，非商業用途可以免費使用、修改、分享；商業使用需要另外取得作者授權。</p>
+    <ul class="can">
+      <li>✓ 個人練琴、練唱；教會、團契、敬拜團隊在聚會中使用；學校與社團教學</li>
+      <li>✓ 修改並分享給別人（同樣限非商業，並附上授權條文與下面這行聲明）</li>
+      <li>✗ 拿去賣、做成收費服務或放進商業產品（需要另外取得商業授權）</li>
+    </ul>
+    <div class="notice" id="notice">Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn0401/Auto-Strum)</div>
+    <details id="licD"><summary>完整授權條文</summary><pre class="txt" id="licTxt">載入中…</pre></details>
+  </section>
+
+  <section class="panel">
+    <h2>歌曲的版權</h2>
+    <p>上面的授權只涵蓋 AutoStrum 的程式。你用它處理的歌曲、歌詞、和弦譜仍屬原著作權人：只下載、分析你有權使用的內容；教會在聚會中投影或印發歌詞，通常需要 CCLI 等版權授權，請自行確認。</p>
+  </section>
+
+  <section class="panel">
+    <h2>第三方元件</h2>
+    <div class="notes" id="notes"></div>
+    <h2 style="margin-top:16px">模型</h2>
+    <div class="tblWrap"><table><thead><tr><th>模型</th><th>授權</th><th>來源</th><th>狀態</th></tr></thead><tbody id="models"></tbody></table></div>
+    <h2 style="margin-top:16px">這台電腦上安裝的套件</h2>
+    <p class="lab">首次設定時從 PyPI／PyTorch 下載到這台電腦的 Python 套件，以及各自宣告的授權（讀自套件本身的資料）。</p>
+    <input type="search" id="pkgFilter" placeholder="搜尋套件或授權…" aria-label="搜尋套件或授權">
+    <div class="tblWrap"><table><thead><tr><th>套件</th><th>版本</th><th>授權</th></tr></thead><tbody id="pkgs"></tbody></table></div>
+    <div class="lab" id="pkgCount" style="margin-top:6px"></div>
+    <details id="ntD"><summary>安裝包第三方授權（CPython 等，THIRD-PARTY-NOTICES.txt）</summary><pre class="txt" id="ntTxt">載入中…</pre></details>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const httpUrl = u => typeof u === "string" && /^https:\/\//i.test(u) ? u : "";
+let PKGS = [];
+
+async function api(path, body){
+  const opt = body === undefined ? {cache:"no-store"} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.error) || `HTTP ${r.status}`);
+  return j;
+}
+async function text(path){
+  const r = await fetch(path, {cache:"no-store"});
+  if(!r.ok){ let j = null; try{ j = await r.json(); }catch(e){} throw new Error((j && j.error) || `HTTP ${r.status}`); }
+  return r.text();
+}
+function renderPkgs(){
+  const f = $("#pkgFilter").value.trim().toLowerCase();
+  const rows = PKGS.filter(p => !f || (p.name + " " + p.license).toLowerCase().includes(f));
+  $("#pkgs").innerHTML = rows.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(p.version)}</td><td>${esc(p.license)}</td></tr>`).join("")
+    || '<tr><td colspan="3" class="n">（沒有）</td></tr>';
+  $("#pkgCount").textContent = `共 ${PKGS.length} 個套件` + (f ? `，符合 ${rows.length} 個` : "");
+}
+async function load(){
+  try{
+    const a = await api("/api/about");
+    $("#ver").textContent = a.version;
+    $("#mode").textContent = (a.installed ? "安裝版" : "開發版") + " · Python " + a.python;
+    if(httpUrl(a.repo)) $("#repo").href = a.repo;
+    $("#notice").textContent = "Required Notice: " + a.license.notice;
+    $("#notes").innerHTML = a.notes.map(n => `<div><b>${esc(n.title)}</b>：${esc(n.text)}</div>`).join("");
+    $("#models").innerHTML = a.models.map(m => {
+      const u = httpUrl(m.source) || httpUrl("https://" + m.source);
+      return `<tr><td>${esc(m.label)}</td><td class="n">${esc(m.license)}</td><td>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(m.source.replace(/^https:\/\//, ""))}</a>` : esc(m.source)}</td><td class="n">${m.present ? "已下載" : "未下載"}</td></tr>`;
+    }).join("");
+    PKGS = a.packages || [];
+    renderPkgs();
+    if(!a.has_notices) $("#ntTxt").textContent = "開發版沒有這個檔案：它在建置安裝檔時由 packaging/make_notices.py 產生。";
+  }catch(e){
+    $("#noServer").hidden = false; $("#noServerWhy").textContent = "（" + e.message + "）";
+  }
+}
+$("#pkgFilter").addEventListener("input", renderPkgs);
+$("#licD").addEventListener("toggle", async () => {
+  if(!$("#licD").open || $("#licD").dataset.done) return;
+  try{ $("#licTxt").textContent = await text("/api/about/license"); $("#licD").dataset.done = "1"; }
+  catch(e){ $("#licTxt").textContent = e.message; }
+});
+$("#ntD").addEventListener("toggle", async () => {
+  if(!$("#ntD").open || $("#ntD").dataset.done) return;
+  try{ $("#ntTxt").textContent = await text("/api/about/notices"); $("#ntD").dataset.done = "1"; }
+  catch(e){ $("#ntTxt").textContent = e.message; }
+});
+$("#updBtn").onclick = async () => {
+  $("#updOk").innerHTML = ""; $("#updErr").textContent = "";
+  $("#updBtn").disabled = true;
+  try{
+    const r = await api("/api/about/check-update", {});
+    const u = httpUrl(r.url);
+    if(!r.latest) $("#updOk").textContent = "目前還沒有發佈的版本可以比對。";
+    else if(r.newer) $("#updOk").innerHTML = `有新版本 <b>${esc(r.latest)}</b>（目前 ${esc(r.current)}）。` + (u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">到下載頁</a>，下載安裝檔直接安裝即可（曲庫、元件與模型都會保留）。` : "");
+    else $("#updOk").textContent = `已經是最新版（${r.current}）。`;
+  }catch(e){ $("#updErr").textContent = e.message; }
+  finally{ $("#updBtn").disabled = false; }
+};
+if(location.protocol === "file:"){ $("#noServer").hidden = false; }
+else load();
+</script>
+</body>
+</html>

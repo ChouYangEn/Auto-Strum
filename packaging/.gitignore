@@ -1,0 +1,3 @@
+# build.ps1 output (downloads, staged files, the installer)
+_build/
+dist/
