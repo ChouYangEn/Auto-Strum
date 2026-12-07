@@ -4,16 +4,15 @@
 
 ## 一句話現況
 
-12/02 那輪的功能（三刷 bug、安全性、刷法分析、匯出、移調／Capo、存回曲庫、和弦分軌）與使用者 12/03–12/06 自己做的 31 個 commit（本機匯入、歌詞管線改 faster-whisper、和弦 simple 複雜度、歌譜頁練習改版、拍點折半修正）**都在 `main`**。進行中：**安裝包**（rebase 到新 main）與**曲庫縮圖**。第三輪（分析開關、不確定顏色、鋼琴譜）**已規劃、程式未開始**。
+12/02 那輪的功能（三刷 bug、安全性、刷法分析、匯出、移調／Capo、存回曲庫、和弦分軌）與使用者 12/03–12/06 自己做的 31 個 commit（本機匯入、歌詞管線改 faster-whisper、和弦 simple 複雜度、歌譜頁練習改版、拍點折半修正）、**曲庫縮圖**（12/07）與**安裝包**（12/07，`a3e2ffb`）**都在 `main`**。第三輪（分析開關、不確定顏色、鋼琴譜）**已規劃、程式未開始**。
 
-## 進行中（接手時先看這兩條）
+## 進行中
 
 | 分支 | worktree | 狀態 | 接手步驟 |
 |---|---|---|---|
-| `feat/packaging` | `../chord_catcher-packaging` | 3 個舊 commit（`8239388`）＋ agent 正在 rebase 到 12/06 main、解 `server.py` 衝突、補第三方授權彙整、跑 CP4 冒煙 | 讀 agent 回報 → 審查變更清單 → 重跑 home/security/export/player E2E → `--no-ff` 合併 |
-| `feat/thumbnails` | `../chord_catcher-thumbs` | 下載時存 `library/<slug>/thumb.jpg`、`/api/library`／`/api/song` 回 `thumb`、白名單、卡片與工作區顯示、`?fetch=1` 補抓舊歌 | 同上；合併後**舊歌要在工作區按一次重新讀取（?fetch=1）才有縮圖** |
+| `docs/packaging` | `../chord_catcher-docs-packaging` | 安裝包文件（`docs/packaging.md` 新增、`api.md` setup 端點、`security.md` 頁面數、`licensing.md` 安裝包一節）＋ `tools/prepare_lyrics.py --asr-model`（安裝版 CPU 機「整理歌詞」不再抓 large-v3） | 審查 → `--no-ff` 合併 |
 
-兩條都改 `server.py`／`index.html`：後合併的那條要 rebase，保留 main 的行為、只加自己的。
+安裝包待使用者實測：使用者 12/07 回報舊版安裝包「failed to import／failed to run model」，agent 查出的根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤）已修並加自我檢查；**還沒拿到使用者的實際錯誤文字與安裝位置**。新安裝檔在 scratchpad `packaging\dist8\AutoStrum-Setup-0.1.0.exe`，重建用 `packaging/build.ps1`。
 
 ## 第三輪：從這裡開始
 

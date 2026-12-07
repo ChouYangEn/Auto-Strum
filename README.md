@@ -20,6 +20,18 @@
 
 ## 安裝
 
+### 方法一：Windows 安裝包（給教會同工，不用裝 Python）
+
+1. 到 [Releases](https://github.com/ChouYangEn0401/Auto-Strum/releases) 下載 `AutoStrum-Setup-x.y.z.exe`（Windows 10／11 64 位元），雙擊安裝，不需要系統管理員。出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」（安裝檔沒有簽章）。
+2. 從開始功能表或桌面的 **AutoStrum** 啟動。會出現一個小視窗（使用期間不要關），瀏覽器自動打開首頁。
+3. 第一次使用到首頁的「**設定**」按「開始安裝」：下載分析元件與模型約 4 GB（NVIDIA 顯示卡約 7 GB），只要做一次，中斷了再按一次會接著下載。裝完會自動自我檢查，沒通過會列出是哪一項。
+4. 設定頁提示缺少「Microsoft Visual C++ 執行階段」時，先點頁面上的微軟連結裝好它（這一步需要系統管理員）。
+5. 歌曲存在「文件\AutoStrum\library」，解除安裝時會保留。出問題時按小視窗的「開啟記錄檔」。
+
+自己建安裝檔見 [docs/packaging.md](docs/packaging.md)。
+
+### 方法二：Python 開發環境
+
 需要 Python 3.10–3.13。**不需要 ffmpeg、不需要 C 編譯器。**
 
 ```bash
@@ -46,7 +58,7 @@ pip install -r requirements.txt
 
 ### 最快上手
 
-1. 照上面「安裝」建好 `.venv`（只要一次）。
+1. 照上面「安裝」建好 `.venv`（只要一次；安裝包版直接從捷徑啟動，跳到第 3 步）。
 2. **雙擊 `start.bat`**：黑色視窗是伺服器記錄（別關，`Ctrl+C` 結束），瀏覽器會自動開 `http://127.0.0.1:8765/` 首頁。
 3. 照首頁的「使用教學」做：**＋ 新增歌曲** → 工作區五個步驟（下載 YouTube，或用本機的 mp3／mp4 → 歌詞〔可「從影片說明帶入」再「整理歌詞」〕→ 分析 → 選用：貼參考解答看準確率 → 開啟播放器／歌譜放映）。曲庫卡片可直接開播放器、歌譜／放映或回到工作區。
 
@@ -175,6 +187,7 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/architecture.md](docs/architecture.md) | 分析流程怎麼運作、**是否用到雲端 AI（沒有）**、依賴與 backend、模型下載、執行時間 |
 | [docs/api.md](docs/api.md) | `server.py` 的 HTTP API |
 | [docs/security.md](docs/security.md) | 安全設計、能不能架成網站、部署建議 |
+| [docs/packaging.md](docs/packaging.md) | Windows 安裝包：怎麼建置、安裝後的資料夾與記錄檔、首次設定與自我檢查、第三方授權彙整 |
 | [docs/export.md](docs/export.md) | 匯出架構：格式登錄、如何新增匯出格式 |
 | [docs/scope.md](docs/scope.md) | 產品邊界：做什麼、不做什麼（放映功能不進本專案） |
 | [docs/strum.md](docs/strum.md) | 刷法分析：流程與 timeline 刷法欄位格式 |
