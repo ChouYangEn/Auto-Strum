@@ -26,9 +26,10 @@ python tests/export_sheet_test.py [--no-browser] [--no-server]   # 樂譜匯出�
 python tests/export_lyrics_test.py [--openlyrics-schema DIR]      # 歌詞匯出：OpenLyrics（可用官方 RelaxNG 驗證）、PPTX、SRT
 python tests/thumb_test.py              # 縮圖：網址檢查、存檔、?fetch=1、白名單（假 yt-dlp，約 2 秒）
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
-python tests/chords_unit.py             # 和弦單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源與複雜度；simple／full 的平滑（短暫雜訊、弱七音、弱 slash 低音、局部調性跟著轉調、半小節門檻）（約 5 秒，不需模型）
+python tests/chords_unit.py             # 和弦單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源與複雜度、快取依來源分檔；simple／full 的平滑（短暫雜訊、弱七音、弱 slash 低音、局部調性跟著轉調、半小節門檻）；和弦信心（區段 margin、半小節覆蓋 × 信心、整小節取小、alt、不改和弦）（約 5 秒，不需模型）
 python tests/chord_bench.py --real library [--synth OUT_DIR TRUTH.json ...]   # 和弦好讀程度（相異和弦數、每小節換和弦數、slash／七和弦／sus 佔比、短於一拍的段數）與合成歌準確度，simple 與 full 並列；讀 analyze.py 的 _work（不改），音符活化快取在 tests/out_real/
-python analyze.py SONG LYRICS --chord-source mix   # 和弦只讀 no_vocals（舊行為）；與預設 stems 的輸出比和弦用
+python tests/chord_bench.py --real library --synth tests/out_strum tests/out_strum/strum_pop.truth.json ... --source both --conf   # 和弦信心：每首標示比例、合成歌與《主我神》（reference.json）逐拍的「標示組錯誤率÷其餘」與 AUC（docs/architecture.md 的校正表）；合成歌先用 analyze.py --strum-analysis on 跑出 _work
+python analyze.py SONG LYRICS --strum-analysis on --chord-source mix   # 開刷法分析、和弦仍只讀 no_vocals；與 stems 的輸出比和弦用（--strum-analysis 預設 off＝和弦讀 no_vocals）
 python tests/import_test.py             # 本機檔案匯入＋找 YouTube 原曲：ffmetadata、標題、候選排序、AcoustID 解析、真的 server.py 上傳／拒絕／曲庫（YouTube 搜尋用假資料，約 10 秒，不需網路與模型；--online 另跑一次真的搜尋）
 python tests/lang_unit.py               # 多語言：語言判斷、斷詞、詞界、字彙分解、模型授權表、從多語原文擷取一種語言（約 1 秒）
 python tests/lyrics_prep_unit.py        # 歌詞整理：真實 YouTube 說明欄清理（標題／製作名單／翻譯行／段落標題）、合成逐字稿上的逐行定位與重複段落、段落命名、ASR 單位時間、端到端（約 1 秒，不需模型）

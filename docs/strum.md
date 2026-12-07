@@ -18,7 +18,10 @@ guitar.wav + 小節（A2 整理過的拍點）─► strum.detect_strums()  ─�
 
 - 人聲仍由 A1 的 `htdemucs` 負責（歌詞對齊不受影響），A5 另外跑一次 `htdemucs_6s`。
 - A5 失敗不會讓整個分析失敗：例外會被記在 `strum_analysis.error`，段落全部退回預設刷法。
-- `--strum-analysis off`：完全不跑 A5，輸出的 timeline／.lrc／.ass／.mst 與沒有 A5 的版本**逐位元組相同**（快取都命中時連 `analysis.seconds` 都相同；不然只差在計時數字）。預設是 `on`。
+- `--strum-analysis on|off`，**預設 `off`**（與首頁步驟 3 的「吉他刷法分析」開關一致；伺服器一律明確帶這個旗標，見 [api.md](api.md) 的 `/api/analyze` `strum`）。
+  `off` 完全不跑 A5（也不做 htdemucs_6s 分離，和弦改讀 no_vocals）：timeline **沒有任何刷法欄位**（`strum_analysis`、`sections[i].strum`、`bars[i].strum`），`.lrc`／`.ass`／`.mst` 與加入 A5 前**逐位元組相同**。
+  timeline 本身不再承諾逐位元組相同：和弦信心（`analysis.chord_confidence`、`chord_changes[j].conf`／`alt`，見 [architecture.md](architecture.md)）是之後新增的欄位，與開關無關。
+  之後才打開開關只補跑需要的步驟：A1／A2／A4 命中快取（伺服器在歌詞沒變時不重寫 `lyrics.txt`），A3 改讀分軌（`chords.stems.json`），6s 分離與 A5 第一次要跑；再關掉時 A3 讀回 `chords.json`，不重算。
 - **分離可重現**：demucs 的 `shifts` 會把整首歌隨機平移 0–0.5 秒再分離（亂數取自 Python 的 `random`），以前同一首歌分兩次結果不同，連帶拍點、和弦、歌詞與刷點都會浮動（`evaluate.py` 的合成歌和弦 78–87%）。`separate.py` 的兩次分離（A1 `htdemucs`、A5 `htdemucs_6s`）都用固定種子 `SEED = 0`（`_seeded()`，結束後還原呼叫端的亂數狀態）：同一首歌重分離，六軌 wav 在 GPU 上**逐位元組相同**；`evaluate.py` 中英文連跑兩次（各自全新的工作資料夾）timeline／.lrc／.ass／.mst 除計時外完全相同（中文和弦 78%／83%、英文 87%／87%）。種子 0 與 `strum_bench.py` 一直以來用的種子相同，所以 L2 的 stem 不變。
 - 段落（`sections`，歌詞段落）也傳給偵測：格線以段落為單位選（見下方「目前的實作」）。
 
