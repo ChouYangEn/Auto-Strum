@@ -69,7 +69,7 @@ Name: "zhtw"; MessagesFile: "{#IslDir}\ChineseTraditional.isl"
 zhtw.RetryCancelSelectAction=選擇要怎麼做
 zhtw.RetryCancelRetry=重試(&T)
 zhtw.RetryCancelCancel=取消
-zhtw.FinishedLabel=AutoStrum 已安裝完成。%n%n第一次啟動時，請在「設定」頁下載分析需要的元件與模型（約 1–4 GB，視電腦有沒有 NVIDIA 顯示卡而定，只要做一次）。
+zhtw.FinishedLabel=AutoStrum 已安裝完成。%n%n第一次啟動時，請在「設定」頁下載分析需要的元件與模型（沒有 NVIDIA 顯示卡約 4 GB，NVIDIA 顯示卡版約 7 GB，只要做一次）。
 
 [CustomMessages]
 zhtw.LaunchAutoStrum=啟動 AutoStrum
