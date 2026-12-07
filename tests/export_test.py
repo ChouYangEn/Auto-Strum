@@ -639,7 +639,8 @@ def sec_score(lib: Path):
     check("score formats registered", all(f in fm for f in SCORE_IDS), [f for f in SCORE_IDS if f not in fm])
     check("score formats: sheet tab, job, after .mst (PDF stays the default), 實驗 in desc",
           all(fm[f].group == "sheet" and fm[f].mode == "job" and fm[f].order > fm["mst"].order and "實驗" in fm[f].desc for f in SCORE_IDS))
-    check("score formats: MusicXML / MIDI under 進階, the others not", [f for f in SCORE_IDS if fm[f].advanced] == ["musicxml", "midi"])
+    check("score formats: only the two PDFs in the main list; PNG, HTML, MusicXML, MIDI under 進階",
+          [f for f in SCORE_IDS if not fm[f].advanced] == ["melody_pdf", "piano_pdf"])
     check("score formats: previews (iframe for the sheets, text for MusicXML, none for MIDI)",
           [fm[f].preview for f in SCORE_IDS] == ["iframe"] * 6 + ["text", "none"])
     song = score_song(lib)

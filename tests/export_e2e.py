@@ -743,8 +743,8 @@ def track_score():
     check("score: the 8 formats are described in the sheet tab and available (analysed + vocals)",
           all(i in fm and fm[i]["group"] == "sheet" and fm[i]["available"] and fm[i]["mode"] == "job" and "實驗" in fm[i]["desc"] for i in ids),
           {i: (fm.get(i) or {}).get("reason") for i in ids})
-    check("score: MusicXML / MIDI under 進階; options per format (difficulty only for the piano, no capo)",
-          [i for i in ids if fm[i]["advanced"]] == ["musicxml", "midi"] and fm["piano_pdf"]["options"][0]["id"] == "difficulty"
+    check("score: only the two PDFs in the main list, PNG / HTML / MusicXML / MIDI under 進階; options per format (difficulty only for the piano, no capo)",
+          [i for i in ids if not fm[i]["advanced"]] == ["melody_pdf", "piano_pdf"] and fm["piano_pdf"]["options"][0]["id"] == "difficulty"
           and not any(o["id"] == "difficulty" for o in fm["melody_pdf"]["options"])
           and not any(o["id"] in ("capo", "chords") for i in ids for o in fm[i]["options"]))
     um = {f["id"]: f for f in jget("/api/export/test_song")[1]["formats"]}
@@ -880,9 +880,10 @@ def track_score():
               and js("return vals(cur()).capo") is None and js("return ST.tab") == "sheet")
         rows = js("return [...document.querySelectorAll('#fmtList .fmt')].map(r => [r.dataset.f, r.querySelector('.fl').textContent, r.querySelector('.fd').textContent])")
         adv = js("return [...document.querySelectorAll('#advList .fmt')].map(r => r.dataset.f)")
-        check("page: the six sheets in the list with 實驗, MusicXML / MIDI under 進階",
-              [r[0] for r in rows if r[0] in ids] == list(ids[:6]) and all("實驗" in r[2] for r in rows if r[0] in ids)
-              and "musicxml" in adv and "midi" in adv, f"{rows} {adv}")
+        check("page: the sheet tab's main list = the 5 sheet formats + 主旋律譜 PDF + 鋼琴譜 PDF (7 rows, 實驗); the other six under 進階",
+              [r[0] for r in rows] == ["pdf", "png", "html", "chordpro", "mst", "melody_pdf", "piano_pdf"]
+              and all("實驗" in r[2] for r in rows if r[0] in ids)
+              and [a for a in adv if a in ids] == ["melody_png", "melody_html", "piano_png", "piano_html", "musicxml", "midi"], f"{rows} {adv}")
         check("page: preview = sandboxed iframe with the engraved sheet, header with the draft sentence",
               wait("document.querySelector('#pvBody iframe') && document.querySelector('#pvBody iframe').srcdoc.includes('<svg')", 30)
               and js("return document.querySelector('#pvBody iframe').getAttribute('sandbox')") == ""
@@ -909,10 +910,14 @@ def track_score():
         wait("ST.info", 10)
         js("document.querySelector('.tab[data-g=\"sheet\"]').click()")
         time.sleep(0.3)
-        check("page: a song without vocals shows 需要重新分析 on the score rows (disabled)",
-              js("return [...document.querySelectorAll('#fmtList .fmt.off')].filter(r => r.dataset.f.startsWith('melody_') || r.dataset.f.startsWith('piano_'))"
-                 ".every(r => r.querySelector('.badge').textContent === '需要重新分析')")
-              and js("return document.querySelectorAll('#fmtList .fmt.off').length") >= 6)
+        sc_rows = js("return [...document.querySelectorAll('#optPanel .fmt')].filter(r => arguments[0].includes(r.dataset.f))"
+                     ".map(r => [r.dataset.f, r.classList.contains('off'), (r.querySelector('.badge') || {}).textContent])", list(ids))
+        check("page: a song without vocals shows 需要重新分析 on all 8 score rows (disabled; 2 in the list, 6 under 進階)",
+              len(sc_rows) == 8 and all(r[1] and r[2] == "需要重新分析" for r in sc_rows), str(sc_rows))
+        drv.get(BASE + "/export.html?slug=sc_song&fmt=melody_png")
+        check("page: fmt=melody_png opens 進階 with the long-image preview",
+              wait("ST.info && cur() && cur().id === 'melody_png' && document.querySelector('#advBox').open"
+                   " && document.querySelector('#pvBody iframe') && document.querySelector('#pvBody iframe').srcdoc.includes('<svg')", 30))
         drv.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
         drv.get(BASE + "/export.html?slug=sc_song&fmt=piano_pdf")
         wait("ST.info && cur()", 10)

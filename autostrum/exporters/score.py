@@ -1,6 +1,7 @@
 """Staff notation (round 3 M2, experimental; docs/melody.md, docs/export.md): the lead sheet (melody +
 lyrics + chord symbols) and the piano score (right hand = melody, left hand from the chords in three
-difficulties) as PDF / PNG / HTML, plus MusicXML (MuseScore) and MIDI under 進階.
+difficulties) as PDF / PNG / HTML, plus MusicXML (MuseScore) and MIDI. Only the two PDFs are in the
+sheet tab's main list (one more row per score); PNG, HTML, MusicXML and MIDI are under 進階.
 
 The melody comes from the analysis' separated vocals (autostrum/melody.py, cached in
 <slug>.melody.json; first time a few seconds), the scores from autostrum/score.py. PDF / PNG / HTML
@@ -433,11 +434,12 @@ def _sheet_formats(kind: str, order: int, what: str) -> list[Exporter]:
                  order=order, desc=f"實驗・{what}，A4 可列印", options=sheet_options(kind), build=_pdf_build(kind),
                  make_preview=_sheet_preview(kind, True), info=_sheet_info(kind, True), **common),
         Exporter(id=f"{PREFIX[kind]}_png", label=f"{KIND[kind]} PNG", ext="png",
-                 order=order + 1, desc=f"實驗・{what}，一張長圖", options=sheet_options(kind, png=True),
+                 order=order + 1, desc=f"實驗・{what}，一張長圖", options=sheet_options(kind, png=True), advanced=True,
                  requires=("PIL",), build=_png_build(kind), make_preview=_sheet_preview(kind, False),
                  info=_sheet_info(kind, False, png=True), **common),
         Exporter(id=f"{PREFIX[kind]}_html", label=f"{KIND[kind]} HTML", ext="html",
-                 order=order + 2, desc=f"實驗・{what}，單檔網頁", options=sheet_options(kind), build=_html_build(kind),
+                 order=order + 2, desc=f"實驗・{what}，單檔網頁", options=sheet_options(kind), advanced=True,
+                 build=_html_build(kind),
                  make_preview=_sheet_preview(kind, True), info=_sheet_info(kind, True), **common),
     ]
 
