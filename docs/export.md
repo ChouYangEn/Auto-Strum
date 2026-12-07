@@ -170,13 +170,14 @@ EXPORTERS = [
 
 `autostrum/exporters/score.py`。旋律來自分析時分離的人聲（[melody.md](melody.md)：`melody.ensure_melody`，第一次幾秒、之後讀
 `<slug>.melody.json`），譜由 `autostrum/score.py` 寫成 MusicXML；PDF／PNG／HTML 再用 OpenSheetMusicDisplay 排成五線譜。
-都在「樂譜」分頁、排在 `.mst` 之後（分頁預設仍是 PDF 歌譜），`desc` 都以「實驗」開頭；預覽標題列（`info`）寫
+都在「樂譜」分頁、排在 `.mst` 之後（分頁預設仍是 PDF 歌譜）。主列表只多「主旋律譜 PDF」「鋼琴譜 PDF」兩列（樂譜分頁主列表共 7 列），
+PNG、HTML、MusicXML、MIDI 收在「進階」（`advanced=True`）。`desc` 都以「實驗」開頭；預覽標題列（`info`）寫
 「依歌聲自動推測的草稿，不確定的音符是灰色；請用 MuseScore 開 MusicXML 修改」＋調＋頁數。全部是 `mode="job"`。
 
 | id | 名稱 | 預覽 | 選項 |
 |---|---|---|---|
-| `melody_pdf`／`melody_png`／`melody_html` | 主旋律譜 PDF／PNG／HTML（旋律＋歌詞＋和弦記號） | iframe（PNG 是長圖版） | `transpose`、`lyrics`、`show_chords`、`footer`（PNG 另有 `scale`） |
-| `piano_pdf`／`piano_png`／`piano_html` | 鋼琴譜（右手旋律、左手伴奏） | iframe | `difficulty`（`easy` 簡易／`standard` 標準／`broken` 分解）＋同上 |
+| `melody_pdf`（主列表）／`melody_png`／`melody_html`（進階） | 主旋律譜 PDF／PNG／HTML（旋律＋歌詞＋和弦記號） | iframe（PNG 是長圖版） | `transpose`、`lyrics`、`show_chords`、`footer`（PNG 另有 `scale`） |
+| `piano_pdf`（主列表）／`piano_png`／`piano_html`（進階） | 鋼琴譜（右手旋律、左手伴奏） | iframe | `difficulty`（`easy` 簡易／`standard` 標準／`broken` 分解）＋同上 |
 | `musicxml`（進階） | MusicXML 4.0（MuseScore 可開、可再修改） | text | `score`（`lead`／`piano`）、`difficulty`（只在鋼琴譜時顯示）、`transpose`、`lyrics`、`show_chords`、`footer`（寫進 `<rights>`） |
 | `midi`（進階） | SMF format 1，tempo map 照真實拍點，可與原曲同步；鋼琴譜多一條左手軌 | none（一句說明） | `score`、`difficulty`、`transpose` |
 
@@ -218,6 +219,18 @@ Python：找標記、核對長度與 base64／JSON（瀏覽器的 stderr 和 DOM
   不是錯誤堆疊。排版失敗（OSMD 讀不了、沒有回傳結果）同樣是一句話。MusicXML、MIDI 不需要瀏覽器。
 - **安全**：`server.py` 的靜態白名單與 CSP 都沒改，`vendor/opensheetmusicdisplay/` 不對外提供（只有匯出工作以 file:// 讀它）；
   歌名、歌詞以文字節點進 SVG（OSMD 用 DOM API），清理後再序列化，所以 HTML 檔即使在瀏覽器直接開也沒有可執行的內容。
+
+### 限制
+
+- **字型**：OSMD 用微軟正黑體量字寬並排版，所以版面只在 Windows（一定有這個字型）保證正確；在別的系統開 HTML 時會換成字型堆疊裡的替代字型，
+  字寬不同，歌詞可能擠在一起或重疊。PDF／PNG 是在產生它的電腦上排好、印好的，不受影響。
+- **灰色比例**：低信心（信心 < 0.45）的音畫成灰色。門檻是用合成歌定的，兩首真歌約四成五的音是灰色，印出來偏灰；要等使用者抽聽、看實物後再調
+  （[melody.md](melody.md) 的 `LOW_CONF`）。
+- **檔案大小**：五線譜是向量 SVG，靜態頁偏大：主旋律譜約 0.8–2 MB、鋼琴譜 9 頁約 3 MB，預覽的 JSON 也是這個大小；PDF 0.3–1 MB、PNG（2 倍）0.6–1.7 MB。
+  目前預覽與下載都沒有問題；若要再小，可把 SVG 的小數從兩位改成一位。
+- **譜面大小**：OSMD Zoom 0.75（接近一般印刷樂譜的五線間距）；1.0 時頁數約多一倍。
+- **鋼琴左手**：標準難度的柱式和弦「C3–C4」是軟限制，為了少移動偶爾會低到 B2（例如 C 接 G/B）；左手品質直接等於和弦偵測的品質。
+- **版本**：OSMD 3.0.0 是新的主版本（2026-11 發布），用到的 API 都有測試；若之後出問題可退回 2.3.1。排版只在 Edge 158 實測過，Chrome 走同一套旗標但沒有實測。
 
 ## 常用組合（打包清單下方）
 

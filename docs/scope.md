@@ -16,7 +16,7 @@
 | 樂手練習 | 播放器（逐字變色歌詞、和弦圖、跟著真實拍點的刷法、A-B 循環、慢速、移調／Capo）、歌譜總覽與列印 |
 | 修正 | 在播放器改和弦，改完匯出或換回曲庫 |
 | 匯出（給別的軟體用） | 樂譜：PDF、PNG、HTML、ChordPro、`.mst`；歌詞：OpenLyrics XML、純文字 TXT、PowerPoint PPTX（靜態）、SRT、LRC、ASS；音樂：MP3 原曲／伴奏／人聲、練唱用的字幕影片；`timeline.json`。見 [export.md](export.md) |
-| 主旋律譜與鋼琴譜（實驗） | 從分析時分離的人聲推測主旋律，在匯出頁「樂譜」分頁輸出主旋律譜與簡易鋼琴譜（左手三種難度）的 PDF／PNG／HTML，進階有 MusicXML（MuseScore 可開、可修改）與 MIDI；定位是**草稿**，不確定的音符是灰色。播放器不顯示五線譜。見 [melody.md](melody.md)、[export.md](export.md) |
+| 主旋律譜與鋼琴譜（實驗） | 從分析時分離的人聲推測主旋律，在匯出頁「樂譜」分頁輸出主旋律譜與簡易鋼琴譜（左手三種難度）的 PDF，「進階」裡另有 PNG、HTML、MusicXML（MuseScore 可開、可修改）與 MIDI；定位是**草稿**，不確定的音符是灰色。播放器不顯示五線譜。見 [melody.md](melody.md)、[export.md](export.md) |
 
 ## 不做
 

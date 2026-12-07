@@ -276,8 +276,8 @@ assert not score.check_measures(xml, tl)             # 自我檢查（可選）
 
 ## 匯出（M2，`feat/melody-export`）
 
-匯出頁「樂譜」分頁的實驗格式（`autostrum/exporters/score.py`，細節與排版流程見 [export.md](export.md)「五線譜」）：主旋律譜與鋼琴譜的
-PDF／PNG／HTML（OpenSheetMusicDisplay 在系統 Edge／Chrome 排成 SVG，再組成沒有 script 的靜態頁），進階的 MusicXML、MIDI。
+匯出頁「樂譜」分頁的實驗格式（`autostrum/exporters/score.py`，細節、排版流程與限制見 [export.md](export.md)「五線譜」）：主旋律譜與鋼琴譜的
+PDF（主列表）與 PNG／HTML（進階；OpenSheetMusicDisplay 在系統 Edge／Chrome 排成 SVG，再組成沒有 script 的靜態頁），進階另有 MusicXML、MIDI。
 選項：難度（鋼琴）、調（`transpose`，旋律與和弦一起移；沒有 Capo）、歌詞、和弦記號、頁尾版權文字。沒有 `_work/vocals.wav` → 「需要重新分析」。
 
 **鋼琴譜**（`score.piano_score`）：一個 part 兩行譜（高音／低音譜號），右手＝主旋律（中位音高低於 C4 時整體高八度，`rh_octave_shift`，目標 C4–E5），
