@@ -7,12 +7,17 @@
   (like a Taiwanese user profile): the program folder (/DIR=), %LOCALAPPDATA%\AutoStrum (AUTOSTRUM_LOCAL)
   and the library (AUTOSTRUM_DATA). The real Documents\AutoStrum and %LOCALAPPDATA%\AutoStrum are never
   touched; Start menu / desktop shortcuts are not created (/NOICONS). Child processes get TEMP in -WorkDir.
-  By default the computer is treated as having no NVIDIA card (AUTOSTRUM_FAKE_GPU=none; -RealGpu keeps it).
+  By default the computer is treated as having no NVIDIA card (AUTOSTRUM_FAKE_GPU=none; -RealGpu keeps it,
+  and then installs what the setup page recommends for this computer: the NVIDIA build + Whisper large-v3
+  on a card with 8 GB or more).
 
   Steps: silent install -> launcher.pyw (hidden window, no browser) -> API / page checks -> first-run
   setup of the "base" component (yt-dlp, imageio-ffmpeg; ~40 MB download)
-  [-Full: + analysis component (CPU PyTorch) + models (Whisper medium ...), ~2.5 GB download, then the
-   synthetic test song is analysed and scored with tests\evaluate.py]
+  [-Full: + analysis component (CPU PyTorch) + models (Whisper medium ...), ~4 GB download (NVIDIA: ~7 GB),
+   the install job's self-check (every import, ffmpeg, PyTorch / CUDA, each model run once: listed item by
+   item), tests\deps_check.py --align zh and the import line in the installed env, then the synthetic test
+   song is analysed through the API (nothing may be downloaded during the analysis) and scored with
+   tests\evaluate.py]
   -> browser checks (tests\setup_e2e.py --url, needs selenium + Chrome in -Python) -> launcher --stop ->
   silent uninstall -> the program folder and AUTOSTRUM_LOCAL are gone, the library is still there.
   Like any per-user install it registers itself for uninstalling (HKCU ...\Uninstall\{AppId}_is1) and puts
@@ -160,20 +165,46 @@ Check "install from another origin -> 403" ((Status "/api/setup/install" @{"Orig
 $comps = @("base")
 if ($Full) { $comps = @("base", "analysis", "models") }
 $t0 = Get-Date
-$r = Api "/api/setup/install" @{ components = $comps; variant = "cpu"; asr = "medium"; english = $false }
-$j = WaitJob $r.job ($(if ($Full) { 120 } else { 15 }))
+$Variant = "cpu"; $Asr = "medium"
+if ($RealGpu) { $Variant = $st.hardware.recommend.variant; $Asr = $st.hardware.recommend.asr }
+Write-Host "    plan: $($comps -join ' + '), variant $Variant, Whisper $Asr"
+$r = Api "/api/setup/install" @{ components = $comps; variant = $Variant; asr = $Asr; english = $false }
+$j = WaitJob $r.job ($(if ($Full) { 150 } else { 15 }))
 $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)
 Check "setup job ($($comps -join ' + '), $mins min): $($j.status) $($j.error)" ($j.status -eq "done")
+foreach ($s in @($j.result.steps)) { if ($s) { Write-Host ("    step {0,-10} {1}" -f $s.state, $s.label) } }
 $st = Api "/api/setup/status"
+# the install's self-check, item by item (imports, native parts, models loaded and run once)
+if ($st.check) {
+  foreach ($c in $st.check.checks) { Check ("self-check: " + $c.label + $(if ($c.detail) { "  [" + $c.detail + "]" } else { "" })) ([bool]$c.ok) $c.error }
+  Check "self-check is current and complete" ($st.check.ok -and -not $st.check.stale -and (($st.check.full) -or (-not $Full)))
+} else { Check "self-check ran" $false }
 Check "base component installed" ($st.components.base.state -eq "ok")
 Check "pip cache removed after install" (-not (Test-Path (Join-Path $Local "cache\pip")))
 Write-Host ("    env: {0:N0} MB, models: {1:N0} MB" -f ((DirBytes (Join-Path $Local "env")) / 1MB), ((DirBytes (Join-Path $Local "models")) / 1MB))
 
 if ($Full) {
-  Check "analysis component installed (CPU)" ($st.components.analysis.state -eq "ok" -and $st.components.analysis.variant -eq "cpu")
-  Check "models complete" ($st.models_ok -and $st.ready)
+  Check "analysis component installed ($Variant)" ($st.components.analysis.state -eq "ok" -and $st.components.analysis.variant -eq $Variant)
+  Check "models complete, ready" ($st.models_ok -and $st.ready)
   Check "torch hub checkpoint (beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "beat_this-final0.ckpt" -ErrorAction SilentlyContinue).Count -ge 1)
-  Check "settings.json asr_model=medium" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq "medium")
+  Check "settings.json asr_model=$Asr" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq $Asr)
+  $envPy = Join-Path $Local "env\Scripts\python.exe"
+  $hfHome = Join-Path $Local "models\huggingface"
+  $torchHome = @(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "torch" })[0]
+  if (-not $torchHome) { $torchHome = Join-Path $Local "models\torch" }
+  Write-Host "    model caches: HF_HOME=$hfHome"
+  Write-Host "                  TORCH_HOME=$torchHome"
+  $saved = @{ HF_HOME = $env:HF_HOME; TORCH_HOME = $env:TORCH_HOME; PYTHONIOENCODING = $env:PYTHONIOENCODING }
+  $env:HF_HOME = $hfHome; $env:TORCH_HOME = $torchHome; $env:PYTHONIOENCODING = "utf-8"
+  $code = "import torch, torchaudio, demucs, whisperx, beat_this, librosa, soundfile, pptx; print('imports ok', torch.__version__, torch.cuda.is_available())"
+  $out = & $envPy -X utf8 -c $code 2>&1 | Out-String
+  Write-Host "    $($out.Trim())"
+  Check "installed env: import torch, torchaudio, demucs, whisperx, beat_this, librosa, soundfile, pptx" ($LASTEXITCODE -eq 0)
+  $out = & $envPy -X utf8 -c "import swift_f0" 2>&1 | Out-String
+  Write-Host ("    import swift_f0 (not in requirements.lock.txt yet): " + $(if ($LASTEXITCODE -eq 0) { "ok" } else { ($out.Trim() -split "`n")[-1] }))
+  & $envPy -X utf8 (Join-Path $Root "tests\deps_check.py") --align zh 2>&1 | Tee-Object -FilePath (Join-Path $WorkDir "deps_check.txt") | Select-Object -Last 6 | ForEach-Object { Write-Host "    $_" }
+  Check "installed env: tests\deps_check.py --align zh (nothing re-downloaded)" ($LASTEXITCODE -eq 0)
+  foreach ($k in $saved.Keys) { Set-Item "Env:$k" $saved[$k] -ErrorAction SilentlyContinue; if ($null -eq $saved[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue } }
   if (-not $SongMp3) { $SongMp3 = Join-Path $Root "library\test_song\test_song.mp3" }
   if (Test-Path $SongMp3) {
     $slug = "test_song"
@@ -182,16 +213,22 @@ if ($Full) {
     Copy-Item $SongMp3 (Join-Path $sd "$slug.mp3")
     [IO.File]::WriteAllText((Join-Path $sd "meta.json"), '{"slug":"test_song","title":"test song","duration":60}', (New-Object Text.UTF8Encoding $false))
     $lyrics = [IO.File]::ReadAllText((Join-Path $Root "tests\data\test_song.lyrics.txt"), [Text.Encoding]::UTF8)
+    $before = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "AutoStrum"))
     $t0 = Get-Date
-    $r = Api "/api/analyze" @{ slug = $slug; lyrics = $lyrics }
+    $r = Api "/api/analyze" @{ slug = $slug; lyrics = $lyrics }   # no "lang": automatic, like the page's default
     $j = WaitJob $r.job 60
     $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)
-    Check "analysis of the synthetic song on CPU ($mins min): $($j.status) $($j.error)" ($j.status -eq "done")
+    $j.log | Out-File -Encoding utf8 (Join-Path $WorkDir "analyze_log.txt")
+    Check "analysis of the synthetic song ($Variant, $mins min): $($j.status) $($j.error)" ($j.status -eq "done")
+    $after = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "AutoStrum"))
+    Check "nothing downloaded during the analysis (model folders $([int](($after - $before) / 1KB)) KB larger)" ($after - $before -lt 1MB)
+    $bad = @($j.log | Where-Object { $_ -cmatch "Traceback|Python \u932F\u8AA4|^ERROR" })
+    Check "analysis log has no Python errors" ($bad.Count -eq 0) ($bad -join " | ")
     $tl = Join-Path $sd "$slug.timeline.json"
     Check "timeline.json written in the library" (Test-Path $tl)
-    Check "Whisper medium used (no large-v3 download)" (-not (Test-Path (Join-Path $Local "models\huggingface\hub\models--Systran--faster-whisper-large-v3")))
+    $other = if ($Asr -eq "medium") { "large-v3" } else { "medium" }
+    Check "Whisper $Asr used (no $other download)" (-not (Test-Path (Join-Path $Local "models\huggingface\hub\models--Systran--faster-whisper-$other")))
     if (Test-Path $tl) {
-      $envPy = Join-Path $Local "env\Scripts\python.exe"
       & $envPy (Join-Path $Root "tests\evaluate.py") $tl (Join-Path $Root "tests\data\test_song.truth.json") (Join-Path $Root "tests\data\test_song.lyrics.txt") 2>&1 |
         Tee-Object -FilePath (Join-Path $WorkDir "evaluate.txt") | Select-Object -Last 25
       Check "tests\evaluate.py ran" ($LASTEXITCODE -eq 0)

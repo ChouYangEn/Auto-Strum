@@ -7,7 +7,9 @@ Starts server.py with the Python environment of the first-run setup (%LOCALAPPDA
 created here from the bundled Python when missing) in installed mode, on the first free port from
 8765, bound to 127.0.0.1 only. The window shows the state and has: open AutoStrum, open the song
 library folder, setup / components, update the YouTube downloader (yt-dlp), log folder, quit.
-Closing the window quits AutoStrum. The server's output goes to logs\\server.log.
+Closing the window quits AutoStrum. The server's output (and every analysis error) goes to
+logs\\server.log, which the window's "開啟記錄檔" button opens; pythonw.exe has no console, so the
+launcher's own output, warnings and tracebacks go to logs\\launcher.log instead of nowhere.
 Standard library + tkinter only (runs on the bundled interpreter, before anything is installed).
 """
 from __future__ import annotations
@@ -32,6 +34,26 @@ sys.path.insert(0, str(APP))
 os.environ["AUTOSTRUM_MODE"] = "installed"
 
 from autostrum import __version__, paths  # noqa: E402
+
+
+def _capture_output():
+    """pythonw.exe has no console (sys.stdout / sys.stderr are None): every print, warning and traceback -
+    of this process, its threads and tkinter callbacks - would vanish. Append them to logs\\launcher.log."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        paths.logs_dir().mkdir(parents=True, exist_ok=True)
+        f = open(paths.logs_dir() / "launcher.log", "a", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:
+        return
+    f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} launcher {__version__} {' '.join(sys.argv[1:])} =====\n")
+    if sys.stdout is None:
+        sys.stdout = f
+    if sys.stderr is None:
+        sys.stderr = f
+
+
+_capture_output()
 from autostrum import setup_api as SETUP  # noqa: E402
 
 SETUP.configure_environment()
@@ -173,6 +195,31 @@ def open_path(p: Path):
     os.startfile(str(p))  # noqa: S606 - our own folders
 
 
+def open_log():
+    """server.log in the default text viewer (the logs folder when there is none yet)."""
+    f = paths.logs_dir() / "server.log"
+    if f.is_file():
+        os.startfile(str(f))  # noqa: S606 - our own log file
+    else:
+        open_path(paths.logs_dir())
+
+
+def last_error(max_bytes: int = 64 << 10) -> str:
+    """The last error line of server.log (e.g. the final line of a traceback), for the window."""
+    try:
+        with open(paths.logs_dir() / "server.log", "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - max_bytes))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    for ln in reversed(lines):
+        s = ln.strip()
+        if s and ("Error" in s or "Exception" in s or "錯誤" in s) and not s.startswith("File "):
+            return s[:200]
+    return ""
+
+
 # ------------------------------------------------------------------ the server process
 
 class ServerProc:
@@ -216,7 +263,8 @@ class ServerProc:
         t0 = time.time()
         while time.time() - t0 < 90:
             if self.proc.poll() is not None:
-                raise RuntimeError("伺服器啟動失敗（詳細內容在記錄資料夾的 server.log）")
+                why = last_error()
+                raise RuntimeError("伺服器啟動失敗" + (f"：{why}" if why else "") + "（按「開啟記錄檔」看完整內容）")
             if alive(self.port):
                 if self.closing:
                     self.stop()
@@ -225,7 +273,7 @@ class ServerProc:
                            "token": self.token, "started": time.time(), "version": __version__})
                 return
             time.sleep(0.3)
-        raise RuntimeError("伺服器 90 秒內沒有回應（詳細內容在記錄資料夾的 server.log）")
+        raise RuntimeError("伺服器 90 秒內沒有回應（按「開啟記錄檔」看完整內容）")
 
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
@@ -281,6 +329,7 @@ def run_gui(args) -> int:
     except Exception:  # noqa: BLE001
         pass
     root = tk.Tk()
+    root.report_callback_exception = lambda *exc: log_error("tkinter: " + "".join(traceback.format_exception(*exc)))
     root.title("AutoStrum")
     root.resizable(False, False)
     try:
@@ -312,7 +361,7 @@ def run_gui(args) -> int:
     b_ytdlp.grid(row=4, column=0, sticky="we", pady=(6, 0), padx=(0, 4))
     b_libdir = ttk.Button(frm, text="變更曲庫位置…")
     b_libdir.grid(row=4, column=1, sticky="we", pady=(6, 0), padx=(4, 0))
-    b_logs = ttk.Button(frm, text="記錄資料夾", command=lambda: open_path(paths.logs_dir()))
+    b_logs = ttk.Button(frm, text="開啟記錄檔", command=open_log)
     b_logs.grid(row=5, column=0, sticky="we", pady=(6, 0), padx=(0, 4))
     b_about = ttk.Button(frm, text="關於與授權", command=lambda: open_url(srv.url + "about.html"))
     b_about.grid(row=5, column=1, sticky="we", pady=(6, 0), padx=(4, 0))
@@ -474,7 +523,8 @@ def run_gui(args) -> int:
                 return
             log_error(f"server exited with {code}")
             set_state("● 伺服器意外停止", "#c62828")
-            msg.set("詳細內容在記錄資料夾的 server.log；按下方按鈕重新啟動。")
+            why = last_error()
+            msg.set((f"最後的錯誤：{why}\n" if why else "") + "按「開啟記錄檔」看完整內容；按下方按鈕重新啟動。")
             enable(False)
             b_quit.configure(text="重新啟動")
         root.after(1000, watch)

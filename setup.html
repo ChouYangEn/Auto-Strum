@@ -61,6 +61,17 @@ main{max-width:920px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-temp
 .chip.ok::before{content:"✓";color:var(--ok);font-weight:800}
 .chip.part{color:var(--warn);border-color:#5e4f2c}
 .chip.part::before{content:"…";color:var(--warn)}
+.chip.bad{color:var(--bad);border-color:#6b2f2f}
+.chip.bad::before{content:"✗";color:var(--bad);font-weight:800}
+ul.checks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:13px;color:var(--dim)}
+ul.checks li::before{content:"· ";color:var(--faint);font-weight:700}
+ul.checks li.ok::before{content:"✓ ";color:var(--ok)}
+ul.checks li.bad{color:var(--bad)}
+ul.checks li.bad::before{content:"✗ ";color:var(--bad)}
+ul.checks li.run::before{content:"… ";color:var(--warn)}
+ul.checks .why{display:block;margin-left:1.3em;color:var(--dim);font-size:12px;word-break:break-word}
+ul.checks .d{color:var(--faint);font-size:12px;word-break:break-word}
+.lab.bad{color:var(--bad)}
 .ready{margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#12261a;border:1px solid #2f5b40;border-radius:10px;padding:10px 14px;color:#cdeed9}
 .ready b{color:var(--ok)}
 
@@ -199,12 +210,23 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
     <div class="job" id="job" hidden>
       <div class="row"><div class="prog" id="prog"><i></i></div><span class="jobst" id="jobst"></span></div>
       <div class="lab" id="jobStep"></div>
+      <ul class="checks" id="jobSteps"></ul>
       <details class="logd" open><summary>安裝記錄</summary><pre class="log" id="log"></pre></details>
     </div>
     <div class="err" id="installErr"></div>
     <div class="warnmsg" id="installWarn"></div>
     <div class="okmsg" id="installOk"></div>
     <div class="note">下載中斷（網路不穩、關機）也沒關係：再按一次「繼續安裝」會從中斷處接著下載。完整記錄在記錄資料夾的 <code>setup.log</code>。</div>
+  </section>
+
+  <section class="panel" id="checkPanel">
+    <h2>自我檢查</h2>
+    <p class="lab" id="checkSum">讀取中…</p>
+    <ul class="checks" id="checkFail"></ul>
+    <details class="logd" id="checkPassBox" hidden><summary id="checkPassSum"></summary><ul class="checks" id="checkPass"></ul></details>
+    <div class="btns"><button id="checkBtn">重新檢查</button></div>
+    <div class="err" id="checkErr"></div>
+    <div class="note">每次安裝的最後都會自動檢查：逐一載入每個元件、執行 ffmpeg 與 PyTorch（有顯示卡時也試顯示卡），並把每個模型實際載入、跑一小段。有一項沒通過就不算安裝完成；原因列在上面，完整記錄在記錄資料夾的 <code>setup.log</code>。</div>
   </section>
 
   <section class="panel">
@@ -236,7 +258,8 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const gb = b => b == null || isNaN(b) ? "?" : (b >= 2**30 ? (b / 2**30).toFixed(1) + " GB" : Math.max(1, Math.round(b / 2**20)) + " MB");
-const STATE = {ok:"已安裝", missing:"未安裝", partial:"未完成", outdated:"需要更新", unknown:"未知"};
+const STATE = {ok:"已安裝", missing:"未安裝", partial:"未完成", outdated:"需要更新", unknown:"未知",
+               unchecked:"尚未檢查", stale:"需要重新檢查", fail:"未通過"};
 let ST = null, jobStop = null, estTimer = null;
 
 async function api(path, body){
@@ -267,10 +290,12 @@ function render(st){
   const hw = st.hardware, c = st.components;
   const ana = c.analysis, base = c.base;
   // chips + ready
-  const chip = (label, state) => `<span class="chip ${state === "ok" ? "ok" : state === "partial" || state === "outdated" ? "part" : ""}">${esc(label)}：${esc(STATE[state] || state)}</span>`;
+  const chip = (label, state) => `<span class="chip ${state === "ok" ? "ok" : state === "partial" || state === "outdated" || state === "stale" ? "part" : state === "fail" ? "bad" : ""}">${esc(label)}：${esc(label === "自我檢查" && state === "ok" ? "通過" : STATE[state] || state)}</span>`;
   $("#chips").innerHTML = chip("基本元件", base.state)
     + chip("分析元件" + (ana.variant ? (ana.variant === "cu126" ? "（NVIDIA）" : "（CPU）") : ""), ana.state)
-    + chip("模型", st.models_ok ? "ok" : st.models.some(m => m.needed && m.present) ? "partial" : "missing");
+    + chip("模型", st.models_ok ? "ok" : st.models.some(m => m.needed && m.present) ? "partial" : "missing")
+    + chip("自我檢查", !st.check ? "unchecked" : st.check.stale ? "stale" : st.check.ok ? "ok" : "fail");
+  renderCheck(st);
   $("#ready").hidden = !st.ready;
   $("#devNote").hidden = st.installed;
   // hardware
@@ -351,6 +376,31 @@ function scheduleEstimate(){
   }, 200);
 }
 
+function fmtTime(s){ const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("zh-TW", {hour12:false}); }
+function renderCheck(st){
+  const c = st.check, fails = c ? c.checks.filter(x => !x.ok) : [], passes = c ? c.checks.filter(x => x.ok) : [];
+  let sum;
+  if(!c) sum = st.installed ? "還沒有做過自我檢查：裝好元件後會自動檢查，也可以按「重新檢查」。"
+                            : "還沒有做過自我檢查（開發版：檢查的是目前執行伺服器的 Python 環境）。";
+  else if(c.stale) sum = `上次檢查（${fmtTime(c.time)}）之後元件有變動，請按「重新檢查」。`;
+  else if(c.ok) sum = `全部通過（${c.checks.length} 項，${fmtTime(c.time)}` + (c.device ? (c.device === "cuda" ? "，使用顯示卡" : "，使用 CPU") : "") + "）。"
+                      + (c.full ? "" : "模型還沒裝齊，裝好後會再檢查一次。");
+  else sum = `有 ${fails.length} 項沒有通過（${fmtTime(c.time)}），分析可能會失敗：`;
+  $("#checkSum").textContent = sum;
+  $("#checkSum").className = "lab" + (c && !c.ok && !c.stale ? " bad" : "");
+  $("#checkFail").innerHTML = (c && c.stale ? [] : fails).map(x => `<li class="bad">${esc(x.label)}<span class="why">${esc(x.error || "失敗")}</span></li>`).join("");
+  $("#checkPassBox").hidden = !passes.length;
+  $("#checkPassSum").textContent = `通過的項目（${passes.length}）`;
+  $("#checkPass").innerHTML = passes.map(x => `<li class="ok">${esc(x.label)}${x.detail ? `　<span class="d">${esc(x.detail)}</span>` : ""}</li>`).join("");
+  $("#checkBtn").disabled = !!st.job;
+}
+$("#checkBtn").onclick = async () => {
+  $("#checkErr").textContent = "";
+  $("#checkBtn").disabled = true;
+  try{ const r = await api("/api/setup/check", {}); followInstall(r.job); }
+  catch(e){ $("#checkErr").textContent = e.message; $("#checkBtn").disabled = false; }
+};
+
 /* ---------------------------------------------------------------- jobs */
 function showJob(v, box, bar, st){
   box.hidden = false;
@@ -382,8 +432,12 @@ function followInstall(id){
   jobStop = poll(id, v => {
     showJob(v, $("#job"), $("#prog"), $("#jobst"));
     const lines = v.log || [], r = v.result || {};
-    $("#jobStep").textContent = v.status === "running" && r.step ? `目前（${r.index}/${r.count}）：${r.step}` +
+    $("#jobStep").textContent = v.status === "running" && r.step && r.index ? `目前（${r.index}/${r.count}）：${r.step}` +
       (r.total ? `　已下載約 ${gb(Math.min(1, v.progress || 0) * r.total)}／${gb(r.total)}` : "") : "";
+    $("#jobSteps").innerHTML = (r.steps || []).map(s => {
+      const cls = s.state === "ok" ? "ok" : s.state === "error" ? "bad" : s.state === "running" && v.status === "running" ? "run" : "";
+      return `<li class="${cls}">${esc(s.label)}${s.error ? `<span class="why">${esc(s.error)}</span>` : ""}</li>`;
+    }).join("");
     const log = $("#log"), stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.textContent = lines.join("\n");
     if(stick) log.scrollTop = log.scrollHeight;
@@ -392,7 +446,8 @@ function followInstall(id){
     $("#cancelBtn").hidden = true;
     if(v.status === "done"){
       const r = v.result || {};
-      $("#installOk").textContent = r.ready ? "安裝完成！可以回首頁開始分析歌曲。" : "安裝完成。";
+      $("#installOk").textContent = !r.steps ? "自我檢查全部通過。" + (r.ready ? "可以回首頁開始分析歌曲。" : "")
+        : r.ready ? "安裝完成，自我檢查也全部通過！可以回首頁開始分析歌曲。" : "安裝完成。";
       $("#installWarn").textContent = (r.warnings || []).join("；");
     } else if(v.status === "cancelled"){
       $("#installErr").textContent = "已取消。已下載的部分會保留，按「繼續安裝」可以接著下載。";

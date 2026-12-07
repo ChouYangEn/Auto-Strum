@@ -8,11 +8,13 @@
     lock file, e.g. swift-f0, appears without code changes; a stale licenses.json fails the build)
   - autostrum/setup_api.py: component states, PyTorch variant, plan validation, hardware rules
     (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
-    (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare
+    (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare,
+    every install ends with the self-check; the self-check itself (tools/selfcheck.py, base scope, in
+    this interpreter): result kept in selfcheck.json, tracebacks only in setup.log, stale after a change
   - tools/fetch_models.py: model selection, cache detection (HF / torch hub checkpoints), resumable
     download against a local HTTP server (interrupted transfer, server ignoring Range, bad hash)
   - server.py: static whitelist has setup.html / about.html, analyze uses the Whisper size from
-    settings.json in installed mode only
+    settings.json in installed mode only, lang "auto" / missing = automatic
   - launcher.pyw --stop: no run file -> nothing to do; never ends a process that is not ours
 """
 from __future__ import annotations
@@ -255,6 +257,39 @@ try:
 except ValueError:
     check("folder: fixed list only", True)
 
+hw("none")
+steps = S._steps({"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "medium", "english": False})
+check("every install ends with the self-check", steps[-1]["id"] == "check", str([s["id"] for s in steps]))
+check("estimate leaves the self-check out (nothing to download)", "check" not in [
+    s["id"] for s in S.estimate({"components": ["base"], "variant": "cpu", "asr": "medium", "english": False})["steps"]])
+logged = []
+try:
+    res = S.run_check(S.Ctx(log=logged.append), scope="base", models=False)
+    check("self-check (base scope, this interpreter) passes", res["ok"], str(logged[-5:]))
+except S.SetupError as e:
+    check("self-check (base scope, this interpreter) passes", False, f"{e} {logged[-8:]}")
+cs = S.check_status()
+check("self-check kept in selfcheck.json: items, not stale, base scope only", cs and cs["ok"] and not cs["stale"]
+      and not cs["full"] and {c["id"] for c in cs["checks"]} >= {"import:yt_dlp", "import:imageio_ffmpeg", "import:pptx",
+                                                              "native:ffmpeg"}, str(cs)[:300])
+check("one log line per item", sum(1 for ln in logged if ln.startswith(("✓ ", "✗ "))) == len(cs["checks"]))
+check("self-check stale when the packages change", S.check_status({"numpy": "0.0.1"})["stale"]
+      and not S.check_status({**S.installed_dists(), "yt-dlp": "2099.1.1"})["stale"])
+old_sc = S.SELF_CHECK
+S.SELF_CHECK = TMP / "fake_selfcheck.py"
+S.SELF_CHECK.write_text('import json\nprint("@check " + json.dumps({"id": "import:torch", "group": "import", "label": '
+                        '"import torch", "ok": False, "error": "OSError: [WinError 126] fbgemm.dll", "trace": "Traceback '
+                        'XYZ"}))\nraise SystemExit(1)\n', encoding="utf-8")
+try:
+    S.run_check(S.Ctx(log=lambda s: None), scope="analysis", models=False)
+    check("failed self-check raises SetupError naming the item", False)
+except S.SetupError as e:
+    check("failed self-check raises SetupError naming the item", "import torch" in str(e) and "WinError 126" in str(e), str(e))
+S.SELF_CHECK = old_sc
+cs = S.check_status()
+check("failed item in the status, traceback only in setup.log", cs["failed"] == 1 and "trace" not in cs["checks"][0]
+      and "Traceback XYZ" in (paths.logs_dir() / "setup.log").read_text("utf-8"))
+
 # ------------------------------------------------------------------ fetch_models.py
 FM = load("fetch_models_t", ROOT / "tools" / "fetch_models.py")
 ids = lambda ms: [m["id"] for m in ms]  # noqa: E731
@@ -377,6 +412,13 @@ check("installed: --asr-model=medium from settings.json", "--asr-model=medium" i
 paths.settings_path().write_text('{"asr_model": "--evil"}', encoding="utf-8")
 check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd()))
 os.environ.pop("AUTOSTRUM_MODE")
+check("lang: missing / \"auto\" / \"\" = automatic, a code is kept",
+      [server.body_lang(b) for b in ({}, {"lang": "auto"}, {"lang": ""}, {"lang": "zh"})] == ["auto", "auto", "auto", "zh"])
+try:
+    server.body_lang({"lang": "xx"})
+    check("lang: unknown code refused", False)
+except ValueError:
+    check("lang: unknown code refused", True)
 
 # ------------------------------------------------------------------ launcher.pyw --stop
 env = dict(os.environ, AUTOSTRUM_LOCAL=str(TMP / "launcher local"))

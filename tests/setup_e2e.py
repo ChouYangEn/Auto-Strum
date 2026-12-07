@@ -14,7 +14,10 @@ Documents are never touched. Checks:
     rules (403), POST /api/quit token (403 / 200 + the server exits), static whitelist, CSP hashes
   - setup.html (headless Chrome): hardware, CPU-only choice with AUTOSTRUM_FAKE_GPU=none, the NVIDIA
     choice with a fake GPU, live estimate, the "base" install job end to end (venv creation + pip
-    with --require-hashes from the local wheel), progress + log, state afterwards
+    with --require-hashes from the local wheel + the self-check), progress, per-step results + log,
+    state afterwards; 重新檢查 with a failing item: the job fails, the item and its reason are listed,
+    "ready" is false. The staged copy's tools/selfcheck.py is a stand-in (the dummy env has no
+    yt-dlp / PyTorch): the real one runs in packaging/smoke_test.ps1 and tests/packaging_test.py.
   - about.html: version, license text, models, packages, notices (404 message in a dev copy)
   - index.html: 設定 link, the "components missing" banner in installed mode
   - 390 px / 1280 px without horizontal overflow, no severe console errors (CSP)
@@ -177,6 +180,22 @@ def dummy_wheel(dest: Path) -> tuple[Path, str]:
     return p, hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+FAKE_SELFCHECK = r'''"""Stand-in for tools/selfcheck.py (tests/setup_e2e.py): selfcheck_mode.txt next to it says pass / fail."""
+import json, sys
+from pathlib import Path
+mode = (Path(__file__).with_name("selfcheck_mode.txt").read_text() if Path(__file__).with_name("selfcheck_mode.txt").exists()
+        else "pass").strip()
+items = [("import:yt_dlp", "import", "import yt_dlp", True), ("native:ffmpeg", "native", "ffmpeg 執行檔可以執行", True),
+         ("import:torch", "import", "import torch（PyTorch）", mode != "fail")]
+for cid, group, label, ok in items:
+    print("@check " + json.dumps({"id": cid, "group": group, "label": label, "ok": ok, "detail": "" if not ok else "1.0",
+                                  "error": "" if ok else "ImportError: DLL load failed while importing _C (fake)",
+                                  "trace": "" if ok else "Traceback (fake)", "seconds": 0.1}, ensure_ascii=False), flush=True)
+print("@summary " + json.dumps({"ok": mode != "fail", "python": sys.version.split()[0]}), flush=True)
+sys.exit(0 if mode != "fail" else 1)
+'''
+
+
 def stage(tmp: Path) -> Path:
     app = tmp / "AutoStrum 程式" / "app"
     app.mkdir(parents=True)
@@ -184,6 +203,7 @@ def stage(tmp: Path) -> Path:
         shutil.copy2(ROOT / f, app / f)
     for d in ("autostrum", "tools"):
         shutil.copytree(ROOT / d, app / d, ignore=shutil.ignore_patterns("__pycache__"))
+    (app / "tools" / "selfcheck.py").write_text(FAKE_SELFCHECK, encoding="utf-8")
     pk = app / "packaging"
     wheels = tmp / "wheels 輪子"
     pk.mkdir()
@@ -249,8 +269,14 @@ def own(port: int):
         check("models go to AUTOSTRUM_LOCAL (nothing there yet)", not any(m["present"] for m in j["models"]))
         st, j, _, _ = request(port, "POST", "/api/setup/estimate", {"components": ["base", "analysis", "models"]})
         ids = [s["id"] for s in (j or {}).get("steps", [])]
-        check("estimate: env, base, torch, analysis, verify, models", ids == ["env", "base", "torch", "analysis", "verify",
-                                                                              "models"], str(ids))
+        check("estimate: env, base, torch, analysis, models (the self-check downloads nothing)",
+              ids == ["env", "base", "torch", "analysis", "models"], str(ids))
+        check("status: no self-check yet, not ready", j is not None and request(port, "GET", "/api/setup/status")[1]["check"]
+              is None)
+        st, _, _, _ = request(port, "POST", "/api/setup/check", {"x": 1})
+        check("check with a body -> 400", st == 400)
+        st, _, _, _ = request(port, "POST", "/api/setup/check", {}, headers={"Origin": "http://evil.example"})
+        check("check from another origin -> 403", st == 403)
         check("estimate: CPU packages + models < 4.5 GB", j and j["download"] < 4.5 * 2**30, str(j and j["download"]))
         for body, name in [({"components": ["x"]}, "unknown component"), ({"components": []}, "empty"),
                            ({"components": ["base"], "variant": "rocm"}, "unknown variant"),
@@ -323,6 +349,36 @@ def own(port: int):
                 "return document.querySelector('#log').textContent"))
             check("setup: chip says installed", wait(drv, "return [...document.querySelectorAll('#chips .chip.ok')]"
                                                           ".some(c => c.textContent.includes('基本元件'))"))
+            check("setup: step results listed (env, base, self-check ok)", wait(drv, "return [...document.querySelectorAll("
+                  "'#jobSteps li.ok')].map(l => l.textContent).join('|').includes('自我檢查')"))
+            check("setup: self-check passed items listed", wait(drv, "return document.querySelectorAll('#checkPass li.ok').length"
+                                                                     " === 3 && !document.querySelector('#checkFail li')"))
+            check("setup: self-check chip ok", wait(drv, "return [...document.querySelectorAll('#chips .chip.ok')]"
+                                                         ".some(c => c.textContent.includes('自我檢查'))"))
+            # a broken environment: 重新檢查 fails the job and names the item + its reason
+            (app / "tools" / "selfcheck_mode.txt").write_text("fail", encoding="utf-8")
+            drv.execute_script("document.querySelector('#checkBtn').click()")
+            err = wait(drv, "return document.querySelector('#installErr').textContent", 120)
+            check("setup: failed self-check fails the job (not 完成)", err and "沒有通過" in err and "import torch" in err,
+                  str(err))
+            check("setup: failed item + reason listed", wait(drv, "return [...document.querySelectorAll('#checkFail li.bad')]"
+                  ".some(l => l.textContent.includes('import torch') && l.textContent.includes('DLL load failed'))"))
+            check("setup: self-check chip says 未通過", wait(drv, "return [...document.querySelectorAll('#chips .chip.bad')]"
+                                                              ".some(c => c.textContent.includes('自我檢查'))"))
+            stj = request(port, "GET", "/api/setup/status")[1]
+            check("status: check failed, not ready, base still usable", stj["check"]["ok"] is False and not stj["ready"]
+                  and stj["base_ready"] and stj["check"]["failed"] == 1)
+            check("traceback in setup.log, not in the status", "Traceback (fake)" in (local / "logs" / "setup.log").read_text(
+                "utf-8") and "trace" not in json.dumps(stj["check"]))
+            drv.get(base + "/index.html")
+            check("index: banner still points to 設定 (analysis not installed)", wait(drv, "return !document.querySelector("
+                  "'#setupBanner').hidden && document.querySelector('#setupBannerT').textContent.includes('分析元件尚未安裝')"))
+            (app / "tools" / "selfcheck_mode.txt").write_text("pass", encoding="utf-8")
+            drv.get(base + "/setup.html")
+            wait(drv, "return !document.querySelector('#checkBtn').disabled && document.querySelectorAll('#checkFail li').length")
+            drv.execute_script("document.querySelector('#checkBtn').click()")
+            ok = wait(drv, "return document.querySelector('#installOk').textContent", 120)
+            check("setup: 重新檢查 passes again", ok and "自我檢查全部通過" in ok, str(ok))
             check("env created in AUTOSTRUM_LOCAL", (local / "env" / "pyvenv.cfg").is_file())
             check("settings.json written", json.loads((local / "settings.json").read_text("utf-8"))["asr_model"] == "medium")
             check("setup.log written", (local / "logs" / "setup.log").is_file())

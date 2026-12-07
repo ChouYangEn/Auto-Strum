@@ -1170,12 +1170,15 @@ if(location.protocol === "file:"){
   loadLanguages(); loadLimits();
   loadLibrary().then(ok => { if(ok) routeHash(); });
   window.addEventListener("hashchange", routeHash);
-  // installed version: point to setup.html until the analysis components and models are there
+  // installed version: point to setup.html until the analysis components and models are there and pass the self-check
   api("/api/setup/status").then(st => {
     if(!st || !st.installed || st.ready) return;
     if(st.base_ready){
-      $("#setupBannerT").textContent = st.components.analysis.state === "ok" ? "模型尚未下載完成" : "分析元件尚未安裝";
-      $("#setupBannerD").textContent = "：可以先下載歌曲；要分析之前，請到「設定」把元件與模型裝好（只要做一次）。";
+      const installed = st.components.analysis.state === "ok" && st.models_ok, chk = st.check;
+      $("#setupBannerT").textContent = st.components.analysis.state !== "ok" ? "分析元件尚未安裝" : !st.models_ok ? "模型尚未下載完成"
+        : chk && !chk.stale && !chk.ok ? "分析元件的自我檢查沒有通過" : "分析元件還沒有做自我檢查";
+      $("#setupBannerD").textContent = installed ? "：分析可能會失敗。請到「設定」看是哪一項有問題，或按「重新檢查」。"
+        : "：可以先下載歌曲；要分析之前，請到「設定」把元件與模型裝好（只要做一次）。";
     }
     $("#setupBanner").hidden = false;
   }).catch(() => {});

@@ -57,6 +57,7 @@ API:
     POST /api/setup/estimate {plan}        -> download / disk space of an install plan
     POST /api/setup/install {"components","variant","asr","english"} -> {"job"}   (installed version only)
     POST /api/setup/update-ytdlp {}        -> {"job"}       POST /api/setup/open {"what"} opens a fixed folder
+    POST /api/setup/check {}               -> {"job"}   self-check (tools/selfcheck.py); result in /api/setup/status
     GET  /api/about  (+ /api/about/license, /api/about/notices: text)   POST /api/about/check-update {}
     POST /api/quit {}  with X-AutoStrum-Control: <token from launcher.pyw> -> the server exits
 
@@ -990,15 +991,17 @@ CONTROL = {"token": None, "server": None}  # launcher.pyw's token for POST /api/
 
 
 def setup_job(fn_name: str, plan: dict | None = None):
-    """Background job around setup_api.run_install / update_ytdlp: SetupError -> its message,
-    Cancelled -> "已取消"; the full pip output is in logs/setup.log."""
+    """Background job around setup_api.run_install / check_job / update_ytdlp: SetupError -> its message,
+    Cancelled -> "已取消"; the full pip output and the self-check's tracebacks are in logs/setup.log."""
     def fn(job):
         ctx = SETUP.Ctx(log=lambda line: job_log(job, line),
                         progress=lambda p: job.__setitem__("progress", max(float(job["progress"]), min(0.999, p))),
                         cancelled=lambda: bool(job.get("cancel")),
                         step=lambda info: job.__setitem__("result", info))  # shown while running
         try:
-            job["result"] = SETUP.run_install(plan, ctx) if fn_name == "install" else SETUP.update_ytdlp(ctx)
+            run = {"install": lambda: SETUP.run_install(plan, ctx), "check": lambda: SETUP.check_job(ctx),
+                   "ytdlp": lambda: SETUP.update_ytdlp(ctx)}[fn_name]
+            job["result"] = run()
         except SETUP.Cancelled:
             raise EXP.ExportCancelled() from None
         except SETUP.SetupError as e:
@@ -1310,7 +1313,7 @@ POST_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})/([^/]{1,200})")
 POST_SONG_RE = re.compile(r"/api/song/([A-Za-z0-9_-]{1,64})/(timeline|title)")
 POST_CANCEL_RE = re.compile(r"/api/jobs/([0-9a-f]{1,32})/cancel")
 POST_SETUP_ROUTES = ("/api/setup/install", "/api/setup/estimate", "/api/setup/update-ytdlp", "/api/setup/open",
-                     "/api/about/check-update", "/api/quit")
+                     "/api/setup/check", "/api/about/check-update", "/api/quit")
 GET_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})(?:/([^/]{1,200})(/preview(?:/file)?)?)?")
 FMT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -1636,8 +1639,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(502, str(e)) from None
         if path == "/api/setup/estimate":
             return self._json(SETUP.estimate(SETUP.parse_plan(body)))
-        # install / update-ytdlp: background jobs, one at a time
-        if not SETUP.can_install():
+        # install / check / update-ytdlp: background jobs, one at a time
+        if path != "/api/setup/check" and not SETUP.can_install():
             raise HttpError(409, "開發版請照 README 用 pip 安裝元件（安裝版才會在這裡安裝）")
         with JOBS_LOCK:
             busy = next((j for j in JOBS.values() if j["kind"] in ("setup", "ytdlp")
@@ -1652,6 +1655,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(507, str(e)) from None
             job = new_job("setup")
             run_job(job, SETUP_SEM, setup_job("install", plan))
+        elif path == "/api/setup/check":
+            if body:
+                raise ValueError("不需要參數")
+            job = new_job("setup")  # shown like an install on setup.html
+            run_job(job, SETUP_SEM, setup_job("check"))
         else:
             if body:
                 raise ValueError("不需要參數")

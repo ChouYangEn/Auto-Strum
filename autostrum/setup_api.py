@@ -6,8 +6,11 @@ on the user's request, into %LOCALAPPDATA%\\AutoStrum (autostrum/paths.py local_
     env\\             a venv of the bundled Python; the launcher runs server.py with it
     models\\          HF_HOME = models\\huggingface, TORCH_HOME = models\\torch (configure_environment);
                      torch hub files go to an ASCII folder when this path is not ASCII (torch_home())
-    cache\\pip\\      pip's download cache during an install (a retry resumes from it; removed when done)
-    logs\\setup.log   full pip / download output (the browser only sees the redacted job log)
+    cache\\pip\\      pip's download cache during an install (a retry resumes from it; removed when done);
+                     cache\\ is also XDG_CACHE_HOME, so stray library caches stay inside AutoStrum's folder
+    logs\\setup.log   full pip / download output and the self-check's tracebacks
+    selfcheck.json   the last self-check (tools/selfcheck.py): every import, ffmpeg, PyTorch, each model
+                     loaded and run once; status()["ready"] needs it to pass for the current environment
     settings.json    {"variant": "cpu"|"cu126", "asr_model": "medium"|"large-v3", "library": ...}
 
 Components (sizes in packaging/components.json; hash-locked requirement files next to it, both
@@ -16,6 +19,8 @@ generated from requirements.lock.txt by packaging/make_requirements.py when the 
     base      requirements-base.txt                      yt-dlp, imageio-ffmpeg (+ python-pptx ...)
     analysis  requirements-torch-<cpu|cu126>.txt (PyTorch index, --no-deps) + requirements-analysis.txt
     models    tools/fetch_models.py (Whisper medium on CPU / large-v3 on NVIDIA, alignment, demucs ...)
+    check     tools/selfcheck.py in the env: the end of every install job (and POST /api/setup/check);
+              a failed check fails the job, with the reason of each failed item on setup.html
 
 Only the installed version (AUTOSTRUM_MODE=installed, with packaging/components.json) installs
 anything; a development checkout only reports what its own environment has.
@@ -46,6 +51,8 @@ from . import __version__, paths
 
 REQ_DIR = paths.app_root() / "packaging"          # components.json + requirements-*.txt (installed version)
 FETCH_MODELS = paths.app_root() / "tools" / "fetch_models.py"
+SELF_CHECK = paths.app_root() / "tools" / "selfcheck.py"
+CHECK_FILE = "selfcheck.json"  # in local_dir()
 VARIANTS = ("cpu", "cu126")
 ASR_MODELS = ("medium", "large-v3")
 MIN_DRIVER = (528, 33)        # oldest NVIDIA Windows driver that runs CUDA 12.x builds (minor-version compatibility)
@@ -112,6 +119,7 @@ def configure_environment() -> None:
             except OSError:
                 pass
         os.environ["TORCH_HOME"] = str(th)
+    os.environ.setdefault("XDG_CACHE_HOME", str(paths.local_dir() / "cache"))  # other libraries' caches
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("PYTHONUTF8", "1")
@@ -413,6 +421,7 @@ def status() -> dict:
                        "asr": m.get("asr"), "present": fm.present(m), "needed": need, "license": m["license"],
                        "note": m.get("note")})
     models_ok = all(m["present"] for m in models if m["needed"])
+    check = check_status(have)
     out = {
         "version": __version__, "installed": paths.is_installed(), "can_install": can_install(),
         "hardware": hw, "disk_free": disk_free(), "settings": {"variant": st.get("variant"), "asr_model": asr},
@@ -426,10 +435,109 @@ def status() -> dict:
         },
         "models": models, "models_ok": models_ok,
         "installed_bytes": INSTALLED_BYTES,
+        "check": check,
     }
-    out["ready"] = base_state == "ok" and ana_state == "ok" and models_ok
-    out["base_ready"] = base_state == "ok"
+    # installed version: "ready" also needs the self-check of this environment to have passed
+    check_ok = not paths.is_installed() or bool(check and check["ok"] and not check["stale"] and check["full"])
+    out["ready"] = base_state == "ok" and ana_state == "ok" and models_ok and check_ok
+    # downloading only needs the base part: it is broken only when a current check says so
+    base_broken = bool(paths.is_installed() and check and not check["stale"]
+                       and any(not c["ok"] and c["id"] in BASE_CHECKS for c in check["checks"]))
+    out["base_ready"] = base_state == "ok" and not base_broken
     return out
+
+
+# ------------------------------------------------------------------ self-check (tools/selfcheck.py)
+
+BASE_CHECKS = ("import:yt_dlp", "import:imageio_ffmpeg", "import:pptx", "native:ffmpeg")
+
+
+def env_signature(have: dict | None = None) -> str:
+    """Which packages the environment has (yt-dlp left out: updating it must not invalidate the check)."""
+    have = installed_dists() if have is None else have
+    text = "\n".join(f"{n}=={v}" for n, v in sorted(have.items()) if n != "yt-dlp")
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
+def load_check() -> dict | None:
+    try:
+        v = json.loads((paths.local_dir() / CHECK_FILE).read_text(encoding="utf-8"))
+        return v if isinstance(v, dict) and isinstance(v.get("checks"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def check_status(have: dict | None = None) -> dict | None:
+    """The last self-check for setup.html: {"time","ok","stale" (the environment changed since),"full"
+    (analysis + models were checked),"failed","checks":[{"id","group","label","ok","detail","error"}]}."""
+    c = load_check()
+    if not c:
+        return None
+    checks = [{k: x.get(k) for k in ("id", "group", "label", "ok", "detail", "error")}
+              for x in c["checks"] if isinstance(x, dict)]
+    return {"time": c.get("time"), "ok": bool(c.get("ok")), "stale": c.get("signature") != env_signature(have),
+            "full": c.get("scope") == "analysis" and bool(c.get("models")), "device": c.get("device"),
+            "failed": sum(1 for x in checks if not x["ok"]), "checks": checks}
+
+
+def run_check(ctx: Ctx, scope: str | None = None, models: bool | None = None, asr: str | None = None) -> dict:
+    """Run tools/selfcheck.py in the environment, log one line per item, keep the result in selfcheck.json
+    (tracebacks only in logs\setup.log). Raises SetupError naming the failed items."""
+    have = installed_dists()
+    if scope is None:
+        scope = "analysis" if "torch" in have else "base"
+    if models is None:
+        models = scope == "analysis"
+    asr = asr or (paths.load_settings().get("asr_model") if paths.is_installed() else None) or "auto"
+    py = env_python() if paths.is_installed() else Path(sys.executable)
+    if not py.is_file():
+        raise SetupError("還沒有建立 Python 環境；請先安裝基本元件")
+    cmd = [py, "-X", "utf8", "-I", SELF_CHECK, "--machine", "--scope", scope, "--asr", asr] + (["--models"] if models else [])
+    checks, summary = [], {}
+
+    def on_line(ln: str):
+        if ln.startswith("@check "):
+            try:
+                c = json.loads(ln[7:])
+            except ValueError:
+                return
+            checks.append(c)
+            ctx.log(("✓ " if c.get("ok") else "✗ ") + str(c.get("label")) +
+                    ("" if c.get("ok") else "：" + str(c.get("error") or "")[:300]))
+            if not c.get("ok") and c.get("trace"):
+                _setup_log(f"---- self-check failed: {c.get('label')}\n{c['trace']}")
+            ctx.step({"step": "自我檢查", "checks": len(checks)})
+        elif ln.startswith("@summary "):
+            try:
+                summary.update(json.loads(ln[9:]))
+            except ValueError:
+                pass
+        elif ln.strip() and not ln.startswith("@"):
+            _setup_log(ln)
+
+    ctx.log("── 自我檢查：逐一載入元件" + ("與模型（各跑一小段）" if models else ""))
+    rc = run_cmd(ctx, cmd, on_line, timeout=1800)
+    if not checks:
+        raise SetupError("自我檢查沒有辦法執行（Python 環境可能損壞）；詳細內容在記錄資料夾的 setup.log")
+    failed = [c for c in checks if not c.get("ok")]
+    result = {"time": _dt.datetime.now().astimezone().isoformat(timespec="seconds"), "ok": not failed and rc == 0,
+              "scope": scope, "models": models, "signature": env_signature(), "device": summary.get("device"),
+              "versions": {k: summary.get(k) for k in ("python", "torch", "cuda")},
+              "checks": [{k: c.get(k) for k in ("id", "group", "label", "ok", "detail", "error", "seconds")}
+                         for c in checks]}
+    try:
+        paths.local_dir().mkdir(parents=True, exist_ok=True)
+        tmp = paths.local_dir() / (CHECK_FILE + ".tmp")
+        tmp.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, paths.local_dir() / CHECK_FILE)
+    except OSError:
+        pass
+    if failed:
+        names = "、".join(f"{c.get('label')}（{str(c.get('error') or '')[:120]}）" for c in failed[:3])
+        raise SetupError(f"自我檢查有 {len(failed)} 項沒有通過：{names}" + ("…" if len(failed) > 3 else "")
+                         + "。設定頁下方列出每一項的原因；完整記錄在記錄資料夾的 setup.log")
+    ctx.log(f"自我檢查全部通過（{len(checks)} 項）")
+    return result
 
 
 # ------------------------------------------------------------------ install plan
@@ -483,21 +591,23 @@ def _steps(plan: dict) -> list[dict]:
             b = comp.get("analysis", {}).get("download") or (260 << 20)
             steps.append({"id": "analysis", "label": "分析元件（whisperx、demucs、beat_this…）", "bytes": b,
                           "disk": INSTALLED_BYTES["analysis"] + b})
-        steps.append({"id": "verify", "label": "檢查分析元件", "bytes": 30 << 20, "disk": 0})
     if "models" in plan["components"]:
         fm = _fm()
         todo = [m for m in fm.select(plan["asr"], plan["english"]) if not fm.present(m)]
         if todo:
             b = sum(m["size"] - fm.done_bytes(m) for m in todo)
             steps.append({"id": "models", "label": f"模型（{len(todo)} 個）", "bytes": max(b, 1 << 20), "disk": b})
+    # every install ends with the self-check: imports, ffmpeg, PyTorch (+ the GPU) and each model run once
+    steps.append({"id": "check", "label": "自我檢查（逐一載入元件與模型）", "bytes": 60 << 20, "disk": 0})
     return steps
 
 
 def estimate(plan: dict) -> dict:
     steps = _steps(plan)
-    return {"steps": [{"id": s["id"], "label": s["label"], "bytes": s["bytes"]} for s in steps],
-            "download": sum(s["bytes"] for s in steps if s["id"] not in ("env", "verify")),
-            "disk": sum(s["disk"] for s in steps) + (MARGIN if steps else 0), "free": disk_free()}
+    work = [s for s in steps if s["id"] != "check"]  # only the check left: nothing to download or install
+    return {"steps": [{"id": s["id"], "label": s["label"], "bytes": s["bytes"]} for s in work],
+            "download": sum(s["bytes"] for s in work if s["id"] != "env"),
+            "disk": sum(s["disk"] for s in work) + (MARGIN if work else 0), "free": disk_free()}
 
 
 def check_space(plan: dict) -> dict:
@@ -635,7 +745,7 @@ def _pip(ctx: Ctx, py: Path, args: list, report) -> None:
 # ------------------------------------------------------------------ the install job
 
 def run_install(plan: dict, ctx: Ctx) -> dict:
-    """Do the plan (parse_plan): env -> base -> PyTorch -> analysis -> verify -> models.
+    """Do the plan (parse_plan): env -> base -> PyTorch -> analysis -> models -> self-check.
     Returns a summary for the job result. Raises SetupError (shown to the user) / Cancelled."""
     if not can_install():
         raise SetupError("開發版請照 README 用 pip 安裝元件")
@@ -648,21 +758,28 @@ def run_install(plan: dict, ctx: Ctx) -> dict:
     _setup_log(f"plan {json.dumps(plan)} steps {[s['id'] for s in steps]}")
     save_settings(variant=plan["variant"] if "analysis" in plan["components"] else None, asr_model=plan["asr"])
     start = 0
-    result = {"warnings": []}
+    result = {"warnings": [], "steps": []}
     for i, s in enumerate(steps, 1):
         if ctx.cancelled():
             raise Cancelled()
         ctx.log(f"── {s['label']}")
-        ctx.step({"step": s["label"], "index": i, "count": len(steps), "total": est["download"]})
+        info = {"step": s["label"], "index": i, "count": len(steps), "total": est["download"],
+                "steps": result["steps"] + [{"id": s["id"], "label": s["label"], "state": "running"}]}
+        ctx.step(info)
+        step_ctx = Ctx(log=ctx.log, progress=ctx.progress, cancelled=ctx.cancelled, step=lambda _x, info=info: None)
 
         def report(done, s=s, start=start):
             ctx.progress(min(0.995, (start + min(done, s["bytes"])) / total))
 
-        _run_step(s, plan, ctx, report, result)
+        try:
+            _run_step(s, plan, step_ctx, report, result)
+        except (SetupError, Cancelled) as e:  # keep which step failed for setup.html
+            info["steps"][-1].update(state="cancelled" if isinstance(e, Cancelled) else "error", error=str(e)[:400])
+            ctx.step(info)
+            raise
+        result["steps"].append({"id": s["id"], "label": s["label"], "state": "ok"})
         start += s["bytes"]
         ctx.progress(min(0.995, start / total))
-    if any(s["id"] in ("base", "torch", "analysis") for s in steps):
-        shutil.rmtree(paths.local_dir() / "cache" / "pip", ignore_errors=True)  # only needed to resume
     importlib.invalidate_caches()
     st = status()
     result.update(ready=st["ready"], base_ready=st["base_ready"])
@@ -689,21 +806,22 @@ def _run_step(s: dict, plan: dict, ctx: Ctx, report, result: dict):
     elif sid == "analysis":
         _pip(ctx, py, ["--require-hashes", "--only-binary", ":all:", "-r", REQ_DIR / "requirements-analysis.txt"],
              report)
-    elif sid == "verify":
-        out = []
-        code = ("import json, torch, torchaudio, whisperx, demucs, beat_this, librosa, soundfile\n"
-                "ok = torch.cuda.is_available()\n"
-                "print('@verify ' + json.dumps({'torch': torch.__version__, 'cuda': ok,"
-                " 'gpu': torch.cuda.get_device_name(0) if ok else None}))\n")
-        rc = run_cmd(ctx, [py, "-X", "utf8", "-I", "-c", code], lambda ln: out.append(ln) if ln.startswith("@verify ") else
-                     ctx.log(ln[:300]), timeout=600)
-        if rc != 0 or not out:
-            raise SetupError("分析元件裝好了，但無法載入（詳細內容在記錄中）；按「繼續安裝」再試一次，"
-                             "或改裝 CPU 版")
-        info = json.loads(out[-1][8:])
-        ctx.log(f"PyTorch {info['torch']}" + (f"，顯示卡：{info['gpu']}" if info["cuda"] else "（使用 CPU）"))
-        result["torch"] = info
-        if plan["variant"] == "cu126" and not info["cuda"]:
+    elif sid == "check":
+        if any(x["id"] in ("base", "torch", "analysis") for x in result["steps"]):
+            shutil.rmtree(paths.local_dir() / "cache" / "pip", ignore_errors=True)  # only needed to resume
+        have = installed_dists()
+        scope = "analysis" if "torch" in have else "base"
+        fm = _fm()
+        models = scope == "analysis" and all(fm.present(m) for m in fm.select(plan["asr"]))
+        try:
+            res = run_check(ctx, scope=scope, models=models, asr=plan["asr"])
+        except SetupError:
+            torch_v = have.get("torch", "")
+            if plan["variant"] == "cu126" and "analysis" in plan["components"] and "+cu" in torch_v:
+                ctx.log("提示：顯示卡版有問題時，可以改選「CPU 版」再按一次安裝（較慢但最穩定）")
+            raise
+        result["check"] = {"ok": res["ok"], "count": len(res["checks"]), "device": res.get("device")}
+        if plan["variant"] == "cu126" and "analysis" in plan["components"] and res.get("versions", {}).get("cuda") is False:
             result["warnings"].append("裝了 NVIDIA 顯示卡版，但 PyTorch 抓不到顯示卡（驅動程式太舊？）。"
                                       "分析仍可用 CPU 執行；也可以更新驅動程式，或改裝 CPU 版")
     elif sid == "models":
@@ -728,6 +846,14 @@ def _run_step(s: dict, plan: dict, ctx: Ctx, report, result: dict):
         if rc != 0:
             raise SetupError(f"有 {max(1, len(errs))} 個模型沒有下載完成（多半是網路中斷）；"
                              "按「繼續安裝」會從中斷處接著下載")
+
+
+def check_job(ctx: Ctx) -> dict:
+    """POST /api/setup/check: the self-check alone (also in a development checkout: its own interpreter)."""
+    configure_environment()
+    res = run_check(ctx)
+    st = status()
+    return {"ready": st["ready"], "base_ready": st["base_ready"], "check": {"ok": res["ok"], "count": len(res["checks"])}}
 
 
 def update_ytdlp(ctx: Ctx) -> dict:
