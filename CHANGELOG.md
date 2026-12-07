@@ -15,6 +15,10 @@
   `--tracker fcpe` 可選用 FCPE（需自行安裝 torchfcpe，MIT，不在 requirements）；三追蹤器比較見 `docs/melody.md`，FCPE 幾乎沒有八度錯但殘響與和聲上較差，主追蹤器維持 SwiftF0
 - 和弦信心：builtin 和弦辨識的每個和弦附 `bars[i].chord_changes[j].conf`（0–1；沒有 `conf` ＝確定），低於 `CHORD_LOW` 0.45 時另附第二名 `alt`；timeline 加 `analysis.chord_confidence: 1`。
   辨識結果本身不變。校正資料 21 首（《主我神》參考解答＋合成歌）合計 6389 拍：低信心組錯誤率是其餘的 6.0 倍、AUC 0.81、標示 6%。`tests/chord_bench.py --source/--conf`、`evaluate.py` 的 `[chord conf]` 段落
+- 不確定的和弦標示：timeline 有和弦信心時，`conf < 0.45` 的和弦在播放器小節總覽與目前和弦、歌譜頁與其列印以灰藍 `#8fa3b8`（白底 `#6b6b6b`）加點狀底線標示（對比 ≥ 5.3:1，灰階仍可分辨）；
+  正在彈的和弦維持琥珀色只加點線；改過的小節、放映模式（含練習視圖）不標；不加文字或圖例，提示「不太確定（信心 31%）…」。改和弦選單第一個是第二名的 `alt`；
+  在改和弦對話框按「套用」（即使沒換）就算確認、不再標示。簡化和弦沿用原和弦的信心。刷法：推測（◐）段落的箭頭、實際刷點信心 < 0.5 的箭頭用同一灰藍色。
+  樂譜匯出 HTML／PDF／PNG 新選項「標示不確定的和弦」（進階，預設開；只有帶信心的歌才出現）；ChordPro、OpenLyrics、PPTX、.mst 不標。舊 timeline 畫面與匯出內容不變
 - 首頁步驟 3「🎸 吉他刷法分析」開關：預設關；分析過且有刷法的歌自動打開，否則記住上次選擇（localStorage）；已分析但沒刷法時按鈕變「▶ 補上刷法分析」，只補跑需要的步驟。
   4 分鐘的歌 GPU 約多 20 秒（無顯卡約多 1–3 分鐘）。`download.html`（舊單頁）一律不做刷法分析，記錄會提示到首頁工作區
 - 分析開關後端：`POST /api/analyze {"strum": true|false}`（預設 false，非布林 400）；`GET /api/song/<slug>` 回 `has_strum`；進度條加 `[A5]` 階段

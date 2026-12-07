@@ -35,7 +35,7 @@
 | 曲庫卡片 YouTube 縮圖（本機存 thumb.jpg、舊歌 ?fetch=1 補抓） | `feat/thumbnails` | （已移除） | Opus xhigh | 已合併 | 2026-12-07 | |
 | 第三輪：分析開關後端＋和弦信心值 | `core/round3-analysis` | （已移除） | Opus xhigh | 已合併（9cff961）；CP-A 六項通過，信心 AUC 0.81、錯誤率比 6.0、標示 6% | 2026-12-07 | |
 | 第三輪：分析開關 UI（首頁步驟 3、download.html） | `feat/analysis-toggle` | （已移除） | Opus xhigh | 已合併（e091145）；逐像素比對：隱藏開關後與 main 相同 | 2026-12-07 | |
-| 第三輪：不確定顏色 UI（播放器、歌譜頁、樂譜匯出 `mark_unsure`） | `feat/unsure-ui` | `../chord_catcher-unsure-ui` | Opus xhigh | 進行中 | 2026-12-07 | |
+| 第三輪：不確定顏色 UI（播放器、歌譜頁、樂譜匯出 `mark_unsure`） | `feat/unsure-ui` | （已移除） | Opus xhigh | 已合併（1cb61cb）；舊 timeline 逐像素／逐位元組不變 | 2026-12-07 | |
 | 第三輪：主旋律核心（M0 合成歌與追蹤器實測、M1 音符化／MusicXML／MIDI） | `core/melody` | （已移除） | Opus xhigh | 已合併（c8adf28）；M-L1、M-L2 乾聲過門檻，殘響版未達（限制） | 2026-12-07 | |
 | 第三輪：FCPE 追蹤器比較（殘響退路） | `core/melody-fcpe` | （已移除） | Opus xhigh | 已合併（6b6065f）；不換：殘響 RPA 87.9→84.1、和聲 74.9→64.5，只留 `--tracker fcpe` 選用 | 2026-12-07 | |
 | 第三輪：主旋律／鋼琴譜匯出（左手三難度、OSMD vendor、exporters/score.py） | `feat/melody-export` | `../chord_catcher-melody-export` | Opus xhigh | 進行中 | 2026-12-07 | |
@@ -85,6 +85,8 @@
 - 小節修正的兩個人工抽聽點：hr9ZyP1SElE 89.18 秒附近的 2 拍小節是真的 2/4 還是停頓；skfvueij950 20–51 秒切分段的小節線位置（清單在 bar-regularize 回報）。
 
 - 刷法真歌標註（CP4）。
+
+- 第三輪人工驗收（CP-人工，2026-12-07）：(1) 不確定和弦的灰藍 `#8fa3b8`＋點線觀感；**上刷箭頭原色 `#9fb6c9` 與灰藍很接近，推測段落的上刷幾乎看不出差別**，要不要換色；(2) 練習視圖目前不標示不確定和弦（屬放映模式），要標改一行；(3) 刷法開關文案；(4) 主旋律低信心門檻：真歌約 45% 的音是灰色，請抽聽 2–3 首「原曲＋MIDI」校正；(5) 和弦信心的真歌參考解答只有《主我神》一首，建議再補 2–3 首。
 - 台灣教會實際常用的放映軟體、華語詩歌投影授權（調查查不到）。
 
 ## 備註
