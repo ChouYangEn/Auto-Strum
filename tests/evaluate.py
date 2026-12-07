@@ -44,6 +44,103 @@ def bar_regularity(bars, ts, tol=0.35, win=4):
             "wrong_ratio": len(wrong) / n, "length_ratio": len(off) / n}
 
 
+def _majmin(c):
+    """(root, "m" | "M") of a chord label, None for N / unparsable (evaluate's root + maj/min level)."""
+    p = parse_chord(c or "N")
+    return None if p is None else (p[0], "m" if p[1] in ("m", "m7") else "M")
+
+
+def beat_chords(tl):
+    """Per detected beat: (time, chord, conf or None) from the bars' chord_changes (no conf = certain)."""
+    out = []
+    for bar in tl["bars"]:
+        ch = bar.get("chord_changes") or [{"at_beat": 0, "chord": bar.get("chord", "N")}]
+        for i, t in enumerate(bar["beats"]):
+            cur = ch[0]
+            for c in ch:
+                if c["at_beat"] <= i:
+                    cur = c
+            out.append((float(t), cur["chord"], cur.get("conf")))
+    return out
+
+
+def chord_conf_pairs(tl, truth):
+    """Chord confidence against a synthetic truth, per detected beat inside the truth's chords:
+    (correct at root + maj/min, conf). Beats before the first true chord or after the song's last true
+    beat are left out."""
+    tc = sorted(truth.get("chords") or [], key=lambda c: c["time"])
+    if not tc:
+        return []
+    tb = truth.get("beats") or []
+    last = tb[-1] + (tb[-1] - tb[-2]) if len(tb) > 1 else float("inf")
+    out = []
+    for t, chord, conf in beat_chords(tl):
+        if t < tc[0]["time"] - 0.1 or t >= last - 0.1:
+            continue
+        want = [c for c in tc if c["time"] <= t + 0.1][-1]["chord"]
+        out.append((_majmin(want) == _majmin(chord), 1.0 if conf is None else float(conf)))
+    return out
+
+
+def reference_conf_pairs(tl, ref):
+    """The same for a real song's reference answer (<slug>.reference.json, one chord per beat, no times):
+    the reference beats are mapped onto the detected ones as autostrum/compare.py does (DTW on chord
+    agreement); one pair per mapped reference beat, N = N counts as correct (compare.py's majmin)."""
+    from autostrum.compare import _dtw_align, _key
+
+    ob = beat_chords(tl)
+    mapping = _dtw_align([_key(c) for _, c, _ in ob], [_key(c) for c in ref["beats"]])
+    out = []
+    for i, j in enumerate(mapping):
+        if j >= 0:
+            out.append((_majmin(ref["beats"][i]) == _majmin(ob[j][1]), 1.0 if ob[j][2] is None else float(ob[j][2])))
+    return out
+
+
+def auc(pairs):
+    """P(conf of a correct unit > conf of a wrong one), ties 1/2 (Mann-Whitney); None without both kinds."""
+    good = np.array([c for ok, c in pairs if ok])
+    bad = np.array([c for ok, c in pairs if not ok])
+    if not len(good) or not len(bad):
+        return None
+    allc = np.concatenate([good, bad])
+    order = allc.argsort(kind="mergesort")
+    ranks = np.empty(len(allc))
+    ranks[order] = np.arange(1, len(allc) + 1)
+    for v in np.unique(allc):  # average ranks of ties
+        m = allc == v
+        ranks[m] = ranks[m].mean()
+    return float((ranks[:len(good)].sum() - len(good) * (len(good) + 1) / 2) / (len(good) * len(bad)))
+
+
+def conf_metrics(pairs, low):
+    """The chord-confidence gates (docs/architecture.md): error rate of the units below `low` / error rate of
+    the rest, AUC, share of units below `low`."""
+    lo = [ok for ok, c in pairs if c < low]
+    hi = [ok for ok, c in pairs if c >= low]
+    e_lo = 1 - np.mean(lo) if lo else None
+    e_hi = 1 - np.mean(hi) if hi else None
+    ratio = None if e_lo is None or e_hi is None else (float("inf") if e_hi == 0 else e_lo / e_hi)
+    return {"n": len(pairs), "errors": sum(1 for ok, _ in pairs if not ok), "low": len(lo),
+            "low_share": len(lo) / len(pairs) if pairs else None, "err_low": e_lo, "err_rest": e_hi,
+            "ratio": ratio, "auc": auc(pairs)}
+
+
+def flagged_chords(tl, low):
+    """(chord symbols with conf < low, chord symbols) over the bars' chord_changes, N left out."""
+    ch = [c for b in tl["bars"] for c in (b.get("chord_changes") or []) if c.get("chord") not in (None, "N")]
+    return sum(1 for c in ch if c.get("conf") is not None and c["conf"] < low), len(ch)
+
+
+def fmt_conf(m):
+    def f(v):
+        return "-" if v is None else ("inf" if v == float("inf") else f"{v:.2f}")
+
+    share = "-" if m["low_share"] is None else f"{100 * m['low_share']:.0f}%"
+    return (f"{m['n']} beats, {m['errors']} wrong | below threshold {m['low']} ({share}) | error rate low "
+            f"{f(m['err_low'])} / rest {f(m['err_rest'])} = ratio {f(m['ratio'])} | AUC {f(m['auc'])}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("timeline")
@@ -126,6 +223,15 @@ def main():
         print(f"[chords] exact (incl. quality+bass): {hits}/{n} = {hits/n*100:.0f}%"
               f" | root+maj/min: {hits_triad}/{n} = {hits_triad/n*100:.0f}% | key {tl['key']}"
               f" (truth {tr.get('key')})")
+
+    # 5. chord confidence (informational; the gates are pooled over many songs: tests/chord_bench.py --conf)
+    if (tl.get("analysis") or {}).get("chord_confidence") and tr.get("chords"):
+        from autostrum.chords import CHORD_LOW
+
+        m = conf_metrics(chord_conf_pairs(tl, tr), CHORD_LOW)
+        k, n = flagged_chords(tl, CHORD_LOW)
+        print(f"[chord conf] conf < {CHORD_LOW}: {k}/{n} chords shown as unsure"
+              f" ({100 * k / max(1, n):.0f}%) | per beat (root+maj/min): {fmt_conf(m)}")
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

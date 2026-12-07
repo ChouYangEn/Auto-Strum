@@ -405,6 +405,8 @@ def main(argv=None):
             chord_src["chord_source"] = "stems"
         elif stems:
             log(f"  chord backend {chord_backend} reads one file: no_vocals")
+        if any("conf" in c for b in bars for c in b["chord_changes"]):
+            chord_src["chord_confidence"] = 1  # bars[i].chord_changes[j].conf (0..1, no conf = certain) and alt
     timings["A3_chords"] = time.time() - t0
 
     # ---------------- key + spelling
@@ -420,6 +422,8 @@ def main(argv=None):
         for b in bars:
             for c in b["chord_changes"]:
                 c["chord"] = respell(c["chord"], key)
+                if "alt" in c:
+                    c["alt"] = respell(c["alt"], key)
             b["chord"] = b["chord_changes"][0]["chord"]
     log(f"  key: {key or '-'}")
     sections = compute_sections(lyrics, bars, duration)
