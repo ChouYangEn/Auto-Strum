@@ -12,12 +12,14 @@ modulation, and a bar is split only when each half's chord holds its half. Chord
 segments carry (conf, runner-up), a near tie between two chord families is below chords.CHORD_LOW, inversions
 are one chord, a half bar's conf = share covered x time-weighted segment conf, a whole-bar chord keeps the
 smaller half, alt only below the threshold, the chords never change; an uploaded timeline keeps good conf /
-alt and drops bad ones.
+alt and drops bad ones. analyze.py: one chords cache per source (chords.json / chords.stems.json),
+--strum-analysis defaults to off.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 from collections import defaultdict
@@ -255,6 +257,11 @@ check("snap simple: a bar left whole (weak split) -> the half it does not hold m
 check("normalize_segments: label and runner-up normalised, 3-tuples kept",
       C.normalize_segments([(0, 1, "Cmaj", 0.5, "Amin"), (1, 2, "C")]) == [(0, 1, "C", 0.5, "Am"), (1, 2, "C")],
       str(C.normalize_segments([(0, 1, "Cmaj", 0.5, "Amin"), (1, 2, "C")])))
+# analyze.py: one cache file per source, so --strum-analysis off -> on -> off finds the mix chords again
+with tempfile.TemporaryDirectory() as td:
+    w = Path(td)
+    check("chords cache: chords.json (no_vocals) and chords.stems.json (6s stems)",
+          analyze.chord_cache(w, None) == w / "chords.json" and analyze.chord_cache(w, {"guitar": "g.wav"}) == w / "chords.stems.json")
 # an uploaded timeline (exporters.validate_timeline): the confidence fields are optional, bad values dropped
 from autostrum.exporters import validate_timeline  # noqa: E402
 
@@ -269,6 +276,8 @@ v = validate_timeline(up)
 check("validate_timeline: good conf / alt kept, bad ones (markup, out of range) dropped, chord_confidence must be 1",
       v["bars"][0] == up["bars"][0] and v["bars"][1]["chord_changes"] == [{"at_beat": 0, "chord": "A"}, {"at_beat": 2, "chord": "Bm"}]
       and "chord_confidence" not in v["analysis"] and json.dumps(up) == orig, json.dumps(v["bars"][1]))
+m = re.search(r'"--strum-analysis", default="(\w+)"', (ROOT / "analyze.py").read_text(encoding="utf-8"))
+check("analyze.py: --strum-analysis defaults to off", m is not None and m.group(1) == "off", m and m.group(0))
 
 print(f"\n{len(fails)} failure(s)" if fails else "\nALL PASS")
 sys.exit(1 if fails else 0)

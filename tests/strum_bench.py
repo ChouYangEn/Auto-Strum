@@ -188,7 +188,8 @@ def run_l2(C, stem, work, truth, bars, sections, ts, default, device, log, verbo
 def run_full(C, stem, work, code, device, log, verbose):
     out = work / "full"
     cmd = [sys.executable, str((code or ROOT) / "analyze.py"), str(work / f"{stem}.wav"),
-           str(work / f"{stem}.lyrics.txt"), "--out-dir", str(out), "--no-asr", "--no-chords", "--device", device]
+           str(work / f"{stem}.lyrics.txt"), "--out-dir", str(out), "--no-asr", "--no-chords", "--device", device,
+           "--strum-analysis", "on"]  # explicit: analyze.py's default is off
     p = subprocess.run(cmd, capture_output=not verbose, text=True, encoding="utf-8", errors="replace")
     if p.returncode:
         raise RuntimeError(f"analyze.py failed ({p.returncode}): {(p.stderr or '')[-500:]}")
