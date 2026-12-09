@@ -1,0 +1,24 @@
+# KaraStrum's own .mst v2 fixture for tests/mst_unit.py (placeholder words, not a real song)
+mst: 2
+title: 文法測試（佔位）
+key: G
+time: 4/4
+tempo: 90
+strum: D-DU-UDU
+
+[Intro]
+|: [G] 1 2 3 4 | [D/F#] 1 2 3 4 :|
+
+[Verse x2 @tempo=96]
+[G]la la [Em]la | [C]la [D]la
+[(G)]lo lo lo
+
+[Chorus]
+|: [Em] 1 2 3 4 | <1.> [C] 1 2 3 4 :|
+| <2.> [D] 1 - - - | [G] 1 - - - |
+w: la la la la la la
+
+[Bridge]
+| [Am7] | [N.C.] [Dsus4] |
+
+>> Chorus

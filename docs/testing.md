@@ -25,7 +25,7 @@ python tests/export_media_test.py [--song library/<slug>] [--no-server]   # 影�
 python tests/export_sheet_test.py [--no-browser] [--no-server]   # 樂譜匯出：html/pdf/png/chordpro、找不到瀏覽器的 fallback
 python tests/export_lyrics_test.py [--openlyrics-schema DIR]      # 歌詞匯出：OpenLyrics（可用官方 RelaxNG 驗證）、PPTX、SRT
 python tests/thumb_test.py              # 縮圖：網址檢查、存檔、?fetch=1、白名單（假 yt-dlp，約 2 秒）
-python tests/mst_unit.py [-v]           # .mst（MuSheefect v2）：匯出規則、parse_mst(build_mst(tl)) 和弦 == chord_events（含 capo 2 指型）、匯入邊界、MuSheefect 範例與其解析器比對（../MuSheefect 不在就略過；只讀，python -B -I）（約 2 秒）
+python tests/mst_unit.py [-v]           # .mst（MuSheefect v2）：匯出規則、parse_mst(build_mst(tl)) 和弦 == chord_events（含 capo 2 指型）、匯入邊界、自備文法範本 tests/data/mst_grammar.mst（寫死預期和弦）、MuSheefect 現有的每個範例（執行時 glob，只比 parse_mst 讀得出和弦且與其解析器一致，不寫死對方檔案的和弦）（../MuSheefect 不在就略過；只讀，python -B -I）（約 2 秒）
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/chords_unit.py             # 和弦單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源與複雜度、快取依來源分檔；simple／full 的平滑（短暫雜訊、弱七音、弱 slash 低音、局部調性跟著轉調、半小節門檻）；和弦信心（區段 margin、半小節覆蓋 × 信心、整小節取小、alt、不改和弦）（約 5 秒，不需模型）
 python tests/chord_bench.py --real library [--synth OUT_DIR TRUTH.json ...]   # 和弦好讀程度（相異和弦數、每小節換和弦數、slash／七和弦／sus 佔比、短於一拍的段數）與合成歌準確度，simple 與 full 並列；讀 analyze.py 的 _work（不改），音符活化快取在 tests/out_real/
