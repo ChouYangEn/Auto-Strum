@@ -31,7 +31,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
-os.environ["AUTOSTRUM_MODE"] = "installed"
+os.environ["KARASTRUM_MODE"] = "installed"
 
 from karastrum import __version__, paths  # noqa: E402
 
@@ -99,7 +99,7 @@ def call(port: int, method: str, path: str, body: dict | None = None, token: str
 
 def alive(port: int) -> bool:
     st, _, server = call(port, "GET", "/api/library", timeout=3)
-    return st == 200 and server.startswith("AutoStrum")
+    return st == 200 and server.startswith(("KaraStrum", "AutoStrum"))  # AutoStrum: legacy (pre-rename) server
 
 
 def free_port() -> int:
@@ -178,7 +178,8 @@ def single_instance() -> bool:
         return True
     import ctypes
 
-    name = "Local\\AutoStrum-" + hashlib.sha1(str(paths.local_dir()).lower().encode("utf-8")).hexdigest()[:16]
+    # one instance also across an update from the pre-rename version: the mutex keeps its legacy name
+    name = "Local\\AutoStrum-" + hashlib.sha1(str(paths.local_dir()).lower().encode("utf-8")).hexdigest()[:16]  # legacy
     single_instance.handle = ctypes.windll.kernel32.CreateMutexW(None, False, name)
     return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
 
@@ -251,7 +252,7 @@ class ServerProc:
         out = open(logf, "a", encoding="utf-8")
         out.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} AutoStrum {__version__}, port {self.port} =====\n")
         out.flush()
-        env = dict(os.environ, AUTOSTRUM_CONTROL_TOKEN=self.token, PYTHONUNBUFFERED="1",
+        env = dict(os.environ, KARASTRUM_CONTROL_TOKEN=self.token, PYTHONUNBUFFERED="1",
                    PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         for k in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "__PYVENV_LAUNCHER__"):
             env.pop(k, None)
@@ -487,7 +488,7 @@ def run_gui(args) -> int:
         threading.Thread(target=work, daemon=True).start()
 
     def change_library():
-        if os.environ.get(paths.ENV_LIBRARY) or os.environ.get(paths.ENV_DATA):
+        if paths.getenv(paths.ENV_LIBRARY) or paths.getenv(paths.ENV_DATA):
             messagebox.showinfo("AutoStrum", "曲庫位置目前由環境變數 AUTOSTRUM_LIBRARY／AUTOSTRUM_DATA 指定，"
                                 "請改那個設定。", parent=root)
             return

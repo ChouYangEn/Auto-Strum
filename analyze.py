@@ -57,7 +57,9 @@ def _cache(path: Path, deps, key=None):
 
 
 def _code(*modules):
-    """Hash of analysis source files, so caches are invalidated when the code changes."""
+    """Hash of analysis source files, so caches are invalidated when the code changes. Only the bytes
+    count, not the folder: the rename AutoStrum -> KaraStrum (legacy package autostrum/) left these files
+    (and melody.py, see melody._code_hash) byte for byte unchanged, so no song is analysed again."""
     h = hashlib.sha1()
     for m in modules:
         h.update((Path(__file__).parent / "karastrum" / f"{m}.py").read_bytes())

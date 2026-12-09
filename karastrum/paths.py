@@ -16,6 +16,12 @@ Overrides, strongest first (each one is optional):
     settings.json {"library": DIR}   installed mode only (%LOCALAPPDATA%\\AutoStrum\\settings.json)
     AUTOSTRUM_LOCAL=DIR              replaces %LOCALAPPDATA%\\AutoStrum (env, models, logs, settings)
 
+Before the rename (up to 0.2.x) the program was called AutoStrum (legacy name). So that an update
+orphans nothing, every KARASTRUM_<X> variable falls back to the legacy AUTOSTRUM_<X> (getenv()), and a
+legacy ...\\AutoStrum folder (Documents, %LOCALAPPDATA%, %ProgramData%) keeps being used while there is
+no ...\\KaraStrum folder (app_folder()). Folders are never moved: the env\\ in there is a venv with
+absolute paths inside.
+
 Per song: ``<library>/<slug>/`` holds the mp3, meta.json, lyrics, timeline and the analysis
 work folder ``<slug>_work/``; files produced by the export page are cached in ``<slug>_export/``.
 """
@@ -26,23 +32,44 @@ import os
 import sys
 from pathlib import Path
 
-APP_NAME = "AutoStrum"
+APP_NAME = "KaraStrum"
+LEGACY_APP_NAME = "AutoStrum"      # legacy name (<= 0.2.x): its folders are still used, see app_folder()
 ROOT = Path(__file__).resolve().parents[1]  # the folder with server.py / analyze.py
 
-ENV_MODE = "AUTOSTRUM_MODE"        # "installed" | "dev"
-ENV_DATA = "AUTOSTRUM_DATA"
-ENV_LIBRARY = "AUTOSTRUM_LIBRARY"
-ENV_LOCAL = "AUTOSTRUM_LOCAL"
+ENV_PREFIX = "KARASTRUM_"
+LEGACY_ENV_PREFIX = "AUTOSTRUM_"   # legacy variables, still read by getenv()
+ENV_MODE = "KARASTRUM_MODE"        # "installed" | "dev"
+ENV_DATA = "KARASTRUM_DATA"
+ENV_LIBRARY = "KARASTRUM_LIBRARY"
+ENV_LOCAL = "KARASTRUM_LOCAL"
+
+
+def getenv(name: str, default: str | None = None) -> str | None:
+    """Environment variable KARASTRUM_<X> (``name`` given with or without the prefix), else the legacy
+    AUTOSTRUM_<X> from before the rename; ``default`` when neither is set to a non-blank value."""
+    x = name[len(ENV_PREFIX):] if name.startswith(ENV_PREFIX) else name
+    for k in (ENV_PREFIX + x, LEGACY_ENV_PREFIX + x):
+        v = os.environ.get(k)
+        if v is not None and v.strip():
+            return v
+    return default
+
+
+def app_folder(parent: Path) -> Path:
+    """parent/KaraStrum - or the legacy parent/AutoStrum when only that one exists (data written before
+    the rename: library, Python environment, models and settings stay where they are, never moved)."""
+    new, legacy = Path(parent) / APP_NAME, Path(parent) / LEGACY_APP_NAME
+    return legacy if not new.exists() and legacy.exists() else new
 
 
 def _env_path(name: str) -> Path | None:
-    v = os.environ.get(name, "").strip()
+    v = (getenv(name) or "").strip()
     return Path(os.path.expandvars(os.path.expanduser(v))) if v else None
 
 
 def is_installed() -> bool:
-    """True when running from the installer (the launcher sets AUTOSTRUM_MODE=installed)."""
-    return os.environ.get(ENV_MODE, "").strip().lower() == "installed"
+    """True when running from the installer (the launcher sets KARASTRUM_MODE=installed)."""
+    return (getenv(ENV_MODE) or "").strip().lower() == "installed"
 
 
 def app_root() -> Path:
@@ -82,10 +109,10 @@ def local_dir() -> Path:
         return p
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Local") / APP_NAME
+        return app_folder(Path(base) if base else Path.home() / "AppData" / "Local")
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / APP_NAME
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / APP_NAME
+        return app_folder(Path.home() / "Library" / "Application Support")
+    return app_folder(Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"))
 
 
 def env_dir() -> Path:
@@ -120,7 +147,7 @@ def data_dir() -> Path:
     p = _env_path(ENV_DATA)
     if p:
         return p
-    return documents_dir() / APP_NAME if is_installed() else ROOT
+    return app_folder(documents_dir()) if is_installed() else ROOT
 
 
 def library_dir() -> Path:

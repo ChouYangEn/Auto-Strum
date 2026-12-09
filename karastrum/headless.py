@@ -23,7 +23,9 @@ import time
 from pathlib import Path
 from typing import Callable
 
-ENV_BROWSER = "AUTOSTRUM_BROWSER"
+from .paths import getenv
+
+ENV_BROWSER = "KARASTRUM_BROWSER"  # the legacy AUTOSTRUM_BROWSER is read too (paths.getenv)
 TIMEOUT = 90  # seconds per browser run
 
 # flags of every run: no first-run UI, no sync / updates / extensions, nothing in the background
@@ -80,7 +82,7 @@ def _candidates() -> list[Path]:
 
 def find_browser() -> Path | None:
     """Edge (preferred) or Chrome / Chromium; None when there is none (or AUTOSTRUM_BROWSER says so)."""
-    env = os.environ.get(ENV_BROWSER)
+    env = getenv(ENV_BROWSER)
     if env is not None and env.strip():
         v = env.strip().strip('"')
         if v.lower() == "none":

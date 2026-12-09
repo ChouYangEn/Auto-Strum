@@ -2060,7 +2060,7 @@ def already_running(port: int) -> bool:
         c.request("GET", "/api/library")
         r = c.getresponse()
         r.read()
-        return (r.getheader("Server") or "").startswith("AutoStrum")
+        return (r.getheader("Server") or "").startswith(("KaraStrum", "AutoStrum"))  # AutoStrum: legacy name
     except OSError:
         return False
 
@@ -2122,7 +2122,7 @@ def main(argv=None):
     srv.quiet = args.quiet
     if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\AutoStrum, its quit token
         SETUP.configure_environment()
-        CONTROL["token"] = os.environ.pop("AUTOSTRUM_CONTROL_TOKEN", None) or None
+        CONTROL["token"] = os.environ.pop("KARASTRUM_CONTROL_TOKEN", None) or None
     CONTROL["server"] = srv
     print(f"AutoStrum server: {url}  (Ctrl+C 結束)", flush=True)
     print(f"曲庫資料夾：{LIBRARY}", flush=True)

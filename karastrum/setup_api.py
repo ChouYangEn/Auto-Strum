@@ -80,7 +80,7 @@ class Cancelled(Exception):
 
 # ------------------------------------------------------------------ environment / locations
 
-ASCII_ENV = "AUTOSTRUM_ASCII_DIR"      # replaces %ProgramData% as the base of torch_home()'s ASCII folder
+ASCII_ENV = "KARASTRUM_ASCII_DIR"      # (or the legacy AUTOSTRUM_ASCII_DIR) replaces %ProgramData% as the base of torch_home()'s ASCII folder
 LOCATION_FILE = "models-location.txt"  # in local_dir(): that ASCII folder, for the uninstaller to remove
 
 
@@ -94,11 +94,11 @@ def torch_home() -> Path:
     p = paths.models_dir() / "torch"
     if os.name != "nt" or str(p).isascii():
         return p
-    base = Path(os.environ.get(ASCII_ENV) or os.environ.get("ProgramData") or "C:/ProgramData")
+    base = Path(paths.getenv(ASCII_ENV) or os.environ.get("ProgramData") or "C:/ProgramData")
     if not str(base).isascii():
         base = Path(os.environ.get("PUBLIC") or "C:/Users/Public")
     uid = hashlib.sha1(str(paths.local_dir()).lower().encode("utf-8")).hexdigest()[:12]
-    return base / "AutoStrum" / uid / "torch"
+    return paths.app_folder(base) / uid / "torch"  # the legacy base\AutoStrum while only that one exists
 
 
 def configure_environment() -> None:
@@ -369,7 +369,7 @@ def _driver_tuple(s: str) -> tuple:
 def _nvidia_smi() -> list[dict]:
     """GPUs reported by nvidia-smi ([] without an NVIDIA driver). AUTOSTRUM_FAKE_GPU=none or
     'NAME|DRIVER|VRAM_MB' replaces the real query (tests, and to check the CPU-only flow)."""
-    fake = os.environ.get("AUTOSTRUM_FAKE_GPU")
+    fake = os.environ.get("KARASTRUM_FAKE_GPU")
     if fake is not None:
         if fake.strip().lower() in ("", "none", "0"):
             return []
@@ -459,7 +459,7 @@ def vc_runtime() -> dict:
     sysdir = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32"
     missing = [d for d in VCRT_DLLS if not (sysdir / d).is_file()]
     v = _file_version(sysdir / VCRT_DLLS[0]) if VCRT_DLLS[0] not in missing else None
-    fake = (os.environ.get("AUTOSTRUM_FAKE_VCRT") or "").strip().lower()
+    fake = (os.environ.get("KARASTRUM_FAKE_VCRT") or "").strip().lower()
     if fake == "missing":
         missing, v = list(VCRT_DLLS), None
     elif fake == "old":

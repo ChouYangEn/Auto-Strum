@@ -85,6 +85,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; an upgrade replaces the program files completely (env, models and the library are elsewhere)
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\python"
+; shortcuts of the legacy name (an update from AutoStrum <= 0.2.x): replaced by the KaraStrum ones
+Type: files; Name: "{autoprograms}\AutoStrum.lnk"
+Type: files; Name: "{autodesktop}\AutoStrum.lnk"
 
 [Files]
 Source: "{#StageDir}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -109,20 +112,45 @@ Type: filesandordirs; Name: "{app}\python"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+{ Before the rename (up to 0.2.x) the program was AutoStrum (legacy name): like karastrum\paths.py,
+  KARASTRUM_<X> falls back to the legacy AUTOSTRUM_<X>, and a legacy ...\AutoStrum folder is still
+  used while there is no ...\KaraStrum folder (nothing is moved). }
+function NewOrLegacyEnv(X: String): String;
+begin
+  Result := GetEnv('KARASTRUM_' + X);
+  if Trim(Result) = '' then
+    Result := GetEnv('AUTOSTRUM_' + X); { legacy }
+end;
+
+function AppFolder(Parent: String): String;
+begin
+  Result := Parent + '\KaraStrum';
+  if (not DirExists(Result)) and DirExists(Parent + '\AutoStrum') then { legacy }
+    Result := Parent + '\AutoStrum'; { legacy }
+end;
+
+function IsAppFolderName(D: String): Boolean;
+var
+  N: String;
+begin
+  N := ExtractFileName(RemoveBackslashUnlessRoot(D));
+  Result := (CompareText(N, 'KaraStrum') = 0) or (CompareText(N, 'AutoStrum') = 0); { legacy }
+end;
+
 function LocalDir(): String;
 begin
-  Result := GetEnv('AUTOSTRUM_LOCAL');
+  Result := NewOrLegacyEnv('LOCAL');
   if Result = '' then
-    Result := ExpandConstant('{localappdata}\AutoStrum');
+    Result := AppFolder(ExpandConstant('{localappdata}'));
 end;
 
 function DefaultLibraryDir(): String;
 begin
-  Result := GetEnv('AUTOSTRUM_LIBRARY');
+  Result := NewOrLegacyEnv('LIBRARY');
   if Result = '' then begin
-    Result := GetEnv('AUTOSTRUM_DATA');
+    Result := NewOrLegacyEnv('DATA');
     if Result = '' then
-      Result := ExpandConstant('{userdocs}\AutoStrum');
+      Result := AppFolder(ExpandConstant('{userdocs}'));
     Result := Result + '\library';
   end;
 end;
@@ -177,7 +205,7 @@ begin
   if LoadStringFromFile(D + '\models-location.txt', S) then begin
     P := Trim(String(S));
     if (P <> '') and (Length(ExtractFileName(P)) = 12) and
-       (CompareText(ExtractFileName(ExtractFileDir(P)), 'AutoStrum') = 0) then begin
+       IsAppFolderName(ExtractFileDir(P)) then begin
       RemoveTree(P);
       RemoveDir(ExtractFileDir(P));
     end;
@@ -191,8 +219,8 @@ var
 begin
   D := LocalDir();
   { AUTOSTRUM_LOCAL pointing at some other folder (e.g. D:\): leave it alone }
-  if CompareText(ExtractFileName(RemoveBackslashUnlessRoot(D)), 'AutoStrum') <> 0 then begin
-    Log('not removing ' + D + ': the folder is not named AutoStrum');
+  if not IsAppFolderName(D) then begin
+    Log('not removing ' + D + ': the folder is not named KaraStrum (or the legacy AutoStrum)');
     exit;
   end;
   DeleteAsciiModels(D);

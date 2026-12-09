@@ -9,7 +9,7 @@ beats.py), `ts` the time signature. The result has exactly one BarStrums per bar
 every bar it carries
   - `events`: the strokes found (time, slot, direction, kind, confidence), written to
     timeline bars[i].strum (the player's experimental "actual strokes" mode), and
-  - per-slot probabilities `hit` / `down` / `mute` on the bar's grid (karastrum.grid), which
+  - per-slot probabilities `hit` / `down` / `mute` on the bar's grid (autostrum.grid), which
     strum_pattern.summarize_sections() averages into each section's representative pattern.
     They are cached in strums.json but not written to the timeline.
 

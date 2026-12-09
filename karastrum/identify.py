@@ -26,6 +26,8 @@ import urllib.request
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .paths import getenv  # KARASTRUM_<X>, else the legacy AUTOSTRUM_<X>
+
 YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_QUERY = 120
 ACOUSTID_URL = "https://api.acoustid.org/v2/lookup"
@@ -52,10 +54,10 @@ def build_query(title: str | None, artist: str | None) -> str:
 # ------------------------------------------------------------------ AcoustID (optional)
 def acoustid_config() -> tuple[str | None, str | None]:
     """(api key, fpcalc path) when the optional AcoustID lookup is set up, else (None, None)."""
-    key = (os.environ.get("AUTOSTRUM_ACOUSTID_KEY") or "").strip()
+    key = (getenv("KARASTRUM_ACOUSTID_KEY") or "").strip()
     if not key or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", key):
         return None, None
-    fp = (os.environ.get("AUTOSTRUM_FPCALC") or "").strip() or shutil.which("fpcalc")
+    fp = (getenv("KARASTRUM_FPCALC") or "").strip() or shutil.which("fpcalc")
     if not fp or not Path(fp).is_file():
         return None, None
     return key, fp
