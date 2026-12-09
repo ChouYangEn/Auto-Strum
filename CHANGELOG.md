@@ -36,7 +36,7 @@
   自我檢查加 import swift_f0、主旋律／樂譜模組、SwiftF0 正弦波實跑、vendor 完整性（torchfcpe 沒裝列「略過」）；冒煙測試 `-Full` 另跑開刷法的分析與主旋律譜 PDF／MusicXML 匯出
 - `tools/prepare_lyrics.py --asr-model large-v3|medium`（預設不變）；安裝版「整理歌詞」與「分析」都用設定頁選的 Whisper 大小，無顯卡機器不再多抓 large-v3
 - 曲庫卡片、工作區標題列與歌譜頁曲庫清單顯示 YouTube 縮圖（下載時存 `library/<slug>/thumb.jpg`，同一首歌的不同版本一眼能分；舊歌在工作區點 ♪ 補抓）；`/api/library`、`/api/song` 的 `thumb`；`tests/thumb_test.py`
-- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/autostrum-intro.html`
+- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/karastrum-intro.html`
 - `.mst` 匯入（`autostrum/mst_import.py`）：`parse_mst` 讀 MuSheefect v1／v2 與自家匯出的 `.mst`（header、段落屬性、小節線、和弦歌詞行、可省略和弦 `[(G)]`、`N.C.`、`xN`、`>>`、跨行 `|: :|` 與房號、`capo-mode: raise`），回傳逐拍和弦、歌詞（字位置與和弦）、段落順序、速度、Capo；
   `clean_reference` 認得 `.mst` 就轉給它，所以工作區貼上參考解答、`tools/answer_clean.py` 與準確度比對都能直接用 MuSheefect 的和弦譜。測試 `tests/mst_unit.py`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；

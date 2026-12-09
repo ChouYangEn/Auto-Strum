@@ -6,7 +6,7 @@
 
 > **貼上 YouTube 連結和歌詞，一鍵產出卡拉OK歌詞＋吉他和弦＋刷法。全部在你的電腦上跑：免費、0 AI token 費用、歌曲不上傳。**
 
-**看圖文介紹與使用步驟：[KaraStrum 專案介紹](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)**（離線版：[docs/artifact/autostrum-intro.html](docs/artifact/autostrum-intro.html)，下載後用瀏覽器直接開）
+**看圖文介紹與使用步驟：[KaraStrum 專案介紹](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)**（離線版：[docs/artifact/karastrum-intro.html](docs/artifact/karastrum-intro.html)，下載後用瀏覽器直接開）
 
 [![KaraStrum 專案介紹頁：播放器示意圖，逐字變色歌詞、刷法列、目前和弦與下一個和弦](docs/artifact/preview.png)](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)
 
