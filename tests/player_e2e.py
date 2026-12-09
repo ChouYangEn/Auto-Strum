@@ -551,7 +551,6 @@ try:
         # D-09 / D-10 / D-11
         si = next(i for i, ix in enumerate(sb) if ix)
         bi = sb[si][0]
-        m0 = js("return buildMst()")
         at(bar_t(bi))
         js("document.querySelector('#strumEdit').click()")
         d = js("return [document.querySelector('#strumDlg').open, document.querySelector('#sdSec').value]")
@@ -586,7 +585,9 @@ try:
         gone = js("return arguments[0].map(j => TL.sections[j].strum_user ?? null)", targets)
         check(f"D-10 {tg} 還原自動 removes the override from every target; the section shows the analysis result again",
               gone == [None] * len(targets) and chip_word(r0) in (s3["chip"] or "") and s3["pat"] == f"刷法 {r0['pattern']}", f"{gone} {s3['chip']} {s3['pat']}")
-        check(f"D-11 {tg} .mst ignores section overrides", m0 == m1 and f"strum: {default}\n" in m1)
+        want_attr = p != default and len(p) in (2 * ts_, 4 * ts_)   # .mst v2: @strum= on the edited section(s), header unchanged
+        check(f"D-11 {tg} .mst: header strum unchanged, the edited section gets @strum= (when it is a valid {ts_}/4 pattern)",
+              f"strum: {default}\n" in m1 and (f" @strum={p}" in m1) == want_attr, p)
         # D-12 (390x844)
         load(path, fresh=True, clear=True)
         viewport(390, 844, mobile=True)
@@ -838,7 +839,9 @@ try:
         m_before = js("return buildMst()")
         js("setUserStrum([arguments[0]], {pattern: 'D-D-DUDU', grid: 8})", SEC["Verse"])
         m_after = js("return buildMst()")
-        check("P-22 .mst export ignores section overrides", m_before == m_after and f"strum: {js('return S.pattern')}\n" in m_after)
+        pat_ = js("return S.pattern")
+        check("P-22 .mst export: header strum unchanged, Verse gets @strum=D-D-DUDU", f"strum: {pat_}\n" in m_after
+              and (" @strum=D-D-DUDU" in m_after) == (pat_ != "D-D-DUDU"))
         # P-29
         load(tl_path, fresh=True, clear=True)
         mode_btn("bars")

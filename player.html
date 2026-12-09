@@ -1226,28 +1226,30 @@ $("#lvSave").onclick = async () => { $("#lvSave").disabled = true;
   const ok = await saveToLibrary(); $("#lvSave").disabled = false; $("#leaveDlg").close();
   if(ok && leaveTo) location.href = leaveTo; };
 $("#saveLib").onclick = () => saveToLibrary();
-function chordEventsForMst(bars, n, key){
+/* ---- chord placement: the same chordEvents / buildSheet as show.html (port of autostrum/sheet.py place_chords) ---- */
+function chordEvents(bars){
   const ev = []; let last = null;
-  bars.forEach(b => (b.chord_changes || [{at_beat:0, chord:b.chord}]).forEach(c => {
-    const t = b.beats[Math.min(c.at_beat|0, b.beats.length-1)];
-    if(!parseChord(c.chord)){ last = null; return; }
-    const name = transposeChord(c.chord, n, key);
-    if(name !== last){ ev.push([t, name]); last = name; }
-  }));
+  for(const b of bars){
+    const chs = (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat:0, chord: b.chord ?? "N"}];
+    for(const ch of chs){
+      const ab = Math.min((ch.at_beat || 0) | 0, b.beats.length - 1), t = b.beats[ab], c = ch.chord;
+      if(c == null || c === "" || c === "N"){ last = null; continue; }
+      if(c !== last){ ev.push([t, c]); last = c; }
+    }
+  }
   return ev;
 }
-/* JS port of autostrum/export.py build_mst. With a capo the chords are the shapes and key: the shape key
-   (= Voicing(mode="shape") / transform_timeline); the real key is key + capo. */
-function buildMst(){
-  const ts = TL.time_signature || 4, beat = 60 / Math.max(30, TL.tempo || 90), tol = 0.6 * beat, barLen = beat * ts;
-  const head = [`title: ${TL.title || ""}`, `key: ${S.capo ? shapeKey() : curKey()}`, `time: ${ts}/4`, `tempo: ${Math.round(TL.tempo || 90)}`,
-    `capo: ${S.capo}`, `strum: ${S.pattern}`, ""];
-  const lines = TL.lyrics.filter(l => l.words.length), events = chordEventsForMst(curBars(), S.transpose - S.capo, shapeKey());   // 簡化和弦: the sheet you practised
-  const inline = lines.map(() => []), pre = lines.map(() => []), post = [];
-  const gaps = new Map();
+/* Returns {lines, groups}. groups mirror exactly where build_mst writes a heading:
+   {kind:"inst", label, chords:[[c,t]...]}  Intro / Interlude / Outro chord-only lines
+   {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t]]}], tail:[[c,t]], start, end}]} */
+function buildSheet(tl){
+  const ts = tl.time_signature || 4, beat = 60 / Math.max(30, Number(tl.tempo ?? 90)), tol = 0.6 * beat, barLen = beat * ts;
+  const lines = (tl.lyrics || []).filter(l => l.words && l.words.length);
+  const events = chordEvents(tl.bars || []);
+  const inline = lines.map(() => []), pre = lines.map(() => []), post = [], gaps = new Map();
   for(const [t, c] of events){
     const i = lines.findIndex(l => l.words[0].start - tol <= t && t <= l.words[l.words.length-1].end + tol);
-    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c]); continue; }
+    if(i >= 0){ const w = lines[i].words; let k = w.findIndex(x => x.start >= t - tol); if(k < 0) k = w.length; inline[i].push([k, c, t]); continue; }
     let g = lines.findIndex(l => l.words[0].start > t); if(g < 0) g = lines.length;
     if(!gaps.has(g)) gaps.set(g, []); gaps.get(g).push([t, c]);
   }
@@ -1255,24 +1257,164 @@ function buildMst(){
     const ns = g < lines.length ? lines[g].words[0].start : null;
     const pe = g > 0 ? lines[g-1].words[lines[g-1].words.length-1].end : null;
     const hasStart = g < lines.length ? inline[g].some(([k]) => k === 0) : true;
-    if(ns != null && !hasStart && ns - evs[evs.length-1][0] <= barLen + tol){ inline[g].unshift([0, evs[evs.length-1][1]]); evs = evs.slice(0, -1); }
+    if(ns != null && !hasStart && ns - evs[evs.length-1][0] <= barLen + tol){
+      const [t, c] = evs[evs.length-1]; inline[g].unshift([0, c, t]); evs = evs.slice(0, -1);
+    }
     for(const [t, c] of evs){
-      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c]);
-      else if(g < lines.length) pre[g].push(c); else post.push(c);
+      if(pe != null && t - pe <= barLen) inline[g-1].push([lines[g-1].words.length, c, t]);
+      else if(g < lines.length) pre[g].push([c, t]); else post.push([c, t]);
     }
   }
-  const chordLine = cs => { const r = []; for(let k = 0; k < cs.length; k += 8) r.push(cs.slice(k, k+8).map(c => `[${c}]`).join(" ")); return r; };
-  const body = []; let section = null;
+  // display labels: numbered runs of the same section name (like compute_sections)
+  const runLabel = []; { const seen = {}; let prev; lines.forEach((ln, i) => { const n = ln.section || "Song";
+    if(n !== prev){ seen[n] = (seen[n] || 0) + 1; prev = n; } runLabel[i] = seen[n] > 1 ? `${n} ${seen[n]}` : n; }); }
+  const groups = []; let section = null, cur = null, nInter = 0;
   lines.forEach((ln, i) => {
-    if(pre[i].length){ body.push(i === 0 ? "[Intro]" : "[Interlude]"); body.push(...chordLine(pre[i])); section = null; }
-    if(ln.section && ln.section !== section){ if(body.length && body[body.length-1] !== "") body.push(""); body.push(`[${ln.section}]`); section = ln.section; }
-    const ins = {}; inline[i].forEach(([k, c]) => (ins[k] = ins[k] || []).push(c));
-    let s = ""; ln.words.forEach((x, j) => { (ins[j] || []).forEach(c => s += `[${c}]`); s += x.text; });
-    if(ins[ln.words.length]) s += " " + ins[ln.words.length].map(c => `[${c}]`).join("");
-    body.push(s);
+    if(pre[i].length){
+      const label = i === 0 ? "Intro" : (++nInter > 1 ? `Interlude ${nInter}` : "Interlude");
+      groups.push({kind:"inst", label, mst: i === 0 ? "Intro" : "Interlude", chords: pre[i]}); section = null; cur = null;
+    }
+    const sec = ln.section || null, header = !!sec && sec !== section;
+    if(header || !cur){ cur = {kind:"lyr", name: sec, header, label: sec ? runLabel[i] : "", rows: []}; groups.push(cur); if(header) section = sec; }
+    const ins = {}; inline[i].forEach(([k, c, t]) => (ins[k] = ins[k] || []).push([c, t]));
+    cur.rows.push({li: i, unc: !!ln.uncertain, text: ln.words.map(w => w.text).join(""),
+      tokens: ln.words.map((w, j) => ({text: w.text, start: w.start, end: w.end, unc: !!w.uncertain, chords: ins[j] || []})),
+      tail: ins[ln.words.length] || [], start: ln.words[0].start, end: ln.words[ln.words.length-1].end});
   });
-  if(post.length) body.push("", "[Outro]", ...chordLine(post));
-  return head.concat(body).join("\n") + "\n";
+  if(post.length) groups.push({kind:"inst", label: lines.length ? "Outro" : "Chords", mst: "Outro", chords: post});
+  return {lines, groups};
+}
+/* ==== mst ==== .mst v2 text (MuSheefect): line-for-line port of autostrum/sheet.py mst_header / mst_body
+   (same code in player.html and show.html; the e2e tests compare it with Python build_mst; docs/export.md) */
+const MST_BARS_PER_LINE = 4;
+const mstSafe = t => String(t ?? "").replace(/[\[\]]/g, "").replace(/\|/g, "｜").replace(/(^|\s)#/g, "$1＃");
+const mstLine = t => String(t ?? "").replace(/[\r\n]+/g, " ").replace(/(^|\s)#/g, "$1＃");
+function mstName(n){ const s = mstLine(mstSafe(n)).replace(/@/g, "＠").trim().replace(/(\s)[xX×](\s*[0-9]+)$/, "$1ｘ$2"); return s || "Song"; }
+function mstRow(s){   // a lyric row MuSheefect reads as a chord-lyric line
+  if(/^\s*\[[^\[\]]*\]\s*$/.test(s)) return "| " + s.trim() + " |";
+  return s.replace(/^(\s*[A-Za-z_][\p{L}\p{N}_-]*\s*):/u, "$1：").replace(/^(\s*)>>/, "$1＞＞");
+}
+const mstChord = c => (c == null || c === "" || c === "N") ? "N.C." : String(c);
+function beatChords(bars){   // the chord sounding on every beat ("N" = none), carried over bar lines
+  const out = []; let cur = "N";
+  for(const b of bars){
+    const n = b.beats.length, at = new Map();
+    for(const ch of (b.chord_changes && b.chord_changes.length) ? b.chord_changes : [{at_beat: 0, chord: b.chord ?? "N"}]){
+      const k = Math.min((ch.at_beat || 0) | 0, n - 1); if(!at.has(k)) at.set(k, []); at.get(k).push(ch.chord);
+    }
+    const row = [];
+    for(let k = 0; k < n; k++){ for(const c of at.get(k) || []) cur = (c == null || c === "" || c === "N") ? "N" : c; row.push(cur); }
+    out.push(row);
+  }
+  return out;
+}
+function barCell(seq){   // the fewest equal slots that keep every change on its beat
+  const n = seq.length;
+  for(let d = 1; d <= n; d++){
+    if(n % d) continue;
+    const part = n / d;
+    if(seq.every((c, i) => c === seq[i - i % part])) return Array.from({length: d}, (_, j) => `[${mstChord(seq[j * part])}]`).join(" ");
+  }
+  return seq.map(c => `[${mstChord(c)}]`).join(" ");
+}
+function mstBarRows(chords, bars, grid, leadNc){   // a chord-only group as | [C] | [G] [D] | bar lines (= sheet.mst_bar_rows)
+  const t0 = chords[0][1], t1 = chords[chords.length - 1][1]; let p0 = null, p1 = null;
+  bars.forEach((b, bi) => b.beats.forEach((t, k) => { if(p0 === null && t === t0) p0 = [bi, k]; if(p1 === null && t === t1) p1 = [bi, k]; }));
+  let cells;
+  if(p0 === null || p1 === null || p1[0] < p0[0] || (p1[0] === p0[0] && p1[1] < p0[1])){
+    cells = chords.map(([c]) => `[${mstChord(c)}]`); if(leadNc) cells.unshift("[N.C.]");
+  } else {
+    cells = [];
+    for(let bi = p0[0]; bi <= p1[0]; bi++){
+      const raw = grid[bi], seq = raw.slice();
+      if(bi === p0[0]) for(let k = 0; k < p0[1]; k++) seq[k] = leadNc ? "N" : raw[p0[1] - 1];
+      if(bi === p1[0]) for(let k = p1[1] + 1; k < seq.length; k++) seq[k] = seq[k - 1];
+      cells.push(barCell(seq));
+    }
+    if(leadNc && p0[1] === 0) cells.unshift("[N.C.]");
+  }
+  const rows = [];
+  for(let k = 0; k < cells.length; k += MST_BARS_PER_LINE) rows.push("| " + cells.slice(k, k + MST_BARS_PER_LINE).join(" | ") + " |");
+  return rows;
+}
+function mstSecStrum(sec){   // the pattern a section plays when it is not the song default (strum_user > strum auto)
+  let u = sec.strum_user; if(typeof u === "string") u = {pattern: u};
+  if(isPlain(u) && u.pattern) return String(u.pattern);
+  const st = sec.strum;
+  return isPlain(st) && st.source === "auto" ? String(st.pattern || "") : null;
+}
+function mstGroupSection(tl, g){   // = sheet.group_section (the rule of sheetStrum on show.html)
+  const secs = Array.isArray(tl.sections) ? tl.sections : [];
+  const t = g.kind === "inst" ? g.chords[0][1] : g.rows[0].start;
+  let i = secs.findIndex(s => secOk(s) && s.start <= t && t < s.end);
+  if(i < 0) return null;
+  const name = g.kind === "inst" ? g.mst : g.name, bar = 60 / Math.max(30, Number(tl.tempo ?? 90)) * Math.max(1, Math.round(Number(tl.time_signature) || 4));
+  if(name != null && secs[i].name !== name){
+    if(secOk(secs[i + 1]) && secs[i + 1].name === name && secs[i + 1].start - t <= bar) i++;
+    else if(secOk(secs[i - 1]) && secs[i - 1].name === name && t - secs[i].start <= bar) i--;
+  }
+  return secs[i];
+}
+function mstSecTempo(bars, sec){
+  const bpms = bars.filter(b => finite(b.bpm) && !b.pickup && finite(b.start) && sec.start <= b.start && b.start < sec.end).map(b => b.bpm).sort((x, y) => x - y);
+  return bpms.length ? Math.round(bpms[Math.floor(bpms.length / 2)]) : null;
+}
+function mstHeader(tl, strum){
+  const ts = tl.time_signature, capo = tl.capo ?? 0;
+  const head = ["mst: 2", `title: ${mstLine(tl.title || "")}`, `key: ${mstLine(tl.key || "")}`, `time: ${finite(ts) && ts >= 1 ? Math.round(ts) : 4}/4`,
+    `tempo: ${Math.round(tl.tempo || 90)}`, `capo: ${capo}`];
+  if(tl.capo_mode === "raise" && finite(capo) && capo > 0) head.push("capo-mode: raise");
+  head.push(`strum: ${mstLine(strum)}`);
+  const sa = tl.strum_analysis, sw = isPlain(sa) && finite(sa.swing) ? Math.min(Math.max(sa.swing, 0.5), 0.75) : 0.5;
+  if(sw !== 0.5) head.push(`swing: ${sw}`);
+  for(const k of ["id", "source"]){ const v = tl[k]; if(typeof v === "string" && v.trim()) head.push(`${k}: ${mstLine(v.trim())}`); }
+  return head.concat([""]);
+}
+function mstBody(groups, tl, strum){
+  const bars = tl.bars || [], grid = beatChords(bars), flat = [];
+  bars.forEach((b, bi) => b.beats.forEach((t, k) => flat.push([t, grid[bi][k]])));
+  const headTempo = Math.round(tl.tempo || 90), ts = tl.time_signature || 4, used = new Set(), body = [];
+  let lastC = null, lastT = null;   // the last chord written so far (an optional [(X)] too) and the time of the last real one
+  const unique = name => { let k = 2, out = name; while(used.has(out)){ out = /[0-9]$/.test(name) ? `${name} (${k})` : `${name} ${k}`; k++; } return out; };
+  const sounding = t => { let cur = "N"; for(const [bt, c] of flat){ if(bt > t) break; cur = c; } return cur; };
+  const ncGap = (c, t) => c === lastC && flat.some(([bt, bc]) => bc === "N" && bt < t && (lastT === null || bt > lastT));
+  const put = (c, t) => { const out = (ncGap(c, t) ? "[N.C.]" : "") + `[${c}]`; lastC = c; lastT = t; return out; };
+  for(const g of groups){
+    const name = unique(mstName(g.kind === "inst" ? g.label : g.name)); used.add(name);
+    let attrs = "";
+    const sec = mstGroupSection(tl, g);
+    if(sec){
+      const p = mstSecStrum(sec);
+      if(p && p !== strum && /^[DUBX-]+$/.test(p) && (p.length === 2 * ts || p.length === 4 * ts)) attrs += ` @strum=${p}`;
+      const st = mstSecTempo(bars, sec);
+      if(st != null && Math.abs(st - headTempo) * 20 >= headTempo) attrs += ` @tempo=${st}`;
+    }
+    if(body.length) body.push("");
+    body.push(`[${name}${attrs}]`);
+    if(g.kind === "inst"){ body.push(...mstBarRows(g.chords, bars, grid, ncGap(...g.chords[0]))); [lastC, lastT] = g.chords[g.chords.length - 1]; continue; }
+    for(const r of g.rows){
+      let s = "", has = false;
+      for(const tk of r.tokens){ for(const [c, t] of tk.chords){ s += put(c, t); has = true; } s += mstSafe(tk.text); }
+      if(r.tail.length){ s += " " + r.tail.map(([c, t]) => put(c, t)).join(""); has = true; }
+      if(!has){ lastC = sounding(lastT === null ? r.start : Math.max(r.start, lastT)); s = `[(${mstChord(lastC)})]` + s; }
+      body.push(mstRow(s));
+    }
+  }
+  return body;
+}
+/* tl: the timeline as written (chords already transposed; capo_mode "raise" when they are capo shapes); sheet = buildSheet(tl) */
+function mstText(tl, sheet, strum){ return mstHeader(tl, strum).concat(mstBody(sheet.groups, tl, strum)).join("\n") + "\n"; }
+/* ==== end mst ==== */
+/* .mst of the sheet you practise (= Python transform_timeline + build_mst, docs/export.md): with a capo the chords are
+   the shapes, key: the shape key and capo-mode: raise (the real key is key + capo); 簡化和弦 writes the simplified bars */
+function buildMst(){
+  const n = S.transpose - S.capo, k = shapeKey();
+  const m = c => (c == null || c === "" || c === "N") ? c : parseChord(c) ? transposeChord(c, n, k) : "N";
+  const bars = curBars().map(b => { const x = Object.assign({}, b); if("chord" in x) x.chord = m(x.chord);
+    if(x.chord_changes && x.chord_changes.length) x.chord_changes = x.chord_changes.map(ch => Object.assign({}, ch, {chord: m(ch.chord)})); return x; });
+  const tl = Object.assign({}, TL, {bars, key: S.capo ? shapeKey() : curKey(), capo: S.capo});
+  if(S.capo) tl.capo_mode = "raise"; else delete tl.capo_mode;
+  return mstText(tl, buildSheet(tl), S.pattern);
 }
 const stemName = () => jsonName.replace(/\.timeline\.json$|\.json$/i, "");
 

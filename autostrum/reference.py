@@ -5,6 +5,9 @@ Accepted inputs (auto-detected):
     beat, bar length from the container class "barlength-N".
   * Plain bar text:  "| Bb | Bb | Cm7 F | Bb |"  (one cell per bar; several chords in a cell
     split the bar evenly; "." or "%" repeats the previous chord). Lines / blank lines ignored.
+  * A .mst chord sheet (MuSheefect v1 / v2, AutoStrum's own export): a ``title:`` / ``key:`` /
+    ``mst:`` line or ``[G]字`` chord-lyric lines -> autostrum.mst_import.parse_mst (which also
+    returns the lyrics, section order, tempo and capo of the sheet).
 
 Output (JSON-serialisable dict):
   {"source", "beats_per_bar", "key", "beats": [chord per beat], "bars": [[chord per beat], ...],
@@ -58,6 +61,11 @@ def _from_bar_text(raw: str, bpb: int = 4):
 
 def clean_reference(raw: str, beats_per_bar: int | None = None) -> dict:
     raw = raw.strip()
+    if "data-handle" not in raw:
+        from .mst_import import looks_like_mst, parse_mst
+
+        if looks_like_mst(raw):
+            return parse_mst(raw, beats_per_bar)
     if "data-handle" in raw:
         labels, bpb, source = _from_grid_html(raw)
     else:
@@ -65,7 +73,7 @@ def clean_reference(raw: str, beats_per_bar: int | None = None) -> dict:
     if beats_per_bar:
         bpb = beats_per_bar
     if not labels:
-        raise ValueError("看不出任何和弦（支援 Chordify 和弦格 HTML 或 | C | G | 小節文字）")
+        raise ValueError("看不出任何和弦（支援 Chordify 和弦格 HTML、| C | G | 小節文字或 .mst 和弦譜）")
     norm = [normalize_label(l) for l in labels]
     key = estimate_key([(c, 1.0) for c in norm])
     norm = [respell(c, key) if c != "N" else "N" for c in norm]

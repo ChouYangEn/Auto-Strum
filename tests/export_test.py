@@ -5,9 +5,9 @@
 DIR: folders with analysis outputs (<stem>.timeline.json next to the .mst / .lrc / .ass that
 analyze.py wrote, e.g. tests/out, tests/out_en, library/<slug>); default: tests/out*, library/*.
 Checks:
-  - build_mst output unchanged: the refactored version (sheet.place_chords) against a frozen copy of
-    the pre-refactor code on every timeline found + 400 random timelines, and against the files
-    analyze.py wrote; build_lrc / build_ass against those files too
+  - chord placement unchanged: sheet.place_chords written in the pre-v2 .mst layout against a frozen copy
+    of the pre-refactor build_mst on every timeline found + 400 random timelines; build_mst / build_lrc /
+    build_ass against the files analyze.py wrote (.mst only when it is v2; the v2 rules: tests/mst_unit.py)
   - sheet: chord / key transposition, Voicing, transform_timeline, place_chords invariants, lyric blocks
   - registry: discovery, option schema + validation, describe(), presets, file names, Content-Disposition
   - every core format (mst, mp3, txt, lrc, ass, timeline) incl. availability on unanalysed songs
@@ -148,6 +148,31 @@ def legacy_build_mst(tl: dict) -> str:
     return "\n".join(head + body) + "\n"
 
 
+def v1_mst(tl: dict) -> str:
+    """The pre-v2 .mst layout (header + [Intro] chord rows / lyric rows) from sheet.place_chords: what
+    build_mst wrote before the MuSheefect v2 format, kept to check that chord placement did not change."""
+    ts = tl.get("time_signature", 4)
+    head = [f"title: {tl.get('title', '')}", f"key: {tl.get('key', '')}", f"time: {ts}/4",
+            f"tempo: {int(round(tl.get('tempo', 90)))}", f"capo: {tl.get('capo', 0)}",
+            f"strum: {tl.get('strum', 'D-DU-UDU')}", ""]
+    body = []
+    for g in sheet.place_chords(tl)["groups"]:
+        if g["kind"] == "inst":
+            body += ["", "[Outro]"] if g["mst"] == "Outro" else [f"[{g['mst']}]"]
+            body += [" ".join(f"[{c}]" for c, _ in row) for row in sheet.chord_rows(g["chords"])]
+            continue
+        if g["header"]:
+            if body and body[-1] != "":
+                body.append("")
+            body.append(f"[{g['name']}]")
+        for r in g["rows"]:
+            s = "".join("".join(f"[{c}]" for c, _ in tk["chords"]) + tk["text"] for tk in r["tokens"])
+            if r["tail"]:
+                s += " " + "".join(f"[{c}]" for c, _ in r["tail"])
+            body.append(s)
+    return "\n".join(head + body) + "\n"
+
+
 # ------------------------------------------------------------------ synthetic timelines
 CHORDS = ["C", "G", "Am", "F", "D", "Em", "G/B", "D/F#", "A7", "Bm7", "Csus4", "Dsus2", "Fmaj7", "E", "Bb", "N", "N"]
 SEC_NAMES = ["Verse", "Chorus", "Bridge", None, "Verse", "Chorus"]
@@ -204,18 +229,19 @@ def sec_build_mst_unchanged(dirs):
     files = found_timelines(dirs)
     for p in files:
         tl = json.loads(p.read_text(encoding="utf-8"))
-        new = build_mst(tl)
-        check(f"build_mst == pre-refactor: {p.parent.name}/{p.name}", new == legacy_build_mst(tl))
+        check(f"chord placement == pre-refactor: {p.parent.name}/{p.name}", v1_mst(tl) == legacy_build_mst(tl))
         stem = p.name[: -len(".timeline.json")]
         for ext, fn in ((".mst", build_mst), (".lrc", build_lrc), (".ass", build_ass)):
             f = p.with_name(stem + ext)
             # only files written by the same analysis run (a later hand-edited timeline would differ)
-            if f.exists() and abs(f.stat().st_mtime - p.stat().st_mtime) < 120:
+            # (a .mst from before the v2 format is the old layout: skipped)
+            if f.exists() and abs(f.stat().st_mtime - p.stat().st_mtime) < 120 \
+                    and (ext != ".mst" or f.read_text(encoding="utf-8-sig").startswith("mst: 2\n")):
                 check(f"{ext} == file analyze.py wrote: {p.parent.name}/{f.name}",
                       fn(tl) == f.read_text(encoding="utf-8-sig"))
     print(f"  {len(files)} real timelines")
-    bad = [s for s in range(400) if build_mst(random_timeline(s)) != legacy_build_mst(random_timeline(s))]
-    check("build_mst == pre-refactor on 400 random timelines", not bad, f"seeds {bad[:5]}")
+    bad = [s for s in range(400) if v1_mst(random_timeline(s)) != legacy_build_mst(random_timeline(s))]
+    check("chord placement == pre-refactor on 400 random timelines", not bad, f"seeds {bad[:5]}")
     tmp = Path(tempfile.mkdtemp(prefix="autostrum_exp_"))
     try:
         seed = 7
@@ -403,7 +429,8 @@ def sec_formats(lib: Path):
     tl = song.timeline()
     P = lambda fid, **o: X.produce(X.get(fid), song, X.parse_options(X.get(fid), song, o))  # noqa: E731
     out = P("mst")
-    check("mst default == build_mst(timeline) (== what analyze.py writes)", out.data.decode("utf-8") == build_mst(tl) == legacy_build_mst(tl))
+    check("mst default == build_mst(timeline) (== what analyze.py writes)", out.data.decode("utf-8") == build_mst(tl)
+          and v1_mst(tl) == legacy_build_mst(tl))
     check("mst: mime + filename", out.mime.startswith("text/plain") and out.filename.endswith(".mst"))
     up = P("mst", transpose="2").data.decode()
     check("mst +2: key header transposed", f"key: {sheet.transpose_key(tl['key'] or 'C', 2)}" in up and "capo: 0" in up)
@@ -832,7 +859,7 @@ def sec_score(lib: Path):
 
 # one line per section; export tracks append theirs
 SECTIONS = [
-    ("build_mst unchanged", lambda ctx: sec_build_mst_unchanged(ctx["dirs"])),
+    ("chord placement unchanged", lambda ctx: sec_build_mst_unchanged(ctx["dirs"])),
     ("sheet", lambda ctx: sec_sheet()),
     ("registry", lambda ctx: sec_registry(ctx["lib"])),
     ("core formats", lambda ctx: sec_formats(ctx["lib"])),

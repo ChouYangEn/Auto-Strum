@@ -1,4 +1,4 @@
-"""Output files of an analysis: timeline.json, LRC (enhanced), ASS (\\kf karaoke) and Mustisheet .mst.
+"""Output files of an analysis: timeline.json, LRC (enhanced), ASS (\\kf karaoke) and MuSheefect .mst (v2).
 
 ``build_*`` return the text (the export page generates files on the fly from them, see
 autostrum/exporters/); ``write_*`` write the same text to a file (analyze.py). Chord placement
@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .sheet import chord_events, mst_body, place_chords  # noqa: F401  (chord_events: public API)
+from .sheet import chord_events, mst_body, mst_header, place_chords  # noqa: F401  (chord_events: public API)
 
 DEFAULT_STRUM = "D-DU-UDU"
 
@@ -141,19 +141,11 @@ def write_ass(path: Path, tl: dict, font="Microsoft JhengHei"):
 
 
 def build_mst(tl: dict) -> str:
-    """Mustisheet text: header + lyrics with [Chord] before the syllable it is played on.
-    The reference for player.html buildMst / show.html sheetMst (the e2e tests compare them)."""
-    ts = tl.get("time_signature", 4)
-    head = [
-        f"title: {tl.get('title', '')}",
-        f"key: {tl.get('key', '')}",
-        f"time: {ts}/4",
-        f"tempo: {int(round(tl.get('tempo', 90)))}",
-        f"capo: {tl.get('capo', 0)}",
-        f"strum: {tl.get('strum', DEFAULT_STRUM)}",
-        "",
-    ]
-    return "\n".join(head + mst_body(place_chords(tl)["groups"])) + "\n"
+    """MuSheefect .mst v2 text: header + one section per sheet group, lyric rows with [Chord] before the
+    syllable it is played on, chord-only groups as bar lines (rules: sheet.mst_body, docs/export.md).
+    The reference for player.html / show.html mstText (the e2e tests compare them)."""
+    strum = tl.get("strum", DEFAULT_STRUM)
+    return "\n".join(mst_header(tl, strum) + mst_body(place_chords(tl)["groups"], tl, strum)) + "\n"
 
 
 def write_mst(path: Path, tl: dict):

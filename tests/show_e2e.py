@@ -169,8 +169,19 @@ try:
             body.append(f"[{g['name']}]")
         body += g["rows"]
     py = build_mst(TL)
-    py_body = py.split("\n")[7:-1]
-    check("DOM chord placement == build_mst body", body == py_body,
+    py_body = []   # sheet.place_chords in the same layout (the .mst itself is v2 now: bar lines, numbered sections)
+    for g in place_chords(TL)["groups"]:
+        if g["kind"] == "inst":
+            py_body += (["", "[Outro]"] if g["mst"] == "Outro" else [f"[{g['mst']}]"])
+            py_body += [" ".join(f"[{c}]" for c, _ in g["chords"][k:k + 8]) for k in range(0, len(g["chords"]), 8)]
+            continue
+        if g["header"]:
+            if py_body and py_body[-1] != "":
+                py_body.append("")
+            py_body.append(f"[{g['name']}]")
+        py_body += ["".join("".join(f"[{c}]" for c, _ in tk["chords"]) + tk["text"] for tk in r["tokens"])
+                    + (" " + "".join(f"[{c}]" for c, _ in r["tail"]) if r["tail"] else "") for r in g["rows"]]
+    check("DOM chord placement == sheet.place_chords", body == py_body,
           "" if body == py_body else "\nDOM:\n" + "\n".join(body) + "\nPY:\n" + "\n".join(py_body))
     check("sheetMst() == build_mst()", js("return sheetMst()") == py)
     n_labels = js("return document.querySelectorAll('#sheet .cl').length")
