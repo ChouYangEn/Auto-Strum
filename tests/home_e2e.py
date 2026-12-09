@@ -203,8 +203,20 @@ SPY_ANALYZE = """window.__an = []; const real = window.__realFetch = window.fetc
 # boxes of the workspace and the library: the strum switch (last in the analyze button's row) must not move any of them
 GEO = """return ['#ws','#s1','#s2','#s3','#s4','#s5','#anBtn','#anHint','#anErr','#library'].map(s => {
     const r = document.querySelector(s).getBoundingClientRect();
-    return [s, r.left + window.scrollX, r.top + window.scrollY, r.width, r.height]; })"""  # page coordinates: the
-# workspace's smooth scroll may still be running between the two measurements (a 5-7 px flake otherwise)
+    return [s, r.left + window.scrollX, r.top + window.scrollY, r.width, r.height]; })"""  # page coordinates
+
+
+def settled_geo(timeout=5.0, still=5):
+    """GEO once window.scrollY has stopped changing (`still` equal samples in a row): opening a song smooth-scrolls
+    to #ws, and #anHint / #anErr have no box (all-zero rect), so their page top is just scrollY. Measured mid-scroll,
+    the two snapshots differed by 1-9 px."""
+    t0, last, same = time.time(), None, 0
+    while time.time() - t0 < timeout and same < still:
+        y = js("return window.scrollY")
+        same = same + 1 if y == last else 0
+        last = y
+        time.sleep(0.05)
+    return js(GEO)
 
 
 try:
@@ -379,9 +391,9 @@ try:
     # ---- strum switch on a song analyzed without strum (an old timeline: has_strum false), last choice off
     check("/api/song: test_song's timeline has no strum (has_strum false)", song_api("test_song").get("has_strum") is False)
     check("analyzed without strum: switch off, 「↻ 重新分析」 (as before)", strum_state()[:2] == [False, "↻ 重新分析"], str(strum_state()))
-    with_sw = js(GEO)
+    with_sw = settled_geo()
     js("document.querySelector('#strumLab').style.display = 'none'")
-    without_sw = js(GEO)
+    without_sw = settled_geo()
     js("document.querySelector('#strumLab').style.display = ''")
     check("desktop: the switch moves nothing (workspace, steps, library at the same place as without it)",
           with_sw == without_sw, str([(a, b) for a, b in zip(with_sw, without_sw) if a != b][:3]))
