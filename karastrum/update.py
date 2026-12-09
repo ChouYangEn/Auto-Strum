@@ -238,7 +238,7 @@ def check(force: bool = False, now: float | None = None, opener=None, current: s
     """Check (force: the button; else only when automatic checks are on and due) and return status()."""
     with _LOCK:
         st = load_state()
-        if not force and (not auto_enabled() or not due(st, now)):
+        if not force and (not paths.is_installed() or not auto_enabled() or not due(st, now)):
             return status(st, current)
         res = fetch(current, opener=opener)
         st["checked"] = time.time() if now is None else now
