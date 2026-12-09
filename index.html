@@ -60,6 +60,15 @@ main{max-width:1080px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-tem
 .setupBanner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid #5e4f2c;background:#221d12;color:#f1dfb8;border-radius:var(--r);padding:12px 16px;font-size:14px}
 .setupBanner b{color:var(--hl)}
 .setupBanner .btn{margin-left:auto}
+/* a newer KaraStrum release (GET /api/update; dismissible) / data-version notices (GET /api/migrations) */
+.updBanner{border-color:#2c4d5e;background:#122028;color:#cfe6f3}
+.updBanner b{color:var(--cool)}
+.updBanner .links{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.updBanner .links .btn{margin-left:0}
+.updBanner .x{padding:2px 9px;font-size:15px;line-height:1.2}
+.dataBanner{border-color:#6b2f2f;background:#2a1717;color:#ffd0d0}
+.dataBanner b{color:#fff}
+.wsNewer{margin:8px 0 0;padding:8px 12px;border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:8px;font-size:13px}
 
 /* hero / flow */
 .hero h1{margin:0 0 4px;font-size:22px;line-height:1.35}
@@ -287,6 +296,12 @@ a.t:hover{text-decoration:underline}
     <b id="setupBannerT">分析元件尚未安裝</b><span id="setupBannerD">：第一次使用請先到「設定」下載分析需要的元件與模型（只要做一次）。</span>
     <a class="btn primary" href="setup.html">前往設定</a>
   </div>
+  <div class="setupBanner updBanner" id="updBanner" hidden>
+    <b id="updT">有新版本</b><span id="updD"></span>
+    <span class="links" id="updLinks"></span>
+    <button class="x" id="updX" title="這個版本不再提醒" aria-label="這個版本不再提醒">×</button>
+  </div>
+  <div class="setupBanner dataBanner" id="dataBanner" hidden><b>資料版本</b><span id="dataD"></span></div>
 
   <section class="panel hero">
     <h1>從 YouTube 到刷和弦、投影歌詞</h1>
@@ -477,6 +492,7 @@ a.t:hover{text-decoration:underline}
       <button id="wsClose" title="關閉工作區">✕ 關閉</button>
     </div>
     <audio id="wsAudio" controls preload="none" hidden></audio>
+    <div class="wsNewer" id="wsNewer" hidden>這首歌是<b>較新版本的 KaraStrum</b> 存的：請更新程式。為了不弄壞資料，目前只能播放與檢視，不能重新分析或修改。</div>
 
     <ol class="steps">
       <!-- step 1 -->
@@ -754,11 +770,13 @@ function renderHead(){
     $("#wsTitle").textContent = "新增歌曲";
     $("#wsSub").textContent = "從步驟 1 貼上 YouTube 網址，或選一個本機的 mp3／mp4 開始。";
     $("#wsAudio").hidden = true; $("#wsAudio").removeAttribute("src");
+    $("#wsNewer").hidden = true;
     $("#s1new").hidden = false; $("#s1done").hidden = true; $("#ytm").hidden = true;
     renderWsThumb();
     return;
   }
   renderWsThumb();
+  $("#wsNewer").hidden = !s.newer_schema;
   $("#wsTitle").textContent = s.title || s.slug;
   $("#wsSub").innerHTML = `${esc(s.uploader || "")}${s.uploader ? "　" : ""}${fmt(s.duration)}　` +
     (httpUrl(s.url) ? `<a href="${esc(httpUrl(s.url))}" target="_blank" rel="noopener">YouTube</a>　` : "") +
@@ -1203,6 +1221,37 @@ if(location.protocol === "file:"){
     }
     $("#setupBanner").hidden = false;
   }).catch(() => {});
+  api("/api/update").then(showUpdate).catch(() => {});
+  api("/api/migrations").then(showDataNotice).catch(() => {});
+}
+
+/* ---------------------------------------------------------------- update banner / data notices */
+// links only into the project's own GitHub releases (karastrum/update.py checks them too)
+const ghUrl = u => typeof u === "string" && /^https:\/\/github\.com\/ChouYangEn\/KaraStrum\//.test(u) ? u : "";
+function showUpdate(u){
+  if(!u || !u.banner || !u.latest) return;
+  $("#updT").textContent = `有新版本 KaraStrum ${u.latest}`;
+  $("#updD").textContent = `（目前 ${u.current}）：下載安裝檔直接安裝即可，曲庫、元件與模型都會保留。`;
+  const a = (href, text, cls) => ghUrl(href) ? `<a class="${cls}" href="${esc(ghUrl(href))}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : "";
+  $("#updLinks").innerHTML = a(u.url, "版本說明與下載頁", "btn")
+    + (u.installer ? a(u.installer.url, "下載 " + u.installer.name, "btn primary") : "")
+    + (u.installer && u.sha256 ? a(u.sha256.url, "SHA-256", "lab") : "");
+  $("#updX").onclick = async () => {
+    $("#updBanner").hidden = true;
+    try{ await api("/api/update/dismiss", {version: u.latest}); }catch(e){}
+  };
+  $("#updBanner").hidden = false;
+}
+function showDataNotice(m){
+  if(!m || m.ok) return;
+  const parts = [];
+  if(m.newer_songs && m.newer_songs.length) parts.push(`${m.newer_songs.length} 首歌是較新版本的 KaraStrum 存的（${m.newer_songs.slice(0, 5).join("、")}${m.newer_songs.length > 5 ? "…" : ""}）：請更新程式，在那之前這些歌只能看、不能修改`);
+  if(m.newer && m.newer.some(x => x.item === "settings")) parts.push("設定檔是較新版本的 KaraStrum 寫的：請更新程式");
+  if(m.failed && m.failed.length) parts.push(`${m.failed.length} 個檔案沒能更新到新的資料格式，已保持原樣（詳細內容在伺服器記錄）`);
+  if(m.unreadable && m.unreadable.length) parts.push(`${m.unreadable.length} 個檔案讀不懂，已保持原樣`);
+  if(!parts.length) return;
+  $("#dataD").textContent = "：" + parts.join("；") + "。";
+  $("#dataBanner").hidden = false;
 }
 </script>
 </body>
