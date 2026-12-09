@@ -14,6 +14,7 @@ The timeline is never modified in place; ``timeline.json`` always stays in the o
 """
 from __future__ import annotations
 
+import math
 import re
 
 # ------------------------------------------------------------------ chord names (port of player.html / show.html)
@@ -173,7 +174,8 @@ class Voicing:
 
 def transform_timeline(tl: dict, v: Voicing) -> dict:
     """A copy of the timeline with every chord written per ``v``; ``key`` becomes the written key and
-    ``capo`` the capo. Unchanged voicing -> the same dict (so exports equal the analysis output)."""
+    ``capo`` the capo; ``capo_mode`` is "raise" when the chords are capo shapes (build_mst writes
+    ``capo-mode: raise``). Unchanged voicing -> the same dict (so exports equal the analysis output)."""
     if v.unchanged:
         return tl
 
@@ -193,6 +195,9 @@ def transform_timeline(tl: dict, v: Voicing) -> dict:
             nb["chord_changes"] = [dict(ch, chord=m(ch.get("chord"))) for ch in nb["chord_changes"]]
         bars.append(nb)
     out = dict(tl, bars=bars, capo=v.capo)
+    out.pop("capo_mode", None)
+    if v.shapes:
+        out["capo_mode"] = "raise"  # .mst: the chords are capo shapes, MuSheefect raises them by the capo
     if v.orig_key or not v.chords_unchanged:
         out["key"] = v.written_key
     return out
@@ -310,34 +315,283 @@ def place_chords(tl: dict) -> dict:
 
 
 def chord_rows(chords, per_row: int = 8) -> list[list]:
-    """A chord-only group split into rows of ``per_row`` chords (the .mst layout)."""
+    """A chord-only group split into rows of ``per_row`` chords (the chord-only line layout of the
+    printed sheet and ChordPro; the .mst writes chord-only groups as bar lines, see ``mst_body``)."""
     return [chords[k:k + per_row] for k in range(0, len(chords), per_row)]
 
 
-def mst_body(groups) -> list[str]:
-    """The .mst body lines of ``place_chords(tl)["groups"]`` (build_mst format)."""
-    body = []
-    for g in groups:
-        if g["kind"] == "inst":
-            if g["mst"] == "Outro":
-                body += ["", "[Outro]"]
-            else:
-                body.append(f"[{g['mst']}]")
-            body += [" ".join(f"[{c}]" for c, _ in row) for row in chord_rows(g["chords"])]
+# ------------------------------------------------------------------ .mst v2 (MuSheefect) text
+# build_mst writes these lines; player.html / show.html ``mstText`` are line-for-line ports (the e2e tests compare).
+# What MuSheefect's parser would otherwise misread (docs/export.md, ".mst 格式"):
+#   ` #` starts a comment, `|` makes a melody line, `[x]` alone on a line is a section heading,
+#   a lyric line without any [chord] is a text line, `w:` / `tab:` ... at the start is another line type.
+MST_BARS_PER_LINE = 4
+_MST_STRUM_RE = re.compile(r"[DUBX-]+")
+_MST_KEYWORD_RE = re.compile(r"^(\s*[A-Za-z_][\w-]*\s*):")
+_MST_ALONE_RE = re.compile(r"\s*\[[^\[\]]*\]\s*")
+
+
+def js_round(x) -> int:
+    """Math.round of the pages (halves go up; Python's round() goes to even)."""
+    return int(math.floor(float(x) + 0.5))
+
+
+def mst_safe(text) -> str:
+    """Lyric text MuSheefect reads back as lyric text: no [ ], `|` -> full width, ` #` -> full width."""
+    s = str(text if text is not None else "").replace("[", "").replace("]", "").replace("|", "｜")
+    return re.sub(r"(^|\s)#", "\\1＃", s)
+
+
+def mst_line(text) -> str:
+    """A header value / section name on one line (CR / LF -> space, ` #` would cut it as a comment)."""
+    return re.sub(r"(^|\s)#", "\\1＃", re.sub(r"[\r\n]+", " ", str(text if text is not None else "")))
+
+
+def mst_name(name) -> str:
+    """A section name MuSheefect reads back as the same name: no [ ] |, no ` @key=` attributes, no ` x2` repeat."""
+    s = mst_line(mst_safe(name)).replace("@", "＠").strip()
+    s = re.sub(r"(\s)[xX×](\s*[0-9]+)$", "\\1ｘ\\2", s)
+    return s or "Song"
+
+
+def _mst_row(s: str) -> str:
+    """A lyric row that MuSheefect reads as a chord-lyric line."""
+    if _MST_ALONE_RE.fullmatch(s):  # one [chord] and no text would be a section heading
+        return "| " + s.strip() + " |"
+    s = _MST_KEYWORD_RE.sub("\\1：", s, count=1)  # `w:`, `tab:`, `strum:` ... (or a header key before the first section)
+    return re.sub(r"^(\s*)>>", "\\1＞＞", s)
+
+
+def _mst_chord(c) -> str:
+    return "N.C." if c in (None, "", "N") else str(c)
+
+
+def beat_chords(bars) -> list[list]:
+    """The chord sounding on every beat of every bar ("N" = none), carried over bar lines; the same
+    changes and clamping as ``chord_events``."""
+    out, cur = [], "N"
+    for bar in bars:
+        n = len(bar["beats"])
+        at = {}
+        for ch in bar.get("chord_changes") or [{"at_beat": 0, "chord": bar.get("chord", "N")}]:
+            at.setdefault(min(int(ch.get("at_beat", 0)), n - 1), []).append(ch["chord"])
+        row = []
+        for k in range(n):
+            for c in at.get(k, []):
+                cur = "N" if c in (None, "", "N") else c
+            row.append(cur)
+        out.append(row)
+    return out
+
+
+def _bar_cell(seq) -> str:
+    """One bar as chord slots of equal length (MuSheefect splits a chord-only bar evenly): the fewest slots
+    that still put every change on its beat, e.g. "[C]", "[C] [G]", "[C] [C] [C] [G]"."""
+    n = len(seq)
+    for d in range(1, n + 1):
+        if n % d:
             continue
-        if g["header"]:
-            if body and body[-1] != "":
-                body.append("")
-            body.append(f"[{g['name']}]")
+        part = n // d
+        if all(seq[i] == seq[i - i % part] for i in range(n)):
+            return " ".join(f"[{_mst_chord(seq[j * part])}]" for j in range(d))
+    return " ".join(f"[{_mst_chord(c)}]" for c in seq)  # (not reached: d = n always fits)
+
+
+def mst_bar_rows(chords, bars, grid=None, lead_nc=False) -> list[str]:
+    """A chord-only group as bar lines ``| [C] | [G] [D] |`` from the bars it spans (``MST_BARS_PER_LINE``
+    bars per line). The first bar starts with what was sounding before the group, the last one holds the
+    group's last chord to its end (later changes belong to the next lyric line), so every chord event is
+    written once. ``lead_nc``: a "no chord" came after the last chord written, which is also the group's first
+    chord; it is written before it (in the first bar, or as a bar of its own)."""
+    grid = grid if grid is not None else beat_chords(bars)
+    t0, t1 = chords[0][1], chords[-1][1]
+    pos0 = pos1 = None
+    for bi, bar in enumerate(bars):
+        for k, t in enumerate(bar["beats"]):
+            if pos0 is None and t == t0:
+                pos0 = (bi, k)
+            if pos1 is None and t == t1:
+                pos1 = (bi, k)
+    if pos0 is None or pos1 is None or pos1 < pos0:  # not from these bars: one bar per chord
+        cells = [f"[{_mst_chord(c)}]" for c, _ in chords]
+        if lead_nc:
+            cells.insert(0, "[N.C.]")
+    else:
+        cells = []
+        for bi in range(pos0[0], pos1[0] + 1):
+            raw = grid[bi]
+            seq = list(raw)
+            if bi == pos0[0]:
+                for k in range(pos0[1]):
+                    seq[k] = "N" if lead_nc else raw[pos0[1] - 1]
+            if bi == pos1[0]:
+                for k in range(pos1[1] + 1, len(seq)):
+                    seq[k] = seq[k - 1]
+            cells.append(_bar_cell(seq))
+        if lead_nc and pos0[1] == 0:
+            cells.insert(0, "[N.C.]")
+    return ["| " + " | ".join(cells[k:k + MST_BARS_PER_LINE]) + " |" for k in range(0, len(cells), MST_BARS_PER_LINE)]
+
+
+def _section_strum(sec) -> str | None:
+    """The pattern a timeline section plays when it is not the song default (strum_user > strum auto)."""
+    u = sec.get("strum_user")
+    if isinstance(u, str):
+        u = {"pattern": u}
+    if isinstance(u, dict) and u.get("pattern"):
+        return str(u["pattern"])
+    st = sec.get("strum")
+    if isinstance(st, dict) and st.get("source") == "auto":
+        return str(st.get("pattern") or "")
+    return None
+
+
+def _num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _sec_ok(s) -> bool:
+    return isinstance(s, dict) and _num(s.get("start")) and _num(s.get("end"))
+
+
+def group_section(tl: dict, g: dict):
+    """The timeline section (``tl["sections"]``) a sheet group belongs to, or None (same rule as the
+    pattern shown next to a heading on show.html: a group starting just before its section belongs to it)."""
+    secs = tl.get("sections") if isinstance(tl.get("sections"), list) else []
+    t = g["chords"][0][1] if g["kind"] == "inst" else g["rows"][0]["start"]
+    i = next((k for k, s in enumerate(secs) if _sec_ok(s) and s["start"] <= t < s["end"]), -1)
+    if i < 0:
+        return None
+    name = g["mst"] if g["kind"] == "inst" else g["name"]
+    ts = max(1, js_round(float(tl.get("time_signature") or 4)))
+    bar = 60.0 / max(30.0, float(tl.get("tempo") if tl.get("tempo") is not None else 90)) * ts
+    if name is not None and secs[i].get("name") != name:
+        if i + 1 < len(secs) and _sec_ok(secs[i + 1]) and secs[i + 1].get("name") == name and secs[i + 1]["start"] - t <= bar:
+            i += 1
+        elif i > 0 and _sec_ok(secs[i - 1]) and secs[i - 1].get("name") == name and t - secs[i]["start"] <= bar:
+            i -= 1
+    return secs[i]
+
+
+def section_tempo(bars, sec) -> int | None:
+    """Median bar tempo of a timeline section (pickup bars left out), rounded like the pages."""
+    bpms = sorted(b["bpm"] for b in bars if _num(b.get("bpm")) and not b.get("pickup") and _num(b.get("start"))
+                  and sec["start"] <= b["start"] < sec["end"])
+    return js_round(bpms[len(bpms) // 2]) if bpms else None
+
+
+def mst_time(tl: dict) -> str:
+    """``time:`` value: ``time_signature`` counts quarter-note beats (analyze.py), so N/4; missing or not a
+    number -> 4/4 (the old exporter wrote "None/4")."""
+    ts = tl.get("time_signature")
+    return f"{js_round(ts)}/4" if _num(ts) and ts >= 1 else "4/4"
+
+
+def mst_header(tl: dict, strum: str) -> list[str]:
+    """Header lines (+ the blank line): mst: 2, title, key, time, tempo, capo [, capo-mode: raise], strum
+    [, swing] [, id] [, source]. ``capo-mode: raise`` only when the chords are capo shapes
+    (``transform_timeline`` sets ``capo_mode``); otherwise the chords are the sounding pitch."""
+    capo = tl.get("capo")
+    capo = 0 if capo is None else capo
+    head = ["mst: 2", f"title: {mst_line(tl.get('title') or '')}", f"key: {mst_line(tl.get('key') or '')}",
+            f"time: {mst_time(tl)}", f"tempo: {js_round(tl.get('tempo') or 90)}", f"capo: {capo}"]
+    if tl.get("capo_mode") == "raise" and _num(capo) and capo > 0:
+        head.append("capo-mode: raise")
+    head.append(f"strum: {mst_line(strum)}")
+    sa = tl.get("strum_analysis")
+    sw = sa.get("swing") if isinstance(sa, dict) else None
+    if _num(sw):
+        sw = min(max(float(sw), 0.5), 0.75)  # the range the pages keep (player.html normalises strum_analysis)
+        if sw != 0.5:
+            head.append(f"swing: {sw!r}")
+    for k in ("id", "source"):
+        v = tl.get(k)
+        if isinstance(v, str) and v.strip():
+            head.append(f"{k}: {mst_line(v.strip())}")
+    return head + [""]
+
+
+def mst_body(groups, tl: dict | None = None, strum: str | None = None) -> list[str]:
+    """The .mst body lines of ``place_chords(tl)["groups"]`` (build_mst format, MuSheefect v2):
+
+    - every group is a section with a unique name: the section name as it is, numbered when it comes
+      again ("Chorus", "Chorus 2"; "Verse 1", "Verse 1 (2)"); Intro / Interlude 2 / Outro for chord-only
+      groups; "Song" for lines without a section; ``@strum=`` / ``@tempo=`` when the section differs
+      from the header (tl given);
+    - chord-only groups (Intro / Interlude / Outro) are bar lines from ``tl["bars"]``;
+    - a lyric row without a chord starts with the sounding chord as an optional chord ``[(G)]``
+      (``[(N.C.)]`` when nothing sounds), so MuSheefect keeps it a chord-lyric line;
+    - lyric text goes through ``mst_safe``. The song is written out in full (no ``>>`` / ``xN``).
+    """
+    tl = tl or {}
+    bars = tl.get("bars") or []
+    grid = beat_chords(bars)
+    flat = [(t, c) for bar, row in zip(bars, grid) for t, c in zip(bar["beats"], row)]
+    head_strum = strum if strum is not None else tl.get("strum", "D-DU-UDU")
+    head_tempo = js_round(tl.get("tempo") or 90)
+    ts = tl.get("time_signature") or 4
+    used, body = set(), []
+    last_c, last_t = None, None  # the last chord written so far (an optional [(X)] too) and the time of the last real one
+
+    def unique(name):
+        """"Verse", then "Verse 2", "Verse 3" ("Verse 1", "Verse 1 (2)": a number after a number would read as one)."""
+        k, out = 2, name
+        while out in used:
+            out = f"{name} ({k})" if re.search(r"[0-9]$", name) else f"{name} {k}"
+            k += 1
+        return out
+
+    def sounding(t):
+        cur = "N"
+        for bt, c in flat:
+            if bt > t:
+                break
+            cur = c
+        return cur
+
+    def nc_gap(c, t) -> bool:
+        """The same chord again after a "no chord" since the last one written (chord_events counts it twice)."""
+        return c == last_c and any(bc == "N" and bt < t and (last_t is None or bt > last_t) for bt, bc in flat)
+
+    def put(c, t) -> str:
+        nonlocal last_c, last_t
+        out = ("[N.C.]" if nc_gap(c, t) else "") + f"[{c}]"
+        last_c, last_t = c, t
+        return out
+
+    for g in groups:
+        name = unique(mst_name(g["label"] if g["kind"] == "inst" else g["name"]))
+        used.add(name)
+        attrs = ""
+        sec = group_section(tl, g) if tl else None
+        if sec is not None:
+            p = _section_strum(sec)
+            if p and p != head_strum and _MST_STRUM_RE.fullmatch(p) and len(p) in (2 * ts, 4 * ts):
+                attrs += f" @strum={p}"
+            st = section_tempo(bars, sec)
+            if st is not None and abs(st - head_tempo) * 20 >= head_tempo:
+                attrs += f" @tempo={st}"
+        if body:
+            body.append("")
+        body.append(f"[{name}{attrs}]")
+        if g["kind"] == "inst":
+            body += mst_bar_rows(g["chords"], bars, grid, nc_gap(*g["chords"][0]))
+            last_c, last_t = g["chords"][-1]
+            continue
         for r in g["rows"]:
-            s = ""
+            s, has = "", False
             for tk in r["tokens"]:
-                for c, _ in tk["chords"]:
-                    s += f"[{c}]"
-                s += tk["text"]
+                for c, t in tk["chords"]:
+                    s += put(c, t)
+                    has = True
+                s += mst_safe(tk["text"])
             if r["tail"]:
-                s += " " + "".join(f"[{c}]" for c, _ in r["tail"])
-            body.append(s)
+                s += " " + "".join(put(c, t) for c, t in r["tail"])
+                has = True
+            if not has:  # what sounds here: the last chord written (or a later "no chord")
+                last_c = sounding(r["start"] if last_t is None else max(r["start"], last_t))
+                s = f"[({_mst_chord(last_c)})]" + s
+            body.append(_mst_row(s))
     return body
 
 
