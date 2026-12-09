@@ -234,6 +234,10 @@ begin
   DeleteFile(D + '\settings.json.tmp');
   DeleteFile(D + '\selfcheck.json');
   DeleteFile(D + '\selfcheck.json.tmp');
+  DeleteFile(D + '\update.json');
+  { backups and leftovers of data migrations (karastrum/migrate.py): settings.json.bak-v1, *.migrate-tmp }
+  DelTree(D + '\settings.json.bak-v*', False, True, False);
+  DelTree(D + '\*.migrate-tmp', False, True, False);
   RemoveDir(D);
 end;
 
