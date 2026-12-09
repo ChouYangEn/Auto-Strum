@@ -2,6 +2,18 @@
 
 > **貼上 YouTube 連結和歌詞，一鍵產出卡拉OK歌詞＋吉他和弦＋刷法。全部在你的電腦上跑：免費、0 AI token 費用、歌曲不上傳。**
 
+**看圖文介紹與使用步驟：[AutoStrum 專案介紹](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)**（離線版：[docs/artifact/autostrum-intro.html](docs/artifact/autostrum-intro.html)，下載後用瀏覽器直接開）
+
+[![AutoStrum 專案介紹頁：播放器示意圖，逐字變色歌詞、刷法列、目前和弦與下一個和弦](docs/artifact/preview.png)](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)
+
+**三步開始**（第一次要先[安裝](#安裝)）：
+
+1. **雙擊 `start.bat`**，瀏覽器會自動開首頁。
+2. 按 **＋ 新增歌曲**，貼 YouTube 連結（或選本機檔案），**貼上歌詞**，按「分析」。
+3. 分析完按 **開啟播放器**，跟著原曲練。
+
+完整步驟見下面的[使用](#使用)。
+
 給一個 mp3/wav 加上正確的歌詞文字檔，自動產出：
 
 | 輸出 | 內容 |
@@ -182,6 +194,7 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/testing.md](docs/testing.md) | 合成測試歌、準確率驗收、E2E 測試 |
 | [docs/development.md](docs/development.md) | 分支模型、版本號、CHANGELOG、發版檢查 |
 | [docs/licensing.md](docs/licensing.md) | 授權說明：哪些用途可以、商業授權、貢獻者條款、第三方套件 |
+| [docs/artifact/](docs/artifact/) | 專案介紹圖文頁（[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)的快照）：功能、流程圖、使用步驟、匯出格式 |
 | [docs/plans/](docs/plans/)、[docs/research/](docs/research/) | 各功能的規劃書與調查報告（決策脈絡） |
 
 變更紀錄見 [CHANGELOG.md](CHANGELOG.md)。
