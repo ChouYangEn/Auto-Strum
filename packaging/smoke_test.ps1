@@ -24,7 +24,7 @@
   -> browser checks (tests\setup_e2e.py --url, needs selenium + Chrome in -Python) -> launcher --stop ->
   silent uninstall -> the program folder and KARASTRUM_LOCAL are gone, the library is still there.
   Like any per-user install it registers itself for uninstalling (HKCU ...\Uninstall\{AppId}_is1) and puts
-  AutoStrum.lnk in the Start menu while installed; both are checked to be gone afterwards. It refuses to
+  KaraStrum.lnk in the Start menu while installed; both are checked to be gone afterwards. It refuses to
   run when KaraStrum is really installed on this computer.
 
 .EXAMPLE
@@ -65,7 +65,7 @@ if (-not $App -or -not $App.StartsWith($WorkDir) -or -not $Local.StartsWith($Wor
 if (Test-Path $User) { throw "$User exists - remove it or use another -WorkDir" }
 # a real KaraStrum installation would have its Start menu entry / uninstall registration replaced by ours
 $UninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}_is1"
-$StartLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "AutoStrum.lnk"
+$StartLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "KaraStrum.lnk"
 if ((Test-Path $UninstKey) -or (Test-Path $StartLnk)) { throw "KaraStrum is installed on this computer - uninstall it first (the smoke test installs and uninstalls the same AppId)" }
 New-Item -ItemType Directory -Force $Tmp | Out-Null
 $env:KARASTRUM_LOCAL = $Local
