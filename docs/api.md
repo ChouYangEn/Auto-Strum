@@ -17,7 +17,7 @@
 | `POST /api/lyrics/prepare {"slug","raw"[,"lang"]}` → `{"job"}` | 從多語原文擷取一種語言的歌詞（`auto`：有 3 行以上中文就取中文，否則取最多的那種文字）、清掉標題／製作名單／翻譯／連結說明行、用語音辨識排成演唱順序（子行程執行 `tools/prepare_lyrics.py --title=<meta 的歌名>`，共用 `<slug>_work` 的人聲分離與 ASR 快取 `asr.json`）；log 依序有 `N lyric lines (zh) after cleaning`、人聲分離進度、`ASR: faster-whisper large-v3 (cuda, float16)`（安裝版用設定頁選的 Whisper 大小，與分析相同，以 `--asr-model` 傳入）或 `[cache] asr.json`、`sung order: …`、（有的話）`not heard in the recording (dropped): 行 \| 行`；結果在 job 的 `result`，**不會自動存檔** |
 | `POST /api/reference {"slug","raw"}` → `{"summary","chart"}` | 整理貼上的參考和弦（Chordify 和弦格 HTML、`\| C \| G \|` 小節文字或 `.mst` 和弦譜，見 [export.md](export.md#mst-格式與-musheefect-雙向交換)），存 `<slug>.reference.json` |
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
-| `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標（`has_strum`＝目前的 timeline 是開著刷法分析做的，即有 `strum_analysis` 欄位〔沒偵測到吉他也算〕；伺服器依檔案時間快取，不必每次讀整份 timeline）+ 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
+| `GET /api/song/<slug>[?fetch=1]` | `meta.json`（含格式版本 `schema`）+ 狀態旗標（`newer_schema`＝較新版本的 KaraStrum 存的、唯讀；`has_strum`＝目前的 timeline 是開著刷法分析做的，即有 `strum_analysis` 欄位〔沒偵測到吉他也算〕；伺服器依檔案時間快取，不必每次讀整份 timeline）+ 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
 | `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`karastrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
 | `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |
@@ -53,10 +53,26 @@
 | `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\KaraStrum`）；其他值 400 → `{"ok":true}` |
 | `GET /api/about` | `version`、`installed`、`python`、`license {"name","notice","url"}`、`repo`、`has_notices`、`packages[]`（目前環境裝的每個套件 `name`／`version`／`license`）、`models[]`（`label`、`license`、`present`、`source`）、`notes[]`（`title`、`text`） |
 | `GET /api/about/license`、`GET /api/about/notices` | `LICENSE.md`、安裝目錄的 `THIRD-PARTY-NOTICES.txt`（`text/plain`）；開發版沒有授權彙整檔，notices 回 404 |
-| `POST /api/about/check-update {}` | 查 GitHub 最新 release → `{"current","latest","newer","url"}`；還沒有 release 時 `latest` 是 `null`；連不上 502 |
+| `POST /api/about/check-update {}` | 關於頁用：立刻查 GitHub 最新 release（同 `POST /api/update/check`）→ `{"current","latest","newer","url","installer","sha256"}`；還沒有 release 時 `latest` 是 `null`；連不上 502 |
 | `POST /api/quit {}` | 啟動器用：要帶 `X-KaraStrum-Control: <token>`（啟動器以環境變數 `KARASTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
 
 安裝工作與 yt-dlp 更新可用 `POST /api/jobs/<id>/cancel` 取消（已下載的部分保留，下次接著下載）。
+
+## 更新與資料版本
+
+檢查更新（`karastrum/update.py`；送出的內容見 [security.md](security.md#檢查更新)）與啟動時的資料遷移（`karastrum/migrate.py`，[migrations.md](migrations.md)）。GET 照上一節：只回應同站請求、不接受查詢參數；POST 照一般規則。
+
+| 端點 | 說明 |
+|---|---|
+| `GET /api/update` | 上次檢查的結果，**不連網**：`current`、`installed`、`enabled`（`settings.json` 的 `update_check` 不是 `false`，且沒有 `KARASTRUM_UPDATE_CHECK=0`）、`auto`（會自動檢查＝安裝版且 `enabled`）、`checked`（本機時間 `YYYY-MM-DDTHH:MM:SS` 或 `null`）、`status`（`ok`／`none`＝還沒有 release／`error`／`null`＝沒查過）、`error`（`offline`／`timeout`／`rate_limited`／`bad_response`／`http_<碼>`）、`latest`（不含 `v`）、`newer`、`url`＝`notes_url`（release 頁，一定在 `https://github.com/ChouYangEn/KaraStrum/releases/` 底下）、`name`、`notes`（release 說明前 2000 字，純文字）、`published`、`installer`／`sha256`（`{"name","url","size"}` 或 `null`：`KaraStrum-Setup-*.exe` 與同名 `.sha256` 附件）、`dismissed`、`banner`（首頁要顯示橫幅：`newer` 且比 `dismissed` 新） |
+| `POST /api/update/check {}` | 立刻查一次（設定頁的「檢查更新」；自動檢查關掉時也可以），回同上的內容；查不到時 `status: "error"`（仍是 200）。安裝版存進 `update.json`，開發版只放記憶體 |
+| `POST /api/update/dismiss {"version"}` | 這個版本不再顯示首頁橫幅（更新的版本出現時會再顯示）→ 同上；版本格式不對 400 |
+| `POST /api/update/settings {"auto": true\|false}` | 自動檢查開關，存在 `settings.json` 的 `update_check` → 同上。只限安裝版（開發版 409）；`settings.json` 是較新版本的 KaraStrum 寫的 409 |
+| `GET /api/migrations` | 啟動時資料遷移的摘要：`checked`、`migrated`、`failed[]`／`unreadable[]`（`{"item","kind"}`）、`newer[]`（`{"item","kind","version"}`）、`newer_songs`（slug 清單）、`ok`。`item` 是 slug 或 `settings`／`update`，不含路徑 |
+
+自動檢查：安裝版伺服器啟動後在背景執行（距上次 24 小時以上、`auto` 為真），不擋啟動，5 秒逾時，失敗不顯示。
+
+`GET /api/song/<slug>` 與 `GET /api/library` 的每首歌多一個 `newer_schema`：`meta.json` 或 `timeline.json` 是較新版本的 KaraStrum 存的。這種歌唯讀：`POST /api/analyze`、`/api/identify`、`/api/song/<slug>/timeline`、`/api/song/<slug>/title` 回 409（訊息請使用者更新程式），播放、歌譜與匯出照常。
 
 ## 錯誤碼
 
@@ -67,7 +83,7 @@
 | 400 | Content-Length 為負數／非數字／重複，或參數錯誤 |
 | 403 | Host 或 Origin 不符；需要同站的 GET（匯出、設定、關於）收到跨站請求；`/api/quit` 的 token 不符 |
 | 404 | 不存在，或不在靜態檔白名單內；完成超過 TTL 的 job；開發版的 `/api/about/notices` 與 `/api/quit` |
-| 409 | 歌曲正在分析中或還沒分析；匯出格式目前不能用；已有安裝工作在跑；開發版呼叫安裝／更新 yt-dlp |
+| 409 | 歌曲正在分析中或還沒分析；匯出格式目前不能用；已有安裝工作在跑；開發版呼叫安裝／更新 yt-dlp／自動檢查更新開關；歌曲或設定檔是較新版本的 KaraStrum 存的（唯讀） |
 | 411 | 缺少 Content-Length |
 | 413 | 請求超過 1 MB（上傳：超過 `--max-upload`，在讀檔案內容前就回應並關閉連線） |
 | 415 | Content-Type 不是 `application/json`（上傳：不是 `application/octet-stream`） |
