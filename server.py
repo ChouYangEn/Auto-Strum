@@ -24,6 +24,10 @@ when a download is requested). The library folder comes from karastrum/paths.py 
     library/<slug>/<slug>.reference.json  cleaned reference chords (POST /api/reference)
     library/<slug>/<slug>.compare.json    cached accuracy report (GET /api/compare/<slug>)
     library/<slug>/<slug>_export/      files made by the export page (cache, safe to delete)
+    library/<slug>/meta.json.bak-v<N>  copy kept by a data migration (karastrum/migrate.py, docs/migrations.md)
+
+At start the library (and settings.json in the installed version) is migrated to the schema versions this
+program writes (karastrum/migrate.py); a song saved by a newer KaraStrum stays read-only (409 on changes).
 
 API:
     POST /api/info      {"url"}            -> {"title","duration","thumbnail","uploader","video_id"}
@@ -63,6 +67,11 @@ API:
     POST /api/setup/check {}               -> {"job"}   self-check (tools/selfcheck.py); result in /api/setup/status
     GET  /api/about  (+ /api/about/license, /api/about/notices: text)   POST /api/about/check-update {}
     POST /api/quit {}  with X-KaraStrum-Control: <token from launcher.pyw> -> the server exits
+  updates / data versions (karastrum/update.py, karastrum/migrate.py):
+    GET  /api/update                       -> last update check (no network): latest, newer, url, installer, banner ...
+    POST /api/update/check {}              -> check GitHub now (the settings page's 檢查更新 button)
+    POST /api/update/dismiss {"version"}   -> no home page banner for this version   POST /api/update/settings {"auto"}
+    GET  /api/migrations                   -> what the data-version check at start did (migrated / failed / newer files)
 
 Security (a single-user / LAN tool; see docs/api.md):
     - static files are a whitelist: the pages (PAGES) + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
@@ -102,7 +111,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from karastrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
-from karastrum import languages, paths
+from karastrum import languages, migrate, paths
+from karastrum import update as UPDATE  # update check (standard library only)
 from karastrum import setup_api as SETUP  # first-run setup of the installed version (standard library only)
 
 ROOT = Path(__file__).resolve().parent
@@ -544,7 +554,7 @@ def download_job(url: str):
         old = read_meta(out)
         if old.get("downloaded_at") and mp3.exists():
             meta["downloaded_at"] = old["downloaded_at"]
-        (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_meta(out, meta)
         if not (out / THUMB_NAME).is_file() and not save_thumbnail(out, info):
             job_log(job, "沒有取得影片縮圖（不影響使用）")
         job_log(job, f"完成：library/{vid}/{vid}.mp3")
@@ -567,9 +577,18 @@ def upload_name(raw) -> str:
 
 
 def write_meta(d: Path, meta: dict):
-    tmp = d / ".meta.json.tmp"
-    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, d / "meta.json")
+    """meta.json: atomic, stamped with its schema version (karastrum/migrate.py). A meta.json written by a
+    newer KaraStrum is never rewritten: 409 with a message for the user."""
+    try:
+        migrate.write_json("meta", d / "meta.json", meta)
+    except migrate.NewerSchema:
+        raise HttpError(409, migrate.NEWER_SONG_MESSAGE) from None
+
+
+def check_writable(d: Path, slug: str):
+    """Downgrade protection: a song whose meta.json / timeline.json a newer KaraStrum wrote is read-only."""
+    if migrate.song_is_newer(d, slug):
+        raise HttpError(409, migrate.NEWER_SONG_MESSAGE)
 
 
 def identify_song(slug: str, query: str | None = None, log=None) -> dict:
@@ -981,6 +1000,7 @@ def set_timeline(slug: str, body: dict) -> dict:
         raise HttpError(404, "曲庫中沒有這首歌")
     if job_busy(slug, ("analyze",)):
         raise HttpError(409, "這首歌正在分析中，請等分析完成")
+    check_writable(d, slug)
     tl_p, orig = d / f"{slug}.timeline.json", d / f"{slug}.timeline.orig.json"
     if body.get("restore") is True:
         if not orig.is_file():
@@ -1013,6 +1033,7 @@ def set_title(slug: str, body: dict) -> dict:
     d = song_dir(slug)
     if not (d / f"{slug}.mp3").exists():
         raise HttpError(404, "曲庫中沒有這首歌")
+    check_writable(d, slug)
     t = body.get("title")
     if not isinstance(t, str):
         raise ValueError("請輸入歌名")
@@ -1022,9 +1043,7 @@ def set_title(slug: str, body: dict) -> dict:
         meta["display_title"] = t
     else:
         meta.pop("display_title", None)
-    tmp = d / ".meta.json.tmp"
-    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, d / "meta.json")
+    write_meta(d, meta)
     return EXP.song_json(EXP.load_song(LIBRARY, slug))
 
 
@@ -1225,6 +1244,7 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
     if not (d / f"{slug}.mp3").exists():
         return None
     m = read_meta(d)
+    m["newer_schema"] = migrate.song_is_newer(d, slug)  # saved by a newer KaraStrum: read-only
     err = None
     need_desc = not m.get("description")
     need_thumb = bool(m.get("url")) and not (d / THUMB_NAME).is_file()
@@ -1268,10 +1288,18 @@ def song_view(slug: str, fetch: bool = False) -> dict | None:
 
 
 def read_meta(d: Path) -> dict:
+    """meta.json in the current schema (an older one is migrated in memory; one of a newer KaraStrum is read
+    as it is - it stays read-only, see check_writable)."""
     try:
-        return json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    if not isinstance(m, dict):
+        return {}
+    try:
+        return migrate.upgrade("meta", m)
+    except migrate.MigrationError:
+        return m
 
 
 def library_list() -> list[dict]:
@@ -1293,6 +1321,8 @@ def library_list() -> list[dict]:
             "thumb": thumb_path(d, slug),
             "has_lyrics": (d / f"{slug}.lyrics.txt").exists(),
             "has_reference": (d / f"{slug}.reference.json").exists(),
+            # saved by a newer KaraStrum (meta.json now, timeline.json as found at start): read-only
+            "newer_schema": migrate.is_newer("meta", m) or slug in MIGRATION["summary"]["newer_songs"],
             "_rep": cached_compare(d, slug) if tl.exists() else None,
             "_t": m.get("downloaded_at") or "",
         })
@@ -1401,7 +1431,8 @@ POST_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})/([^/]{1,200})")
 POST_SONG_RE = re.compile(r"/api/song/([A-Za-z0-9_-]{1,64})/(timeline|title)")
 POST_CANCEL_RE = re.compile(r"/api/jobs/([0-9a-f]{1,32})/cancel")
 POST_SETUP_ROUTES = ("/api/setup/install", "/api/setup/estimate", "/api/setup/update-ytdlp", "/api/setup/open",
-                     "/api/setup/check", "/api/about/check-update", "/api/quit")
+                     "/api/setup/check", "/api/about/check-update", "/api/quit",
+                     "/api/update/check", "/api/update/dismiss", "/api/update/settings")
 GET_EXPORT_RE = re.compile(r"/api/export/([^/]{1,200})(?:/([^/]{1,200})(/preview(?:/file)?)?)?")
 FMT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -1576,7 +1607,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/jobs/([0-9a-f]{1,32})/file", path)
         if m:
             return self._job_file(m.group(1))
-        if path.startswith(("/api/setup/", "/api/about")):
+        if path.startswith(("/api/setup/", "/api/about")) or path in ("/api/update", "/api/migrations"):
             return self._setup_get(path, query)
         if path.startswith("/api/"):
             return self._err(404, "unknown endpoint")
@@ -1693,6 +1724,10 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, "未知的參數")
         if path == "/api/setup/status":
             return self._json(setup_status())
+        if path == "/api/update":
+            return self._json(UPDATE.status())
+        if path == "/api/migrations":
+            return self._json(MIGRATION["summary"])
         if path == "/api/about":
             return self._json(SETUP.about())
         if path in ("/api/about/license", "/api/about/notices"):
@@ -1718,6 +1753,26 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("請指定 what")
             SETUP.open_folder(what, LIBRARY if what == "library" else None)
             return self._json({"ok": True})
+        if path == "/api/update/check":
+            if body:
+                raise ValueError("不需要參數")
+            return self._json(UPDATE.check(force=True))
+        if path == "/api/update/dismiss":
+            v = body.get("version")
+            if set(body) - {"version"} or not isinstance(v, str):
+                raise ValueError("請指定 version")
+            return self._json(UPDATE.dismiss(v))
+        if path == "/api/update/settings":
+            on = body.get("auto")
+            if set(body) - {"auto"} or not isinstance(on, bool):
+                raise ValueError("auto 必須是 true 或 false")
+            if not paths.is_installed():
+                raise HttpError(409, "開發版不會自動檢查更新（可以按「檢查更新」手動查）")
+            try:
+                UPDATE.set_auto(on)
+            except SETUP.SetupError as e:
+                raise HttpError(409, str(e)) from None
+            return self._json(UPDATE.status())
         if path == "/api/about/check-update":
             if body:
                 raise ValueError("不需要參數")
@@ -1823,6 +1878,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if not isinstance(lyrics, str) or not lyrics.strip():
                     raise ValueError("請先貼上歌詞")
+                check_writable(d, slug)
                 strum = body_strum(body)
                 if job_busy(slug):
                     return self._err(409, "這首歌正在分析／整理歌詞中")
@@ -1858,6 +1914,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if read_meta(d).get("source") != "local":
                     raise ValueError("只有本機匯入的檔案需要找 YouTube 原曲")
+                check_writable(d, slug)
                 query = body.get("query")
                 if query is not None:
                     from karastrum.identify import clean_query
@@ -2065,6 +2122,26 @@ def already_running(port: int) -> bool:
         return False
 
 
+MIGRATION = {"summary": migrate.Report().summary()}
+
+
+def run_migrations():
+    """Start: bring the library (and settings.json / update.json of the installed version) to the schema
+    versions this program writes (karastrum/migrate.py). Never stops the server; problems are reported on the
+    home page (GET /api/migrations) and in the log."""
+    try:
+        rep = migrate.run(library=LIBRARY, local=paths.local_dir() if paths.is_installed() else None, log=server_log)
+    except Exception:  # noqa: BLE001 - the data check must never keep the program from starting
+        server_log(f"data migration failed:\n{traceback.format_exc()}")
+        return
+    MIGRATION["summary"] = rep.summary()
+    if rep.migrated or not rep.ok:
+        print(f"資料版本：檢查 {rep.checked} 個檔案，更新 {len(rep.migrated)} 個"
+              + (f"，失敗 {len(rep.failed)} 個（已還原）" if rep.failed else "")
+              + (f"，{len(rep.newer)} 個是較新版本的 KaraStrum 存的（不修改）" if rep.newer else "")
+              + (f"，{len(rep.unreadable)} 個讀不懂（不修改）" if rep.unreadable else ""), flush=True)
+
+
 def _positive(kind):
     def conv(s):
         v = kind(s)
@@ -2126,6 +2203,8 @@ def main(argv=None):
     CONTROL["server"] = srv
     print(f"KaraStrum server: {url}  (Ctrl+C 結束)", flush=True)
     print(f"曲庫資料夾：{LIBRARY}", flush=True)
+    run_migrations()
+    UPDATE.start_background()  # installed version, at most once per 24 h, in the background
     if args.open:
         import webbrowser
 
