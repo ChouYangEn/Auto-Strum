@@ -111,6 +111,6 @@ EXPORTERS = [
     Exporter(id="ass", group="lyrics", label="ASS", kind="卡拉OK字幕", ext="ass", order=60,
              desc="卡拉OK字幕（逐字變色），給 VLC 或剪輯軟體", needs=("timeline",), build=_ass, info=_ass_info),
     Exporter(id="timeline", group="lyrics", label="timeline.json", kind="分析結果", ext="json", order=90,
-             desc="AutoStrum 分析結果（原調；可在別台電腦的播放器開啟）", needs=("timeline",), advanced=True,
+             desc="KaraStrum 分析結果（原調；可在別台電腦的播放器開啟）", needs=("timeline",), advanced=True,
              preview="none", build=_timeline, filename=_timeline_name),
 ]

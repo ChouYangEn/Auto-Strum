@@ -1,4 +1,4 @@
-"""Unit tests for bar building (autostrum/beats.py build_bars): no audio, no model, ~1 s.
+"""Unit tests for bar building (karastrum/beats.py build_bars): no audio, no model, ~1 s.
 
     python tests/bars_unit.py [-v]
 
@@ -22,7 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from autostrum.beats import build_bars  # noqa: E402
+from karastrum.beats import build_bars  # noqa: E402
 from evaluate import bar_regularity  # noqa: E402
 
 VERBOSE = "-v" in sys.argv

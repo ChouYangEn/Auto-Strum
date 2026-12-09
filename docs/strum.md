@@ -3,7 +3,7 @@
 > 回到 [README](../README.md#技術文件)
 
 `analyze.py` 的 A5 步驟從音檔裡找吉他的刷法：每個小節的實際刷點（實驗模式），以及每個段落的代表刷法（預設顯示）。
-本文件是 **timeline 欄位的契約**：分析端（`autostrum/strum.py`、`strum_pattern.py`）、播放器、測試都照這裡寫。改欄位要先改這份文件。
+本文件是 **timeline 欄位的契約**：分析端（`karastrum/strum.py`、`strum_pattern.py`）、播放器、測試都照這裡寫。改欄位要先改這份文件。
 規劃與研究結論見 [plans/2026-12-strum-analysis.md](plans/2026-12-strum-analysis.md)。
 
 ## 流程
@@ -69,7 +69,7 @@ guitar.wav + 小節（A2 整理過的拍點）─► strum.detect_strums()  ─�
 - **格子編號以「完整小節」計**（與播放器一致）：弱起小節第一拍是第 `beat_offset` 拍，所以它的第一格是 `beat_offset × 每拍格數`，前面的格子不存在。小節格數 = `每拍格數 × max(拍數 + beat_offset, 拍號)`：不規則的短小節保留完整格線、缺的拍是空格；長小節（4/4 裡的 5 拍）多出格子。
 - 刷法比小節短時循環套用：第 k 格的符號 = `pattern[k % len(pattern)]`。
 
-Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot_count`、`pattern_at`…），播放器的 JS 版要與它一致。
+Python 端唯一的格線實作是 `karastrum/grid.py`（`bar_slots`、`bar_slot_count`、`pattern_at`…），播放器的 JS 版要與它一致。
 
 ### `strum_analysis`（頂層，放在 `analysis` 之後）
 
@@ -154,10 +154,10 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 
 | 模組 | 介面 | 負責軌道 |
 |---|---|---|
-| `autostrum/separate.py` | `separate_stems(audio, out_dir, device, model_name="htdemucs_6s", stems=("guitar","piano","bass","other"), shifts, force, log) -> ({stem: Path}, info)`；`guitar_presence(sources, sr) -> {"share","activity","presence","present","shares"}`。門檻常數 `FULL_SHARE`、`ACTIVE_DB`、`PRESENT_MIN`；分離的亂數種子 `SEED` | core（之後的調整走 core 或整合者） |
-| `autostrum/grid.py` | `GRIDS`、`per_beat`、`slots_per_bar`、`grid_of_pattern`、`bar_slot_count`、`bar_slots`、`slot_widths`、`quantize`、`pendulum`（鐘擺先驗）、`pattern_at`、`expand_pattern`、`regrid`、`section_bars`、`grid_fit` | core |
-| `autostrum/strum.py` | `detect_strums(audio, bars, ts, *, sr=None, presence=None, sections=None, log=print) -> StrumResult`（`sections` 選填：timeline 的段落，格線以段落為單位；不傳時整首一次 Viterbi）；資料類別 `StrumEvent`（→ `events[j]`）、`BarStrums`（→ `bars[i].strum`，另含每格機率 `hit`/`down`/`mute`，長度 = `bar_slot_count`）、`StrumResult(backend, grid, swing, bars, meta)`，皆有 `to_json`/`to_cache`/`from_cache` | `feat/strum-detect` |
-| `autostrum/strum_pattern.py` | `summarize_sections(sections, bars, result, ts, default, *, presence=None) -> [SectionStrum]`（`result` 可為 `None`）；`SectionStrum`（→ `sections[i].strum`）；`resolve_section_strum(section, default, ts)`；`confidence_level`、`fallback`；常數 `HIGH`、`MEDIUM`、`REASONS` | `feat/strum-pattern` |
+| `karastrum/separate.py` | `separate_stems(audio, out_dir, device, model_name="htdemucs_6s", stems=("guitar","piano","bass","other"), shifts, force, log) -> ({stem: Path}, info)`；`guitar_presence(sources, sr) -> {"share","activity","presence","present","shares"}`。門檻常數 `FULL_SHARE`、`ACTIVE_DB`、`PRESENT_MIN`；分離的亂數種子 `SEED` | core（之後的調整走 core 或整合者） |
+| `karastrum/grid.py` | `GRIDS`、`per_beat`、`slots_per_bar`、`grid_of_pattern`、`bar_slot_count`、`bar_slots`、`slot_widths`、`quantize`、`pendulum`（鐘擺先驗）、`pattern_at`、`expand_pattern`、`regrid`、`section_bars`、`grid_fit` | core |
+| `karastrum/strum.py` | `detect_strums(audio, bars, ts, *, sr=None, presence=None, sections=None, log=print) -> StrumResult`（`sections` 選填：timeline 的段落，格線以段落為單位；不傳時整首一次 Viterbi）；資料類別 `StrumEvent`（→ `events[j]`）、`BarStrums`（→ `bars[i].strum`，另含每格機率 `hit`/`down`/`mute`，長度 = `bar_slot_count`）、`StrumResult(backend, grid, swing, bars, meta)`，皆有 `to_json`/`to_cache`/`from_cache` | `feat/strum-detect` |
+| `karastrum/strum_pattern.py` | `summarize_sections(sections, bars, result, ts, default, *, presence=None) -> [SectionStrum]`（`result` 可為 `None`）；`SectionStrum`（→ `sections[i].strum`）；`resolve_section_strum(section, default, ts)`；`confidence_level`、`fallback`；常數 `HIGH`、`MEDIUM`、`REASONS` | `feat/strum-pattern` |
 | `analyze.py` | `strum_analysis()`（A5）、`attach_strum()`（寫入 timeline） | core |
 
 契約：`detect_strums` 回傳的 `bars` 與輸入的小節一一對應（同順序、同長度）；每格機率陣列的長度等於該小節在其格線上的格數；`summarize_sections` 回傳的串列與 `sections` 一一對應。輸出 JSON 一律經過 `to_json()`，欄位以本文件為準，`tests/strum_eval.py` 的 `validate_timeline()` 會檢查。
@@ -179,7 +179,7 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 1. **取小節**：段落內一般小節（弱起、不規則、`style == "none"` 的安靜小節不算 → `bars_used`）。`style` 由小節投票（分解 ≥ 60% → `arpeggio`，刷奏 ≥ 75% → `strum`，其餘 `mixed`）；格線取多數小節的格線（8 ↔ 16 可互轉，12 與 8／16 不相容的小節不用）。
 2. **每格證據**：每格的 `-`／D／U／X 對數概似比。只有 `hit` 決定有沒有刷（門檻同偵測端的 0.5）；`down`、`mute` 只在刷點之間選（偵測端在空格也會給方向，例如鐘擺先驗，不能拿來證明「有刷」）。`B` 聽起來就是下刷，比對時當 D。
 3. **穩健投票**：樣式的分數 = 各小節「彈這個樣式，或（先驗 25%）彈別的東西」的對數概似總和，所以前奏、過門、最後一小節這類少數小節只扣有限的分數，不會把結果帶偏。同名段落（`Chorus`、`Chorus 2`…；名稱去掉尾端編號比對）的小節以 0.5 權重加入。偵測誤差在小節之間相關，所以證據換算成有效小節數（相關係數 0.15），二十小節不等於二十個獨立證人。
-4. **樣式庫先驗**（`autostrum/strum_presets.py`，55 個常見敬拜／民謠刷法：4/4 八分、十六分、三連音／12/8、3/4、2/4、6/8，含切音 `X`、低音 `B`，與播放器的 8 個預設同名同序）：庫內樣式每個違反鐘擺的刷點只扣 0.05（`LIB_PENDULUM`：聽不出上下時，`DUDUDUDU` 與 `DDDDDDDD` 這類同分的樣式由鐘擺決定，以前是由符號排序決定、會選到全下刷）；庫外樣式扣 1.5，加上與最近樣式每差一格扣 1（最多 3 格）、每個違反鐘擺的刷點扣 0.5。所以和樣式庫只差一點的猜測會靠攏到樣式庫，除非小節一致地彈別的。
+4. **樣式庫先驗**（`karastrum/strum_presets.py`，55 個常見敬拜／民謠刷法：4/4 八分、十六分、三連音／12/8、3/4、2/4、6/8，含切音 `X`、低音 `B`，與播放器的 8 個預設同名同序）：庫內樣式每個違反鐘擺的刷點只扣 0.05（`LIB_PENDULUM`：聽不出上下時，`DUDUDUDU` 與 `DDDDDDDD` 這類同分的樣式由鐘擺決定，以前是由符號排序決定、會選到全下刷）；庫外樣式扣 1.5，加上與最近樣式每差一格扣 1（最多 3 格）、每個違反鐘擺的刷點扣 0.5。所以和樣式庫只差一點的猜測會靠攏到樣式庫，除非小節一致地彈別的。
 5. **搜尋**：樣式庫、每個小節自己的最佳讀法、段落平均當起點，逐格爬山；勝出者就是 `detected`。只用到八分位置的 16 分格結果、只在拍點上刷的三連音格結果改寫成 8 分格（播放器好讀，刷點相同）。
 6. **信心值** = 勝出者的後驗機率（候選含領先者的所有一格變體）^0.75 × 小節一致度 × 吉他存在度係數 min(1, 0.5 + presence)（`mixed` 再 × 0.8）。小節一致度 = 段落自己的小節裡，「小節或樣式有刷的格子」上兩者符號相同的比例（沒有方向證據的刷點與樣式的 D 或 U 都算相同），去掉最差的 1/4 小節後平均，0.3 以下為 0、0.6 以上為 1。後驗表示「比其他樣式好」，一致度表示「多數小節真的這樣彈」：很多不一致的小節合併起來可能讓前者很高，但後者不會。
 
@@ -249,7 +249,7 @@ Python 端唯一的格線實作是 `autostrum/grid.py`（`bar_slots`、`bar_slot
 
 ```bash
 python tests/strum_bench.py                                   # 三首刷法歌，L1 + L2，印表格與 CP2 門檻
-python tests/strum_bench.py --code ../chord_catcher-strum-detect   # 用另一個 worktree 的 autostrum/ 與 analyze.py 跑分
+python tests/strum_bench.py --code ../chord_catcher-strum-detect   # 用另一個 worktree 的 karastrum/ 與 analyze.py 跑分
 python tests/strum_bench.py --songs strum_pop --levels L1,L2,full -v   # 逐段落明細；full = analyze.py 整條流程
 python tests/strum_bench.py --holdout                         # 留出集：6 首從未拿來調參的合成歌（見下）
 ```
@@ -394,5 +394,5 @@ A5 = htdemucs_6s 分離 + 刷點偵測 + 段落歸納（`analysis.seconds.A5_str
 - **驗證**：`player.html` 與 `show.html` 各有一份相同的 `checkStrum()`（由 `checkTL()` 呼叫），先把上面所有欄位洗成已知的型別與值域（刷法 `^[DUXB-]{2,32}$`、小節刷法 `{1,64}`、`grid` ∈ 8/12/16、列舉值白名單、數值夾範圍、越界或格子編號不對的刷點丟掉、每小節最多 96 個刷點），之後才顯示或計算；不合格的值就地刪除或改成預設值，所以也不會出現在匯出的檔案裡。`strum_analysis.error` 與其他沒列出的欄位只保留、不讀取。
 - **顯示規則**：兩頁的 `resolveSectionStrum()` 與 `strum_pattern.resolve_section_strum` 一致；退路用的是播放器**目前的**歌曲預設刷法（`show.html` 用頂層 `strum`）。
 - **播放器**：沒有 `strum_analysis`、也沒有任何 `strum_user` 的 timeline 畫面與行為完全不變。有的話刷法面板多出三種模式（段落（預設）／實際刷點（實驗，只在 `source == "guitar_stem"` 時可用）／固定＝舊行為），記在 `autostrum.settings` 的 `strumMode`；格線照該段的 `grid` 排（JS 的 `barSlots()` 與 `grid.bar_slots()` 由 E2E 逐格比對），16 分在手機上折成兩列。「✎ 改這段」寫入 `sections[i].strum_user`（一律物件形式，可同時套用到同名段落、可還原），隨「匯出 timeline.json」保存；`.mst` 不受影響。
-- **樣式庫**：播放器的 `STRUM_LIB` 是 `autostrum/strum_presets.py` 的 `PRESETS` 的 JS 複本（同序，`ts` 在 JS 叫 `beats`），`tests/player_e2e.py` 的 P-20 逐項比對；改樣式庫要兩邊一起改。
+- **樣式庫**：播放器的 `STRUM_LIB` 是 `karastrum/strum_presets.py` 的 `PRESETS` 的 JS 複本（同序，`ts` 在 JS 叫 `beats`），`tests/player_e2e.py` 的 P-20 逐項比對；改樣式庫要兩邊一起改。
 - **歌譜頁**：段名旁小字顯示「你改的」或「自動」採用的刷法（16 分／三連音、推測、你改的會加標記；退回預設的段落不顯示），工具列「刷法」可關（列印照開關）；放映模式與觀眾視窗不顯示任何刷法。

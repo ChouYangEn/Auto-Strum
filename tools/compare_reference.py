@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Compare an AutoStrum timeline with a cleaned reference answer.
+"""Compare a KaraStrum timeline with a cleaned reference answer.
 
     python tools/compare_reference.py song.timeline.json song.reference.json [-o report.json] [--rows 40]
 """
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autostrum.compare import compare_timeline, report_text  # noqa: E402
+from karastrum.compare import compare_timeline, report_text  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("timeline", type=Path)

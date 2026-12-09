@@ -3,7 +3,7 @@
 1. clean_lyrics(): keep only real lyric lines of one language. Drops titles (《...》, the song title),
    credits (詞／曲／編曲／© / CCLI / "translated by" ...), links, prose paragraphs, bare section names
    ("Verse1", "Chorus", "副歌" -> become [Section] headers) and interleaved translation lines. Lines are told
-   apart by script (autostrum.languages.line_script); two languages of the same script (e.g. Spanish lyrics
+   apart by script (karastrum.languages.line_script); two languages of the same script (e.g. Spanish lyrics
    + English translation) by stop words.
 2. arrange_lines(): descriptions list every stanza once, but songs repeat them. Every lyric line is
    located in the Whisper transcript of the vocals (pinyin-aware semi-global alignment, ALL occurrences),
@@ -122,7 +122,7 @@ def clean_lyrics(text: str, lang: str = "auto", title: str | None = None):
 
     Lines without a [Section] header get section=None; `stanza` numbers blank-line separated blocks
     (section headers also start a new stanza). lang "auto": Chinese when there are >= 3 Chinese lines, else
-    the most common script, and the language of those lines (autostrum.languages.detect).
+    the most common script, and the language of those lines (karastrum.languages.detect).
     Dropped: links and the lines right next to them (shop / social prose), credits, dates, emoji-led lines,
     prose (a long sentence with comma and full stop, a line ending in a comma, > MAX_LINE_UNITS units),
     bare section names (-> sections), title lines (《歌名》, the video title) and other-language lines.

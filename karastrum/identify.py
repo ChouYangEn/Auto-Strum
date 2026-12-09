@@ -4,9 +4,9 @@ simply analysed as it is.
 
 Where the song name comes from, in order:
   1. AcoustID (optional, off by default): an audio *fingerprint* (not the audio) computed by Chromaprint's
-     `fpcalc` is looked up at api.acoustid.org. Only used when the user set AUTOSTRUM_ACOUSTID_KEY (their own
+     `fpcalc` is looked up at api.acoustid.org. Only used when the user set KARASTRUM_ACOUSTID_KEY (their own
      free key from acoustid.org; the service is free for non-commercial use) and fpcalc is installed
-     (PATH or AUTOSTRUM_FPCALC). See docs/licensing.md for why Shazam is not used.
+     (PATH or KARASTRUM_FPCALC). See docs/licensing.md for why Shazam is not used.
   2. The file's own tags (title / artist).
   3. The file name ("Artist - Title (Official MV).mp4" is cleaned up).
 
@@ -25,6 +25,8 @@ import urllib.parse
 import urllib.request
 from difflib import SequenceMatcher
 from pathlib import Path
+
+from .paths import getenv  # KARASTRUM_<X>, else the legacy AUTOSTRUM_<X>
 
 YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MAX_QUERY = 120
@@ -52,10 +54,10 @@ def build_query(title: str | None, artist: str | None) -> str:
 # ------------------------------------------------------------------ AcoustID (optional)
 def acoustid_config() -> tuple[str | None, str | None]:
     """(api key, fpcalc path) when the optional AcoustID lookup is set up, else (None, None)."""
-    key = (os.environ.get("AUTOSTRUM_ACOUSTID_KEY") or "").strip()
+    key = (getenv("KARASTRUM_ACOUSTID_KEY") or "").strip()
     if not key or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", key):
         return None, None
-    fp = (os.environ.get("AUTOSTRUM_FPCALC") or "").strip() or shutil.which("fpcalc")
+    fp = (getenv("KARASTRUM_FPCALC") or "").strip() or shutil.which("fpcalc")
     if not fp or not Path(fp).is_file():
         return None, None
     return key, fp
@@ -96,7 +98,7 @@ def acoustid_lookup(path: Path, key: str, fpcalc: str, timeout: float = 20, open
     dur, fp = fingerprint(path, fpcalc)
     data = urllib.parse.urlencode({"client": key, "duration": dur, "fingerprint": fp, "meta": "recordings",
                                    "format": "json"}).encode()
-    req = urllib.request.Request(ACOUSTID_URL, data=data, headers={"User-Agent": "AutoStrum"})
+    req = urllib.request.Request(ACOUSTID_URL, data=data, headers={"User-Agent": "KaraStrum"})
     with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
         return parse_acoustid(json.loads(r.read(1 << 20).decode("utf-8", "replace")))
 

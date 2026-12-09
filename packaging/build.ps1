@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the AutoStrum Windows installer (AutoStrum-Setup-<version>.exe) with Inno Setup.
+  Builds the KaraStrum Windows installer (KaraStrum-Setup-<version>.exe) with Inno Setup.
 
 .DESCRIPTION
   1. Downloads the relocatable CPython 3.11 (python-build-standalone, install_only) and checks its SHA-256.
@@ -8,7 +8,7 @@
   3. Generates the hash-locked requirement files of the first-run setup from requirements.lock.txt
      (packaging\make_requirements.py, which also writes licenses.json: every locked package's license from
      PyPI) and THIRD-PARTY-NOTICES.txt (packaging\make_notices.py: vendor\, CPython, the locked packages).
-  4. Compiles packaging\autostrum.iss with ISCC.exe. Without -Iscc it looks in PATH and the usual install
+  4. Compiles packaging\karastrum.iss with ISCC.exe. Without -Iscc it looks in PATH and the usual install
      folders, else downloads Inno Setup 6.7.4 (SHA-256 + Authenticode checked) and unpacks it in portable
      mode into -WorkDir (no registry entries, no Start menu).
   5. Writes <installer>.sha256 and fails when the installer is bigger than -MaxMB.
@@ -53,8 +53,8 @@ New-Item -ItemType Directory -Force $Dl, $OutDir | Out-Null
 function Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 
 if (-not $Version) {
-  $m = Select-String -Path (Join-Path $Root "autostrum\__init__.py") -Pattern '__version__\s*=\s*"([^"]+)"'
-  if (-not $m) { throw "__version__ not found in autostrum\__init__.py" }
+  $m = Select-String -Path (Join-Path $Root "karastrum\__init__.py") -Pattern '__version__\s*=\s*"([^"]+)"'
+  if (-not $m) { throw "__version__ not found in karastrum\__init__.py" }
   $Version = $m.Matches[0].Groups[1].Value
 }
 
@@ -101,7 +101,7 @@ $App = Join-Path $Stage "app"
 New-Item -ItemType Directory -Force $App, (Join-Path $App "packaging") | Out-Null
 $top = @("server.py", "analyze.py", "launcher.pyw", "LICENSE.md") + (Get-ChildItem $Root -Filter *.html | ForEach-Object Name)
 foreach ($f in $top) { Copy-Item (Join-Path $Root $f) (Join-Path $App $f) }
-foreach ($d in "autostrum", "tools") {
+foreach ($d in "karastrum", "tools") {
   Get-ChildItem (Join-Path $Root $d) -Recurse -File -Include *.py | Where-Object { $_.FullName -notmatch "\\__pycache__\\" } | ForEach-Object {
     $rel = $_.FullName.Substring($Root.Length + 1)
     $dst = Join-Path $App $rel
@@ -109,7 +109,7 @@ foreach ($d in "autostrum", "tools") {
     Copy-Item $_.FullName $dst
   }
 }
-Copy-Item (Join-Path $Pack "autostrum.ico") (Join-Path $App "packaging\autostrum.ico")
+Copy-Item (Join-Path $Pack "karastrum.ico") (Join-Path $App "packaging\karastrum.ico")
 # third-party files the pages and exporters load (vendor\<name>\ with LICENSE.txt + VERSION.txt, docs/licensing.md),
 # as is; make_notices.py below checks them against the sha256 in their VERSION.txt
 $Vendor = Join-Path $Root "vendor"
@@ -169,17 +169,17 @@ $IslDir = Join-Path $WorkDir "isl"
 New-Item -ItemType Directory -Force $IslDir | Out-Null
 Get-Verified $IslUrl $IslSha (Join-Path $IslDir "ChineseTraditional.isl")
 # ISCC reads scripts without a BOM in the ANSI code page: compile a UTF-8-with-BOM, CRLF copy
-$iss = Join-Path $WorkDir "autostrum.iss"
-$text = [IO.File]::ReadAllText((Join-Path $Pack "autostrum.iss"), [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
+$iss = Join-Path $WorkDir "karastrum.iss"
+$text = [IO.File]::ReadAllText((Join-Path $Pack "karastrum.iss"), [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
 [IO.File]::WriteAllText($iss, $text, (New-Object Text.UTF8Encoding $true))
 & $IsccExe /Qp "/DAppVersion=$Version" "/DStageDir=$Stage" "/DOutDir=$OutDir" "/DIslDir=$IslDir" `
-  "/DIconFile=$(Join-Path $Pack 'autostrum.ico')" $iss
+  "/DIconFile=$(Join-Path $Pack 'karastrum.ico')" $iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
 # ---- 5. result
-$setup = Join-Path $OutDir "AutoStrum-Setup-$Version.exe"
+$setup = Join-Path $OutDir "KaraStrum-Setup-$Version.exe"
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText("$setup.sha256", "$sha *AutoStrum-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$setup.sha256", "$sha *KaraStrum-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
 $mb = (Get-Item $setup).Length / 1MB
 Write-Host ("installer: {0}  ({1:N1} MB)" -f $setup, $mb) -ForegroundColor Green
 Write-Host "SHA-256:   $sha"

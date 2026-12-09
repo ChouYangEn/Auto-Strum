@@ -4,7 +4,7 @@
     python packaging/make_notices.py STAGED_PYTHON_DIR OUT_FILE [--version X.Y.Z] [--vendor VENDOR_DIR]
                                      [--packages licenses.json --lock requirements.lock.txt]
 
-The installer redistributes: AutoStrum (LICENSE.md, installed next to this file), the unmodified
+The installer redistributes: KaraStrum (LICENSE.md, installed next to this file), the unmodified
 third-party files its pages and exporters load (vendor/<name>/ with LICENSE.txt + VERSION.txt, e.g.
 Signalsmith Stretch, MIT; OpenSheetMusicDisplay, BSD-3-Clause, with VexFlow and the other MIT parts
 it bundles) and an unmodified CPython 3.11 build from python-build-standalone (STAGED_PYTHON_DIR).
@@ -183,9 +183,9 @@ def packages_section(data: dict, lock: dict[str, str] | None = None) -> str:
             raise SystemExit("licenses.json does not match the lock file (run make_requirements.py again): "
                              + ", ".join(bad[:20]))
     width = max([len(p["name"]) for p in pkgs] + [20]) + 2
-    body = [f"""AutoStrum's setup page installs exactly these versions ({data.get('lock') or 'requirements.lock.txt'},
+    body = [f"""KaraStrum's setup page installs exactly these versions ({data.get('lock') or 'requirements.lock.txt'},
 {len(pkgs)} packages, every file checked against its SHA-256) from PyPI, and PyTorch from
-download.pytorch.org, into %LOCALAPPDATA%\\AutoStrum\\env on your computer. They are NOT part of this
+download.pytorch.org, into %LOCALAPPDATA%\\KaraStrum\\env on your computer. They are NOT part of this
 installer; each keeps its own license, and each package's own license files are installed with it
 (env\\Lib\\site-packages\\<package>-<version>.dist-info\\). Some packages bundle native programs or
 libraries under their own licenses (e.g. imageio-ffmpeg's ffmpeg executable: GPLv3); their license
@@ -235,10 +235,10 @@ def main(argv=None) -> int:
     for d in vendors:
         check_vendor(d)
     names = ", ".join(d.name for d in vendors) or "none"
-    out = [f"AutoStrum {a.version} - third-party notices for the Windows installer".strip(), RULE, """
+    out = [f"KaraStrum {a.version} - third-party notices for the Windows installer".strip(), RULE, """
 What the installer contains:
 
-  1. AutoStrum itself (app\\ folder): PolyForm Noncommercial License 1.0.0, see LICENSE.md.
+  1. KaraStrum itself (app\\ folder): PolyForm Noncommercial License 1.0.0, see LICENSE.md.
      Unmodified third-party files used by its pages are in app\\vendor\\ ({names}); their
      licenses follow below and are also next to them (LICENSE.txt; VERSION.txt has source + sha256).
   2. CPython 3.11 for Windows x64 (python\\ folder), an unmodified build by the
@@ -247,9 +247,9 @@ What the installer contains:
 
 Nothing else is redistributed. PyTorch, yt-dlp, imageio-ffmpeg (ffmpeg executable: GPLv3), the
 NVIDIA CUDA runtime (NVIDIA EULA, only with the NVIDIA option) and the analysis models are
-downloaded by AutoStrum's first-run setup directly from their original sources (PyPI,
+downloaded by KaraStrum's first-run setup directly from their original sources (PyPI,
 download.pytorch.org, Hugging Face, ...) onto your computer, under their own licenses.{pk_note}
-AutoStrum's "關於與授權" page (about.html) lists every package installed that way with its license.
+KaraStrum's "關於與授權" page (about.html) lists every package installed that way with its license.
 """.format(build=f" - {a.python_build}" if a.python_build else "", names=names,
            pk_note="\nThe last section lists every one of those Python packages with its version and license." if pk_section
            else "")]

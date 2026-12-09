@@ -2,7 +2,7 @@
 
 Adding a format = adding one module to this package that defines ``EXPORTERS``::
 
-    from autostrum.exporters import Exporter, Option, chord_timeline, key_options
+    from karastrum.exporters import Exporter, Option, chord_timeline, key_options
 
     def _build(song, opts, ctx):          # -> str | bytes | Path
         tl = chord_timeline(song, opts)   # timeline with title / transpose / capo applied

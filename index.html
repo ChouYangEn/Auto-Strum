@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>AutoStrum 首頁</title>
+<title>KaraStrum 首頁</title>
 <style>
 :root{
   --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
@@ -277,10 +277,10 @@ a.t:hover{text-decoration:underline}
   <div class="banner" id="noServer" hidden>
     <b>請用 start.bat 啟動</b>：這個頁面需要本機伺服器才能下載、分析與讀取曲庫。
     <ol>
-      <li>到 AutoStrum 資料夾，雙擊 <code>start.bat</code>（會開一個黑色視窗＝伺服器，請不要關）。</li>
+      <li>到 KaraStrum 資料夾，雙擊 <code>start.bat</code>（會開一個黑色視窗＝伺服器，請不要關）。</li>
       <li>瀏覽器會自動打開 <code>http://127.0.0.1:8765/</code>；沒有的話手動貼上這個網址。</li>
     </ol>
-    <div class="note" style="color:#e9b7b7">安裝版：從開始功能表或桌面的 <b>AutoStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</div>
+    <div class="note" style="color:#e9b7b7">安裝版：從開始功能表或桌面的 <b>KaraStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</div>
     <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
   </div>
   <div class="setupBanner" id="setupBanner" hidden>
@@ -325,7 +325,7 @@ a.t:hover{text-decoration:underline}
           </ul>
         </div>
 
-        <details class="ts" id="t-start"><summary><span class="n">1</span>啟動 AutoStrum</summary><div class="tsb">
+        <details class="ts" id="t-start"><summary><span class="n">1</span>啟動 KaraStrum</summary><div class="tsb">
           <ol>
             <li>雙擊資料夾裡的 <code>start.bat</code>。會出現一個黑色視窗，那是<b>伺服器</b>（下載、分析都在這裡跑，訊息也會顯示在這），使用期間請不要關。</li>
             <li>瀏覽器會自動開啟 <code>http://127.0.0.1:8765/</code>（就是這一頁）。關掉分頁後想再開，再雙擊一次 <code>start.bat</code> 即可（已經在執行時只會幫你開瀏覽器）。</li>
@@ -424,7 +424,7 @@ a.t:hover{text-decoration:underline}
         <details class="ts" id="t-export"><summary><span class="n">9</span>匯出（歌譜、歌詞、音檔）</summary><div class="tsb">
           <p>按曲庫卡片或工作區步驟 5 的 <b>匯出</b>：上方選歌、改歌名（檔名與標題用），左邊分<b>樂譜</b>、<b>音樂／影片</b>、<b>歌詞</b>三類選格式與選項，右邊即時預覽。</p>
           <ul>
-            <li>歌詞檔是給教會既有的放映軟體（OpenLP、FreeShow、ProPresenter、PowerPoint）匯入用；AutoStrum 本身不做放映排程。</li>
+            <li>歌詞檔是給教會既有的放映軟體（OpenLP、FreeShow、ProPresenter、PowerPoint）匯入用；KaraStrum 本身不做放映排程。</li>
             <li>有 Capo 時和弦預設寫<b>指型</b>（照著按就對），也可以改成實際音。</li>
             <li>想一次帶走好幾種檔案：按 <b>＋ 加入打包清單</b>，最後 <b>下載 ZIP</b>。</li>
             <li>還沒分析的歌只能匯出 MP3 原曲與（有歌詞檔時的）純文字歌詞。</li>
@@ -432,7 +432,7 @@ a.t:hover{text-decoration:underline}
         </div></details>
 
         <details class="ts" id="t-files"><summary><span class="n">10</span>檔案放在哪裡</summary><div class="tsb">
-          <p>每首歌一個資料夾：<code>library/&lt;slug&gt;/</code>（slug = YouTube 影片 id），在 AutoStrum 資料夾裡。</p>
+          <p>每首歌一個資料夾：<code>library/&lt;slug&gt;/</code>（slug = YouTube 影片 id），在 KaraStrum 資料夾裡。</p>
           <table class="keys">
             <tr><td><code>&lt;slug&gt;.mp3</code></td><td>下載的音檔</td></tr>
             <tr><td><code>meta.json</code></td><td>標題、網址、長度、上傳者、影片說明</td></tr>
@@ -450,7 +450,7 @@ a.t:hover{text-decoration:underline}
 
         <details class="ts" id="t-trouble"><summary><span class="n">11</span>疑難排解</summary><div class="tsb">
           <ul>
-            <li><b>下載失敗</b>（YouTube 常改版）：關掉伺服器，在 AutoStrum 資料夾開命令列執行<br><code>.venv\Scripts\python -m pip install -U yt-dlp</code>，再重開 <code>start.bat</code>。需要登入、年齡限制、會員限定的影片無法下載。</li>
+            <li><b>下載失敗</b>（YouTube 常改版）：關掉伺服器，在 KaraStrum 資料夾開命令列執行<br><code>.venv\Scripts\python -m pip install -U yt-dlp</code>，再重開 <code>start.bat</code>。需要登入、年齡限制、會員限定的影片無法下載。</li>
             <li><b>第一次分析很久</b>：正在下載約 4.5 GB 的模型（看黑色視窗或記錄），只有第一次。</li>
             <li><b>分析時間</b>：4 分鐘的歌 GPU 約 35 秒、CPU 約 2.5 分鐘。同一時間只跑一個分析／整理歌詞，其他會排隊。</li>
             <li><b>頁面顯示「請用 start.bat 啟動」</b>：你直接開了 html 檔，或伺服器視窗被關掉了，重新雙擊 <code>start.bat</code>。</li>

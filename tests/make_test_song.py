@@ -36,7 +36,7 @@ import numpy as np
 from scipy.signal import butter, lfilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autostrum.chordutil import QUALITIES, parse_chord  # noqa: E402
+from karastrum.chordutil import QUALITIES, parse_chord  # noqa: E402
 
 SR = 44100
 rng = np.random.default_rng(7)
@@ -513,7 +513,7 @@ def _root_midi(chord):
 def perform(name):
     """The performance of a strum song, without audio: bars, strokes (truth) and string notes.
     Deterministic (its own random generator), so the truth does not depend on the rendering."""
-    from autostrum import grid as G
+    from karastrum import grid as G
 
     spec = song_spec(name)
     rng = np.random.default_rng(spec["seed"])
@@ -682,7 +682,7 @@ def make_strum_song(name, outdir, lang="zh", vocals=True, truth_only=False, log=
 
 
 # ======================================================================= melody test songs
-# Songs with a known sung melody, for the melody transcription (autostrum/melody.py, docs/melody.md,
+# Songs with a known sung melody, for the melody transcription (karastrum/melody.py, docs/melody.md,
 # tests/melody_bench.py). Added in round 3; nothing above changes: test_song and the strum songs keep
 # their audio and truth byte for byte (this code has its own random generators and never uses the
 # module's `rng`).
@@ -1045,7 +1045,7 @@ def make_melody_song(name, outdir, truth_only=False, log=print):
     import soundfile as sf
     from scipy.signal import fftconvolve
 
-    from autostrum import grid as G
+    from karastrum import grid as G
 
     seed, chars, bars = spec["seed"], perf["chars"], perf["bars"]
     dur = truth["duration"]

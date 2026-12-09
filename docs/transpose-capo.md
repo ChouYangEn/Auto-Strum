@@ -77,7 +77,7 @@ shapeChord(c) = transposeChord(c, S.transpose - S.capo, shapeKey())  // 手要�
 
 - **每首歌記住**：`localStorage["autostrum.keys"] = {"v":1, "songs":{"<id>":{"t":-3, "s":0 或 null, "at":秒}}}`，兩頁共用（播放器設好、切到歌譜頁一樣）。曲庫歌曲的 id 是 slug，拖入檔案是 `f:標題|秒數`；最多 200 首，讀取時逐欄驗證，壞掉就當沒有。`[還原]` 刪掉該首的記錄。Capo 是算出來的，不存。
 - **`.mst`**（播放器「匯出 .mst」、兩頁的 `buildMst()`）：有 Capo 時 `key:` 寫**指型的調**、`capo:` 寫 Capo、和弦寫指型（與 `Voicing(mode="shape")`／`transform_timeline` 一致）；沒 Capo 時 `key:` 是音檔 Key、和弦是實際音。實際的調＝`key + capo`。
-- **匯出頁**：兩頁的 `exportQuery()` 回傳 `transpose=-3&capo=2&chords=shape`（預設值時是空字串），`export.html?slug=…&transpose=&capo=&chords=` 會帶入每個有這些選項的格式（經過驗證、不寫入 localStorage）。匯出選項的 Capo 上限是 11（`autostrum/exporters/_base.py`）。入口按鈕見 `feat/export-entry`。
+- **匯出頁**：兩頁的 `exportQuery()` 回傳 `transpose=-3&capo=2&chords=shape`（預設值時是空字串），`export.html?slug=…&transpose=&capo=&chords=` 會帶入每個有這些選項的格式（經過驗證、不寫入 localStorage）。匯出選項的 Capo 上限是 11（`karastrum/exporters/_base.py`）。入口按鈕見 `feat/export-entry`。
 - 「匯出 timeline.json」永遠是原調，不含調的設定。
 
 ## 已知限制

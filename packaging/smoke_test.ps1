@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Installs AutoStrum-Setup-*.exe silently into a throw-away folder, exercises it, uninstalls it.
+  Installs KaraStrum-Setup-*.exe silently into a throw-away folder, exercises it, uninstalls it.
 
 .DESCRIPTION
   Everything happens under -WorkDir, in folders whose names contain Chinese characters and spaces
-  (like a Taiwanese user profile): the program folder (/DIR=), %LOCALAPPDATA%\AutoStrum (AUTOSTRUM_LOCAL)
-  and the library (AUTOSTRUM_DATA). The real Documents\AutoStrum and %LOCALAPPDATA%\AutoStrum are never
+  (like a Taiwanese user profile): the program folder (/DIR=), %LOCALAPPDATA%\KaraStrum (KARASTRUM_LOCAL)
+  and the library (KARASTRUM_DATA). The real Documents\KaraStrum and %LOCALAPPDATA%\KaraStrum are never
   touched; Start menu / desktop shortcuts are not created (/NOICONS). Child processes get TEMP in -WorkDir.
-  By default the computer is treated as having no NVIDIA card (AUTOSTRUM_FAKE_GPU=none; -RealGpu keeps it,
+  By default the computer is treated as having no NVIDIA card (KARASTRUM_FAKE_GPU=none; -RealGpu keeps it,
   and then installs what the setup page recommends for this computer: the NVIDIA build + Whisper large-v3
   on a card with 8 GB or more).
 
@@ -22,13 +22,13 @@
    and the self-check tests it), and exported as a melody score PDF (system Edge / Chrome + app\vendor's
    OpenSheetMusicDisplay) and MusicXML]
   -> browser checks (tests\setup_e2e.py --url, needs selenium + Chrome in -Python) -> launcher --stop ->
-  silent uninstall -> the program folder and AUTOSTRUM_LOCAL are gone, the library is still there.
+  silent uninstall -> the program folder and KARASTRUM_LOCAL are gone, the library is still there.
   Like any per-user install it registers itself for uninstalling (HKCU ...\Uninstall\{AppId}_is1) and puts
-  AutoStrum.lnk in the Start menu while installed; both are checked to be gone afterwards. It refuses to
-  run when AutoStrum is really installed on this computer.
+  KaraStrum.lnk in the Start menu while installed; both are checked to be gone afterwards. It refuses to
+  run when KaraStrum is really installed on this computer.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Installer packaging\dist\AutoStrum-Setup-0.2.0.exe
+  powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Installer packaging\dist\KaraStrum-Setup-0.2.0.exe
   powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Full -SongMp3 library\test_song\test_song.mp3
 #>
 param(
@@ -44,35 +44,35 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Root = Split-Path -Parent $PSScriptRoot
 if (-not $Installer) {
-  $Installer = (Get-ChildItem (Join-Path $PSScriptRoot "dist") -Filter "AutoStrum-Setup-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+  $Installer = (Get-ChildItem (Join-Path $PSScriptRoot "dist") -Filter "KaraStrum-Setup-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
 }
 if (-not $Installer -or -not (Test-Path $Installer)) { throw "installer not found (build it with packaging\build.ps1)" }
 $Installer = (Resolve-Path $Installer).Path
-if (-not $WorkDir) { $WorkDir = Join-Path $env:TEMP "autostrum-smoke" }
+if (-not $WorkDir) { $WorkDir = Join-Path $env:TEMP "karastrum-smoke" }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 if (-not $Python) { $Python = Join-Path $Root ".venv\Scripts\python.exe" }
 
 # folder names with Chinese characters + spaces, written as code points so this file stays ASCII
 function Z([int[]]$c) { -join ($c | ForEach-Object { [char]$_ }) }
 $User  = Join-Path $WorkDir ((Z 0x6E2C,0x8A66) + " " + (Z 0x4F7F,0x7528,0x8005))       # test user
-$App   = Join-Path $User ("AutoStrum " + (Z 0x7A0B,0x5F0F))                             # AutoStrum program
-$Local = Join-Path $User ((Z 0x672C,0x6A5F) + " " + (Z 0x8CC7,0x6599) + "\AutoStrum")   # local data\AutoStrum
-$Data  = Join-Path $User ((Z 0x6587,0x4EF6) + " " + (Z 0x8CC7,0x6599,0x593E) + "\AutoStrum")  # documents folder\AutoStrum
+$App   = Join-Path $User ("KaraStrum " + (Z 0x7A0B,0x5F0F))                             # KaraStrum program
+$Local = Join-Path $User ((Z 0x672C,0x6A5F) + " " + (Z 0x8CC7,0x6599) + "\KaraStrum")   # local data\KaraStrum
+$Data  = Join-Path $User ((Z 0x6587,0x4EF6) + " " + (Z 0x8CC7,0x6599,0x593E) + "\KaraStrum")  # documents folder\KaraStrum
 $Library = Join-Path $Data "library"
 $Ascii = Join-Path $WorkDir "ascii"   # instead of %ProgramData%: torch hub files when the profile path is not ASCII
 $Tmp = Join-Path $WorkDir "tmp"
 if (-not $App -or -not $App.StartsWith($WorkDir) -or -not $Local.StartsWith($WorkDir)) { throw "bad paths (is this file saved as ASCII?)" }
 if (Test-Path $User) { throw "$User exists - remove it or use another -WorkDir" }
-# a real AutoStrum installation would have its Start menu entry / uninstall registration replaced by ours
+# a real KaraStrum installation would have its Start menu entry / uninstall registration replaced by ours
 $UninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}_is1"
-$StartLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "AutoStrum.lnk"
-if ((Test-Path $UninstKey) -or (Test-Path $StartLnk)) { throw "AutoStrum is installed on this computer - uninstall it first (the smoke test installs and uninstalls the same AppId)" }
+$StartLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "KaraStrum.lnk"
+if ((Test-Path $UninstKey) -or (Test-Path $StartLnk)) { throw "KaraStrum is installed on this computer - uninstall it first (the smoke test installs and uninstalls the same AppId)" }
 New-Item -ItemType Directory -Force $Tmp | Out-Null
-$env:AUTOSTRUM_LOCAL = $Local
-$env:AUTOSTRUM_DATA = $Data
-$env:AUTOSTRUM_ASCII_DIR = $Ascii
-Remove-Item Env:AUTOSTRUM_LIBRARY -ErrorAction SilentlyContinue
-if (-not $RealGpu) { $env:AUTOSTRUM_FAKE_GPU = "none" }
+$env:KARASTRUM_LOCAL = $Local
+$env:KARASTRUM_DATA = $Data
+$env:KARASTRUM_ASCII_DIR = $Ascii
+Remove-Item Env:KARASTRUM_LIBRARY -ErrorAction SilentlyContinue
+if (-not $RealGpu) { $env:KARASTRUM_FAKE_GPU = "none" }
 $env:TEMP = $Tmp; $env:TMP = $Tmp
 
 $fails = New-Object System.Collections.Generic.List[string]
@@ -158,7 +158,7 @@ if ($null -eq $run) {
 }
 $script:Port = [int]$run.port
 Write-Host "    port $Port, launcher pid $($run.launcher_pid), server pid $($run.server_pid)"
-Check "env created in AUTOSTRUM_LOCAL" (Test-Path (Join-Path $Local "env\Scripts\python.exe"))
+Check "env created in KARASTRUM_LOCAL" (Test-Path (Join-Path $Local "env\Scripts\python.exe"))
 
 # ---- API checks
 Check "GET /api/library" ((Status "/api/library") -eq 200)
@@ -175,7 +175,7 @@ $ab = Api "/api/about"
 Check "about: version + models listed" ($ab.version -and $ab.models.Count -ge 7)
 Check "about: third-party notices" ((Status "/api/about/notices") -eq 200)
 Check "POST /api/quit without token -> 403" ((Status "/api/quit" @{} "POST" "{}") -eq 403)
-Check "POST /api/quit with a wrong token -> 403" ((Status "/api/quit" @{"X-AutoStrum-Control" = "x"} "POST" "{}") -eq 403)
+Check "POST /api/quit with a wrong token -> 403" ((Status "/api/quit" @{"X-KaraStrum-Control" = "x"} "POST" "{}") -eq 403)
 Check "cu126 refused without NVIDIA" (($RealGpu) -or ((Status "/api/setup/install" @{} "POST" '{"components":["analysis"],"variant":"cu126"}') -eq 400))
 Check "install from another origin -> 403" ((Status "/api/setup/install" @{"Origin" = "http://evil.example"} "POST" '{"components":["base"]}') -eq 403)
 
@@ -209,11 +209,11 @@ if ($Full) {
   Check "self-check: htdemucs_6s not checked while it is not downloaded" (-not @($st.check.checks | Where-Object { $_.id -eq "model:htdemucs_6s" }).Count)
   $fc = @($st.check.checks | Where-Object { $_.id -eq "import:torchfcpe" })[0]
   Check "self-check: torchfcpe (optional, not installed) listed as skipped, not failed" ($fc -and $fc.ok -and $fc.detail -match "\u7565\u904E")
-  Check "torch hub checkpoint (beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Recurse -Filter "beat_this-final0.ckpt" -ErrorAction SilentlyContinue).Count -ge 1)
+  Check "torch hub checkpoint (beat_this) in the ASCII folder" (@(Get-ChildItem (Join-Path $Ascii "KaraStrum") -Recurse -Filter "beat_this-final0.ckpt" -ErrorAction SilentlyContinue).Count -ge 1)
   Check "settings.json asr_model=$Asr" ((Get-Content (Join-Path $Local "settings.json") -Raw | ConvertFrom-Json).asr_model -eq $Asr)
   $envPy = Join-Path $Local "env\Scripts\python.exe"
   $hfHome = Join-Path $Local "models\huggingface"
-  $torchHome = @(Get-ChildItem (Join-Path $Ascii "AutoStrum") -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "torch" })[0]
+  $torchHome = @(Get-ChildItem (Join-Path $Ascii "KaraStrum") -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "torch" })[0]
   if (-not $torchHome) { $torchHome = Join-Path $Local "models\torch" }
   Write-Host "    model caches: HF_HOME=$hfHome"
   Write-Host "                  TORCH_HOME=$torchHome"
@@ -238,14 +238,14 @@ if ($Full) {
     Copy-Item $SongMp3 (Join-Path $sd "$slug.mp3")
     [IO.File]::WriteAllText((Join-Path $sd "meta.json"), '{"slug":"test_song","title":"test song","duration":60}', (New-Object Text.UTF8Encoding $false))
     $lyrics = [IO.File]::ReadAllText((Join-Path $Root "tests\data\test_song.lyrics.txt"), [Text.Encoding]::UTF8)
-    $before = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "AutoStrum"))
+    $before = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "KaraStrum"))
     $t0 = Get-Date
     $r = Api "/api/analyze" @{ slug = $slug; lyrics = $lyrics }   # no "lang": automatic, like the page's default
     $j = WaitJob $r.job 60
     $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)
     $j.log | Out-File -Encoding utf8 (Join-Path $WorkDir "analyze_log.txt")
     Check "analysis of the synthetic song ($Variant, $mins min): $($j.status) $($j.error)" ($j.status -eq "done")
-    $after = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "AutoStrum"))
+    $after = (DirBytes (Join-Path $Local "models")) + (DirBytes (Join-Path $Ascii "KaraStrum"))
     Check "nothing downloaded during the analysis (model folders $([int](($after - $before) / 1KB)) KB larger)" ($after - $before -lt 1MB)
     $bad = @($j.log | Where-Object { $_ -cmatch "Traceback|Python \u932F\u8AA4|^ERROR" })
     Check "analysis log has no Python errors" ($bad.Count -eq 0) ($bad -join " | ")
@@ -333,8 +333,8 @@ $p = Start-Process -FilePath (Join-Path $App "unins000.exe") -Wait -PassThru -Ar
 $t0 = Get-Date
 while ((Test-Path $App) -and ((Get-Date) - $t0).TotalSeconds -lt 120) { Start-Sleep -Milliseconds 500 }
 Check "uninstall: program folder removed" (-not (Test-Path $App))
-Check "uninstall: AUTOSTRUM_LOCAL (env, models, logs, settings) removed" (-not (Test-Path $Local))
-Check "uninstall: ASCII torch hub folder removed" (-not (Test-Path (Join-Path $Ascii "AutoStrum")))
+Check "uninstall: KARASTRUM_LOCAL (env, models, logs, settings) removed" (-not (Test-Path $Local))
+Check "uninstall: ASCII torch hub folder removed" (-not (Test-Path (Join-Path $Ascii "KaraStrum")))
 Check "uninstall: library kept" (Test-Path $Library)
 Check "uninstall: registry entry removed" (-not (Test-Path $UninstKey))
 Check "uninstall: Start menu shortcut removed" (-not (Test-Path $StartLnk))

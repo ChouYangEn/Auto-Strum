@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""AutoStrum local server: static files + YouTube download + analysis jobs.
+"""KaraStrum local server: static files + YouTube download + analysis jobs.
 
     python server.py [--port 8765] [--library DIR] [--open] [--timeout 30] [--max-duration 900]
                      [--max-filesize 100] [--max-queue 8] [--max-downloads 2] [--job-ttl 3600]
@@ -7,8 +7,8 @@
 Then open http://127.0.0.1:8765/   (home: tutorial + library + per-song workspace)
 
 Binds to 127.0.0.1 only. Standard library + yt-dlp / imageio-ffmpeg (imported lazily, only
-when a download is requested). The library folder comes from autostrum/paths.py (development:
-./library; installed: Documents\\AutoStrum\\library; --library / AUTOSTRUM_LIBRARY override it):
+when a download is requested). The library folder comes from karastrum/paths.py (development:
+./library; installed: Documents\\KaraStrum\\library; --library / KARASTRUM_LIBRARY override it):
 
     library/<slug>/<slug>.mp3          slug = YouTube video id, or local_<10 hex> for an imported local file
     library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description",
@@ -48,21 +48,21 @@ API:
     POST /api/song/<slug>/timeline {"timeline"} | {"restore": true}  use a corrected timeline.json (the
                                                analysis result is kept as <slug>.timeline.orig.json) / undo
     POST /api/song/<slug>/title {"title"}  title for exports (meta.json display_title; "" = video title)
-  export (formats live in autostrum/exporters/, see docs/export.md):
+  export (formats live in karastrum/exporters/, see docs/export.md):
     GET  /api/export/<slug>                -> {"song","groups","formats","presets"}: drives export.html
     GET  /api/export/<slug>/<fmt>?opt=..   -> the file (direct formats), Content-Disposition with the song title
     GET  /api/export/<slug>/<fmt>/preview?opt=..  -> {"type","filename","info",...}  (/preview/file: audio/image)
     POST /api/export/<slug>/<fmt> {"options"}      -> {"job"}   background formats (PDF, video ...)
     POST /api/export/<slug>/zip {"items":[{"format","options"}]} -> {"job"}   ZIP of several formats
     GET  /api/jobs/<id>/file               -> the finished export;  POST /api/jobs/<id>/cancel
-  setup / about (installed version; logic in autostrum/setup_api.py, see docs/api.md):
+  setup / about (installed version; logic in karastrum/setup_api.py, see docs/api.md):
     GET  /api/setup/status                 -> hardware, components, models, active setup job
     POST /api/setup/estimate {plan}        -> download / disk space of an install plan
     POST /api/setup/install {"components","variant","asr","english"} -> {"job"}   (installed version only)
     POST /api/setup/update-ytdlp {}        -> {"job"}       POST /api/setup/open {"what"} opens a fixed folder
     POST /api/setup/check {}               -> {"job"}   self-check (tools/selfcheck.py); result in /api/setup/status
     GET  /api/about  (+ /api/about/license, /api/about/notices: text)   POST /api/about/check-update {}
-    POST /api/quit {}  with X-AutoStrum-Control: <token from launcher.pyw> -> the server exits
+    POST /api/quit {}  with X-KaraStrum-Control: <token from launcher.pyw> -> the server exits
 
 Security (a single-user / LAN tool; see docs/api.md):
     - static files are a whitelist: the pages (PAGES) + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
@@ -101,12 +101,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from autostrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
-from autostrum import languages, paths
-from autostrum import setup_api as SETUP  # first-run setup of the installed version (standard library only)
+from karastrum import exporters as EXP  # standard library only (format modules import heavy packages lazily)
+from karastrum import languages, paths
+from karastrum import setup_api as SETUP  # first-run setup of the installed version (standard library only)
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = paths.library_dir()  # ./library unless installed / AUTOSTRUM_LIBRARY / --library
+LIBRARY = paths.library_dir()  # ./library unless installed / KARASTRUM_LIBRARY / --library
 ANALYZE = ROOT / "analyze.py"
 
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
@@ -574,7 +574,7 @@ def write_meta(d: Path, meta: dict):
 
 def identify_song(slug: str, query: str | None = None, log=None) -> dict:
     """Search YouTube for the original of a local file; the result is kept in meta.json "youtube_match"."""
-    from autostrum import identify
+    from karastrum import identify
 
     d = song_dir(slug)
     meta = read_meta(d)
@@ -589,7 +589,7 @@ def import_job(slug: str, src: Path, filename: str):
     """Background part of POST /api/upload: probe, convert to mp3, write meta.json, then look for the
     YouTube original (best effort: offline or nothing found just leaves the local file to analyse)."""
     def fn(job):
-        from autostrum import media_import as MI
+        from karastrum import media_import as MI
 
         d = LIBRARY / slug
         mp3 = d / f"{slug}.mp3"
@@ -859,7 +859,7 @@ def lyrics_prep_job(slug: str, raw: str, lang: str = "auto", title: str | None =
     return fn
 
 
-# ------------------------------------------------------------------ export (formats: autostrum/exporters/)
+# ------------------------------------------------------------------ export (formats: karastrum/exporters/)
 
 EXPORT_SEM = threading.Semaphore(2)  # export jobs (PDF, video, ZIP ...) running at the same time
 
@@ -1035,7 +1035,7 @@ def job_busy(slug: str, kinds=("analyze", "lyrics")) -> bool:
 
 
 def body_lang(body: dict) -> str:
-    """The "lang" of an analyze / lyrics request: "auto" (default) or a code of autostrum/languages.py."""
+    """The "lang" of an analyze / lyrics request: "auto" (default) or a code of karastrum/languages.py."""
     lang = body.get("lang", "auto")
     if lang in (None, "", "auto"):  # the page's default (語言：自動判斷); languages.valid() only knows real codes
         return "auto"
@@ -1051,7 +1051,7 @@ def active_jobs(slug: str) -> list[dict]:
     return [{"id": j["id"], "kind": j["kind"], "status": j["status"]} for j in jobs]
 
 
-# ------------------------------------------------------------------ setup (installed version; autostrum/setup_api.py)
+# ------------------------------------------------------------------ setup (installed version; karastrum/setup_api.py)
 
 SETUP_SEM = threading.Semaphore(1)  # one setup / yt-dlp update at a time
 CONTROL = {"token": None, "server": None}  # launcher.pyw's token for POST /api/quit (installed version only)
@@ -1139,7 +1139,7 @@ def compare_song(slug: str) -> dict | None:
         return None
     rep = cached_compare(d, slug)
     if rep is None:
-        from autostrum.compare import compare_timeline
+        from karastrum.compare import compare_timeline
 
         tl, ref = read_json(tl_p), read_json(ref_p)
         if tl is None or ref is None:
@@ -1162,7 +1162,7 @@ def reference_view(d: Path, slug: str) -> dict | None:
     ref = read_json(d / f"{slug}.reference.json")
     if ref is None:
         return None
-    from autostrum import reference
+    from karastrum import reference
 
     return {"summary": reference.summary(ref), "chart": reference.chart_text(ref)}
 
@@ -1408,7 +1408,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AutoStrum/1"
+    server_version = "KaraStrum/1"
     protocol_version = "HTTP/1.1"
     timeout = LIMITS["timeout"]  # socket timeout: closes idle / half-sent connections (main() sets --timeout)
     _csp = None                  # CSP for the response being sent (page_csp for pages, else CSP_OTHER)
@@ -1685,7 +1685,7 @@ class Handler(BaseHTTPRequestHandler):
         run_job(job, EXPORT_SEM, export_job(song, exp, opts, items))
         return self._json({"job": job["id"]})
 
-    # ---- setup / about (autostrum/setup_api.py)
+    # ---- setup / about (karastrum/setup_api.py)
     def _setup_get(self, path: str, query: str):
         if not self._same_site():
             raise HttpError(403, "forbidden origin")
@@ -1707,7 +1707,7 @@ class Handler(BaseHTTPRequestHandler):
             token = CONTROL["token"]
             if not token:
                 raise HttpError(404, "unknown endpoint")
-            if not secrets.compare_digest(self.headers.get("X-AutoStrum-Control") or "", token):
+            if not secrets.compare_digest(self.headers.get("X-KaraStrum-Control") or "", token):
                 raise HttpError(403, "forbidden")
             self._json({"ok": True})
             threading.Thread(target=quit_server, daemon=True).start()
@@ -1860,7 +1860,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("只有本機匯入的檔案需要找 YouTube 原曲")
                 query = body.get("query")
                 if query is not None:
-                    from autostrum.identify import clean_query
+                    from karastrum.identify import clean_query
 
                     query = clean_query(query)
                     if not query:
@@ -1881,7 +1881,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._err(404, "曲庫中沒有這首歌")
                 if not isinstance(raw, str) or not raw.strip():
                     raise ValueError("請先貼上參考解答")
-                from autostrum import reference
+                from karastrum import reference
 
                 try:
                     ref = reference.clean_reference(raw)
@@ -1916,7 +1916,7 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(413, f"檔案太大；上限是 {LIMITS['max_upload'] >> 20} MB（啟動伺服器時可用 --max-upload 調整）")
         if n == 0:
             raise HttpError(400, "檔案是空的")
-        from autostrum.media_import import MEDIA_EXT
+        from karastrum.media_import import MEDIA_EXT
 
         name = upload_name(self.headers.get("X-Filename"))
         ext = Path(name).suffix.lower()
@@ -2052,7 +2052,7 @@ class Server(ThreadingHTTPServer):
 
 
 def already_running(port: int) -> bool:
-    """True if an AutoStrum server answers on this port."""
+    """True if a KaraStrum server answers on this port."""
     import http.client
 
     try:
@@ -2060,7 +2060,7 @@ def already_running(port: int) -> bool:
         c.request("GET", "/api/library")
         r = c.getresponse()
         r.read()
-        return (r.getheader("Server") or "").startswith("AutoStrum")
+        return (r.getheader("Server") or "").startswith(("KaraStrum", "AutoStrum"))  # AutoStrum: legacy name
     except OSError:
         return False
 
@@ -2076,14 +2076,14 @@ def _positive(kind):
 
 def main(argv=None):
     global LIBRARY, DOWNLOAD_SEM
-    ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
+    ap = argparse.ArgumentParser(description="KaraStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
     ap.add_argument("--library", default=str(LIBRARY),
-                    help="song library folder (default: ./library; installed: Documents\\AutoStrum\\library; "
-                         "AUTOSTRUM_LIBRARY / AUTOSTRUM_DATA override it, see autostrum/paths.py)")
+                    help="song library folder (default: ./library; installed: Documents\\KaraStrum\\library; "
+                         "KARASTRUM_LIBRARY / KARASTRUM_DATA override it, see karastrum/paths.py)")
     ap.add_argument("--open", action="store_true",
-                    help="open the browser; if AutoStrum already runs on the port, just open it and exit")
+                    help="open the browser; if KaraStrum already runs on the port, just open it and exit")
     ap.add_argument("--timeout", type=_positive(float), default=LIMITS["timeout"],
                     help="seconds before an idle or stalled connection is closed (default %(default)s)")
     ap.add_argument("--max-duration", type=_positive(int), default=LIMITS["max_duration"],
@@ -2110,7 +2110,7 @@ def main(argv=None):
         srv = Server(("127.0.0.1", args.port), Handler)
     except OSError as e:
         if already_running(args.port):
-            print(f"AutoStrum 已經在執行中：{url}", flush=True)
+            print(f"KaraStrum 已經在執行中：{url}", flush=True)
             if args.open:
                 import webbrowser
 
@@ -2120,11 +2120,11 @@ def main(argv=None):
         return 1
     srv.daemon_threads = True
     srv.quiet = args.quiet
-    if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\AutoStrum, its quit token
+    if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\KaraStrum, its quit token
         SETUP.configure_environment()
-        CONTROL["token"] = os.environ.pop("AUTOSTRUM_CONTROL_TOKEN", None) or None
+        CONTROL["token"] = os.environ.pop("KARASTRUM_CONTROL_TOKEN", None) or None
     CONTROL["server"] = srv
-    print(f"AutoStrum server: {url}  (Ctrl+C 結束)", flush=True)
+    print(f"KaraStrum server: {url}  (Ctrl+C 結束)", flush=True)
     print(f"曲庫資料夾：{LIBRARY}", flush=True)
     if args.open:
         import webbrowser

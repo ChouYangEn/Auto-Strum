@@ -1,4 +1,4 @@
-# 教會敬拜放映領域調查（供 AutoStrum 決策）
+# 教會敬拜放映領域調查（供 KaraStrum 決策）
 
 > 規劃／調查文件（2026-12-02），保留決策脈絡用；實際狀態以 [PROGRESS.md](../../PROGRESS.md) 為準。
 
@@ -23,7 +23,7 @@
 - 來源：Motion Worship(1,900+ 素材)、ProContent(免費帳號 1,000+)、Church Media Drop、Storyblocks、Igniter Media 免費包；Hillsong London 65 款免費，授權 CC BY-NC-SA 4.0 [V]。多數付費素材為「教會內使用」授權，需看條款 [推]。
 - 技術：絕大多數是預先渲染的循環影片(mp4/mov，常 1080p)，軟體以視訊層播放 [V?/推]；Holyrics 以影片做主題背景 [V?]；即時著色器/粒子在主流軟體不常見 [推]。
 - 效能：循環 1080p H.264 一般筆電可負荷；4K/ProRes/多輸出才需獨顯 [推]。
-- 對 AutoStrum：不需自製背景引擎，輸出「無背景文字層」讓軟體疊影片即可 [推]。
+- 對 KaraStrum：不需自製背景引擎，輸出「無背景文字層」讓軟體疊影片即可 [推]。
 
 ## 3. 匯入格式（軟體 × 格式）
 | 格式 | OpenLP | FreeShow | ProPresenter | EasyWorship | Proclaim |
@@ -48,12 +48,12 @@
 - EasyWorship：官方部落格有「Auto-Advance Song Lyric Slides With Audio Tracks」，使用者設定歌曲 timings [V?，細節未取到]。
 - OpenLP：歌曲可連音檔，但「自訂定時換頁」仍是功能請求，社群用 PPT 變通 [V]。
 - Proclaim：社群討論缺音檔/時間軸 [V?]。
-- 未找到任何工具能「從音檔＋歌詞自動產生逐字/逐行時間軸並匯入」[V 在搜尋範圍內]；也未查到 LRC 被這類軟體採用。=> AutoStrum 的差異化空缺存在，但需自建橋接。
+- 未找到任何工具能「從音檔＋歌詞自動產生逐字/逐行時間軸並匯入」[V 在搜尋範圍內]；也未查到 LRC 被這類軟體採用。=> KaraStrum 的差異化空缺存在，但需自建橋接。
 
 ## 5. 版權
 - CCLI Church Copyright License：允許教會投影/印製歌詞；另有串流、錄製等附加授權，須先有基本授權；不得改變歌詞 [V?，來源多為英美澳、含2008舊手冊]。SongSelect 另需訂閱，可取得歌詞(含中文翻譯 [V?])。
 - 台灣/華語區：CCLI 區域與華語詩歌（如讚美之泉等）授權情況未查到，也可能由詞曲著作權集體管理團體（如 MÜST）或出版社各別處理 [推，需查證]。
-- AutoStrum 使用者自帶歌詞/音檔；工具本身不散布版權內容，宜在說明提醒使用者自行確認授權 [推]。
+- KaraStrum 使用者自帶歌詞/音檔；工具本身不散布版權內容，宜在說明提醒使用者自行確認授權 [推]。
 
 ## 建議
 1. 不自建完整放映軟體（與 ProPresenter/FreeShow 重疊，維護成本高）；保留現有簡易放映模式作預覽/救急 [推]。
@@ -64,7 +64,7 @@
    d. pptx（python-pptx，每段一頁、可選影片背景；給 PPT 派教會）。
    e. 時間軸以側車檔輸出：LRC/SRT（逐行）或 JSON；另可研究產生 ProPresenter .pro 的 Timeline 或 FreeShow 專案（需逆向，風險高）[推]。
 3. 最有價值差異化：把時間軸做成可匯入工具——先做「可從瀏覽器全螢幕放映並隨音檔自動換頁」+ 輸出 OpenLyrics/txt/pptx；評估 FreeShow（開源、JSON、有 API/遠端）是否能做匯入 timer 或外掛 [推]。
-4. 另開專案與否：若要加入舞台螢幕、聖經、NDI、多輸出，才值得另開；僅做「時間軸＋格式輸出」留在 AutoStrum 即可 [推]。
+4. 另開專案與否：若要加入舞台螢幕、聖經、NDI、多輸出，才值得另開；僅做「時間軸＋格式輸出」留在 KaraStrum 即可 [推]。
 5. 待驗證：台灣教會實際軟體、EasyWorship timings 細節與是否可匯入、FreeShow .show 規格、ProPresenter 7 .pro (protobuf) 可寫性、CCLI 華語涵蓋。
 
 ## 來源

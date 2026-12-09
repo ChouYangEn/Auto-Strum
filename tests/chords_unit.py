@@ -30,9 +30,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import analyze  # noqa: E402
-from autostrum import chords as C  # noqa: E402
-from autostrum import separate as SEP  # noqa: E402
-from autostrum.audio import save_wav  # noqa: E402
+from karastrum import chords as C  # noqa: E402
+from karastrum import separate as SEP  # noqa: E402
+from karastrum.audio import save_wav  # noqa: E402
 
 VERBOSE = "-v" in sys.argv
 SR = 22050
@@ -291,7 +291,7 @@ with tempfile.TemporaryDirectory() as td:
     check("chords cache: chords.json (no_vocals) and chords.stems.json (6s stems)",
           analyze.chord_cache(w, None) == w / "chords.json" and analyze.chord_cache(w, {"guitar": "g.wav"}) == w / "chords.stems.json")
 # an uploaded timeline (exporters.validate_timeline): the confidence fields are optional, bad values dropped
-from autostrum.exporters import validate_timeline  # noqa: E402
+from karastrum.exporters import validate_timeline  # noqa: E402
 
 up = {"duration": 8.0, "lyrics": [], "analysis": {"chord_backend": "builtin", "chord_confidence": "yes"},
       "bars": [{"start": 0.0, "beats": [0.0, 1.0, 2.0, 3.0], "chord_changes": [

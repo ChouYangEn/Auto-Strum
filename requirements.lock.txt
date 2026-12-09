@@ -1,4 +1,4 @@
-# AutoStrum - locked versions for a reproducible install (e.g. the Windows installer).
+# KaraStrum - locked versions for a reproducible install (e.g. the Windows installer).
 # requirements.txt is the human-readable list with version ranges; this file pins every
 # package that analyze.py / server.py need at runtime, at the versions we test with.
 #

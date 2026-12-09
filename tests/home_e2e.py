@@ -53,7 +53,7 @@ shots = Path(args.shots)
 shots.mkdir(parents=True, exist_ok=True)
 
 src = Path(args.library)
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_home_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_home_"))
 lib = tmp / "library"
 lib.mkdir()
 shutil.copytree(src / "test_song", lib / "test_song")
@@ -210,7 +210,7 @@ GEO = """return ['#ws','#s1','#s2','#s3','#s4','#s5','#anBtn','#anHint','#anErr'
 try:
     viewport(1280, 900)
     drv.get(BASE + "/")
-    check("home loads at /", "AutoStrum" in drv.title and js("return !!document.querySelector('.hero')"))
+    check("home loads at /", "KaraStrum" in drv.title and js("return !!document.querySelector('.hero')"))
     check("no server banner when served", js("return document.querySelector('#noServer').hidden"))
     check("library cards render", wait("document.querySelectorAll('#lib .card[data-slug]').length === arguments[0]", 10, len(SONGS)),
           str(js("return document.querySelectorAll('#lib .card[data-slug]').length")) + f" vs {len(SONGS)}")

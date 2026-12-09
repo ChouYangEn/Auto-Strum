@@ -1,4 +1,4 @@
-"""Unit tests for the melody transcription and the score writers (autostrum/melody.py, autostrum/score.py):
+"""Unit tests for the melody transcription and the score writers (karastrum/melody.py, karastrum/score.py):
 no model, a few seconds (one short synthetic wav goes through the real tracker for the cache test).
 
     python tests/melody_unit.py [-v]
@@ -32,8 +32,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from autostrum import melody as MEL  # noqa: E402
-from autostrum import score as SC  # noqa: E402
+from karastrum import melody as MEL  # noqa: E402
+from karastrum import score as SC  # noqa: E402
 
 VERBOSE = "-v" in sys.argv
 fails = []

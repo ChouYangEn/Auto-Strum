@@ -319,7 +319,7 @@ def render(tl: dict, voicing=None, *, font: str = "m", cols: int = 1, paper: str
     return (
         '<!doctype html>\n<html lang="zh-Hant">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<meta name="color-scheme" content="light">\n<meta name="generator" content="AutoStrum">\n'
+        '<meta name="color-scheme" content="light">\n<meta name="generator" content="KaraStrum">\n'
         f"<title>{esc(title or '歌譜')} — 歌譜</title>\n<style>{page_css(font, cols, paper, footer, title, unsure)}</style>\n</head>\n<body>\n<main>\n"
         f'<header><h1>{esc(title or "（未命名）")}</h1><div class="meta">{_meta_html(tl, voicing)}</div></header>\n'
         + diag + f'\n<div class="{cls}">\n' + "\n".join(body) + "\n</div>\n"

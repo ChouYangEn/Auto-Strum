@@ -49,9 +49,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import grid as G  # noqa: E402
-from autostrum.strum import KINDS, STYLES  # noqa: E402
-from autostrum.strum_pattern import LEVELS, REASONS, resolve_section_strum  # noqa: E402
+from karastrum import grid as G  # noqa: E402
+from karastrum.strum import KINDS, STYLES  # noqa: E402
+from karastrum.strum_pattern import LEVELS, REASONS, resolve_section_strum  # noqa: E402
 
 PAT_RE = re.compile(r"^[DUXB-]+$")
 PLAYER_PAT_RE = re.compile(r"^[DUBX-]{2,16}$", re.I)  # player.html checkTL() for the song default

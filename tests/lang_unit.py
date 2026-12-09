@@ -10,10 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from autostrum import languages as L  # noqa: E402
-from autostrum.align import (AlignModel, _build_sequence, detect_language, norm_unit, parse_lyrics,  # noqa: E402
+from karastrum import languages as L  # noqa: E402
+from karastrum.align import (AlignModel, _build_sequence, detect_language, norm_unit, parse_lyrics,  # noqa: E402
                              token_breaks, tokenize_line, word_breaks, UNIT_RE)
-from autostrum.lyrics_prep import extract_language  # noqa: E402
+from karastrum.lyrics_prep import extract_language  # noqa: E402
 
 fails = []
 

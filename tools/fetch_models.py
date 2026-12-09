@@ -13,23 +13,23 @@ setup leaves it out unless its checkbox is ticked.
 The voice activity detector comes with faster-whisper (an ONNX file inside the package), so no
 torch hub download is needed. Already complete models are skipped, so re-running after a network
 failure continues where it stopped (Hugging Face: *.incomplete blobs; others: *.part files + Range).
-Other lyrics languages (autostrum/languages.py) download their alignment model on first use.
+Other lyrics languages (karastrum/languages.py) download their alignment model on first use.
 
 Where the files go - the same places the libraries look, so nothing has to be configured:
     Hugging Face models  HF_HUB_CACHE, else HF_HOME/hub, else ~/.cache/huggingface/hub
     torch hub files      TORCH_HOME/hub, else ~/.cache/torch/hub
 Demucs falls back to Meta's server when Hugging Face fails; that copy lands in the torch hub cache
 (checkpoints/<sig>-<hash>.th, "meta_file") and counts as downloaded too (present()).
-The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\AutoStrum\\models
-(autostrum/setup_api.py), so uninstalling removes them.
+The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\KaraStrum\\models
+(karastrum/setup_api.py), so uninstalling removes them.
 
 Only pytorch_model.bin (+ the small json files) of the Chinese alignment model is fetched: the
-model.safetensors copy in its PR branch is never used (see autostrum/align.py).
+model.safetensors copy in its PR branch is never used (see karastrum/align.py).
 needed() / missing() tell which models one analysis (or tools/prepare_lyrics.py) loads and which of them are
 not in the cache: with none missing, analyze.py --offline auto runs huggingface_hub in offline mode
-(autostrum/setup_api.py hub_offline), so an offline PC loads them at once instead of retrying the Hub.
+(karastrum/setup_api.py hub_offline), so an offline PC loads them at once instead of retrying the Hub.
 --machine prints "@total N", "@model ID", "@progress DONE TOTAL", "@done ID", "@error ID MSG"
-lines for autostrum/setup_api.py. The registry (MODELS) is also read by setup_api.py; keep the
+lines for karastrum/setup_api.py. The registry (MODELS) is also read by setup_api.py; keep the
 module importable with the standard library only (huggingface_hub / torch are imported lazily).
 """
 from __future__ import annotations
@@ -47,7 +47,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-UA = "AutoStrum-fetch-models/1"
+UA = "KaraStrum-fetch-models/1"
 
 # size = bytes on disk when complete (the progress bar's total); sha256 = expected file hash
 # (LFS object id for Hugging Face files). Licenses are shown on about.html.
@@ -200,12 +200,12 @@ def select(asr: str, english: bool = False, only=None, strum: bool = False) -> l
 # ------------------------------------------------------------------ what one run loads (offline mode)
 
 def align_entry(lang: str) -> dict | None:
-    """The alignment model of a lyrics language (autostrum/languages.py) as a MODELS entry: the registry's
+    """The alignment model of a lyrics language (karastrum/languages.py) as a MODELS entry: the registry's
     align-zh / align-en, else the language's Hugging Face repo as transformers caches it on first use (config,
     feature extractor, vocabulary and either weight file: "weights"). None for a language that is not aligned."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from autostrum import languages
+    from karastrum import languages
 
     if not languages.valid(lang):
         return None
@@ -252,7 +252,7 @@ def default_asr() -> str:
     """settings.json (installed version, written by setup.html), else analyze.py's default."""
     try:
         sys.path.insert(0, str(ROOT))
-        from autostrum import paths
+        from karastrum import paths
 
         if paths.is_installed():
             v = paths.load_settings().get("asr_model")

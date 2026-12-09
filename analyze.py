@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""AutoStrum analysis (stage A).
+"""KaraStrum analysis (stage A).
 
     python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu] [--strum-analysis on|off]
                       [--arrange auto|on|off] [--offline auto|on|off]
@@ -8,7 +8,7 @@ Outputs <stem>.timeline.json, <stem>.lrc, <stem>.ass, <stem>.mst next to the son
 --out-dir). Intermediate stems and caches go to <out-dir>/<stem>_work/.
 lyrics.txt may be raw (a YouTube description): --arrange (default auto) drops the title / credits /
 translation lines and orders the lyric lines as they are sung (Whisper transcript of the vocals,
-autostrum/lyrics_prep.py), writes the result back to lyrics.txt (the original is kept next to it as
+karastrum/lyrics_prep.py), writes the result back to lyrics.txt (the original is kept next to it as
 <stem>.lyrics.raw.txt) and aligns that. auto = arrange unless the text already is in that form
 ([Section] headers and nothing to drop); on = always; off = align the text as given.
 Steps: A1 vocal separation, A2 beats / bars, A4 lyrics alignment, A3 chords (--chord-source stems,
@@ -18,7 +18,7 @@ the default: on the htdemucs_6s stems that A5 also uses; on no_vocals when there
 writes no strum fields at all). The builtin chord backend also rates every chord (conf 0..1).
 --offline (default auto): when every model this run loads is already downloaded, huggingface_hub runs in
 offline mode (HF_HUB_OFFLINE=1) and loads them from the cache without asking the Hub first, which
-without a network costs ~25 s of retries per file (autostrum/setup_api.py hub_offline).
+without a network costs ~25 s of retries per file (karastrum/setup_api.py hub_offline).
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=FutureWarning)
 
-from autostrum import __version__
-from autostrum.export import DEFAULT_STRUM
+from karastrum import __version__
+from karastrum.export import DEFAULT_STRUM
 
 
 def log(msg):
@@ -57,10 +57,12 @@ def _cache(path: Path, deps, key=None):
 
 
 def _code(*modules):
-    """Hash of analysis source files, so caches are invalidated when the code changes."""
+    """Hash of analysis source files, so caches are invalidated when the code changes. Only the bytes
+    count, not the folder: the rename AutoStrum -> KaraStrum (legacy package autostrum/) left these files
+    (and melody.py, see melody._code_hash) byte for byte unchanged, so no song is analysed again."""
     h = hashlib.sha1()
     for m in modules:
-        h.update((Path(__file__).parent / "autostrum" / f"{m}.py").read_bytes())
+        h.update((Path(__file__).parent / "karastrum" / f"{m}.py").read_bytes())
     return h.hexdigest()[:10]
 
 
@@ -93,8 +95,8 @@ def chord_stems(audio: Path, work: Path, device: str, args):
     if args.strum_analysis == "off":
         return None, "strum_analysis_off"
     try:
-        from autostrum.chords import CHORD_STEMS
-        from autostrum.separate import separate_stems
+        from karastrum.chords import CHORD_STEMS
+        from karastrum.separate import separate_stems
 
         stems, info = separate_stems(audio, work, device=device, model_name="htdemucs_6s",
                                      shifts=args.shifts, force=args.force, log=log)
@@ -109,18 +111,18 @@ def chord_stems(audio: Path, work: Path, device: str, args):
 
 
 def strum_analysis(audio: Path, work: Path, device: str, args, bars, ts, sections):
-    """Step A5: htdemucs_6s guitar stem -> strokes per bar (autostrum.strum) -> a pattern per
-    section (autostrum.strum_pattern). Never fails the analysis: on any error the sections fall
+    """Step A5: htdemucs_6s guitar stem -> strokes per bar (karastrum.strum) -> a pattern per
+    section (karastrum.strum_pattern). Never fails the analysis: on any error the sections fall
     back to the song's default pattern and strum_analysis says why.
     Returns (strum_analysis dict, [SectionStrum], StrumResult | None)."""
-    from autostrum import strum as S
-    from autostrum import strum_pattern as P
+    from karastrum import strum as S
+    from karastrum import strum_pattern as P
 
     meta = {"version": 1, "source": "none", "backend": S.BACKEND, "pattern_backend": P.BACKEND,
             "separation": "htdemucs_6s"}
     secs = {}
     try:
-        from autostrum.separate import separate_stems
+        from karastrum.separate import separate_stems
 
         failed = getattr(args, "stems6_error", None)
         if failed is not None:  # A3 already tried in this run (offline: the model download): same log, same meta
@@ -182,10 +184,10 @@ def attach_strum(tl: dict, meta: dict, patterns, result):
 def arrange_lyrics_file(lyrics_path: Path, text: str, vocals: Path, work: Path, lang: str, device: str, args,
                         title: str):
     """--arrange: Whisper transcript of the vocals (cached in work/asr.json) -> the lyric lines in sung order
-    with [Section] headers (autostrum.lyrics_prep). The arranged text replaces lyrics_path (the text as given
+    with [Section] headers (karastrum.lyrics_prep). The arranged text replaces lyrics_path (the text as given
     is kept as <stem>.raw.txt) so the workspace shows what was aligned. Returns (arranged text, per-line
     (start, end) windows or None for lines placed between their neighbours)."""
-    from autostrum.lyrics_prep import (arrange_lyrics, asr_hotwords, build_lyrics_txt, cached_asr, clean_lyrics,
+    from karastrum.lyrics_prep import (arrange_lyrics, asr_hotwords, build_lyrics_txt, cached_asr, clean_lyrics,
                                        needs_arrangement)
 
     _, cleaned = clean_lyrics(text, lang, title)
@@ -212,8 +214,8 @@ def arrangement_windows(lyrics_path: Path, text: str, vocals: Path, work: Path, 
     there, else from the file's distinct stanzas - and, when it reproduces the file's lines exactly, its
     per-line windows are used, so a second analysis aligns like the first. An edited file (or a different
     result) gets None: the ASR text matching finds the windows."""
-    from autostrum.align import parse_lyrics
-    from autostrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr, distinct_blocks_text
+    from karastrum.align import parse_lyrics
+    from karastrum.lyrics_prep import arrange_lyrics, asr_hotwords, cached_asr, distinct_blocks_text
 
     try:
         hot = asr_hotwords([l["line"] for l in parse_lyrics(text)])
@@ -252,7 +254,7 @@ def main(argv=None):
                          "sus only with clear evidence, chords of the local key and of the song preferred); "
                          "full = every chord the recogniser hears (the output before this option)")
     ap.add_argument("--lang", default="auto",
-                    help="lyrics language: auto (from the lyrics' characters) or a code of autostrum/languages.py "
+                    help="lyrics language: auto (from the lyrics' characters) or a code of karastrum/languages.py "
                          "(zh en ja ko es fr de it pt nl ru pl ...); languages without a permissively licensed "
                          "alignment model are refused")
     ap.add_argument("--asr-model", default="large-v3", help="Whisper model for rough positioning")
@@ -276,10 +278,10 @@ def main(argv=None):
                          "model this run needs is downloaded; on = always; off = never")
     args = ap.parse_args(argv)
 
-    from autostrum.audio import load_audio, pick_device
-    from autostrum.beats import build_bars, onset_envelope, track_beats
-    from autostrum.chordutil import estimate_key, respell
-    from autostrum.export import compute_sections, write_ass, write_lrc, write_mst, write_timeline
+    from karastrum.audio import load_audio, pick_device
+    from karastrum.beats import build_bars, onset_envelope, track_beats
+    from karastrum.chordutil import estimate_key, respell
+    from karastrum.export import compute_sections, write_ass, write_lrc, write_mst, write_timeline
 
     audio = args.audio.resolve()
     out_dir = (args.out_dir or audio.parent).resolve()
@@ -292,9 +294,9 @@ def main(argv=None):
     lyrics_text = args.lyrics.read_text(encoding="utf-8-sig")
     timings = {}
     # refuse a language that cannot be aligned now, not after minutes of separation
-    from autostrum import languages
-    from autostrum.align import detect_language, parse_lyrics as _parse
-    from autostrum.lyrics_prep import clean_lyrics, needs_arrangement
+    from karastrum import languages
+    from karastrum.align import detect_language, parse_lyrics as _parse
+    from karastrum.lyrics_prep import clean_lyrics, needs_arrangement
 
     arrange = args.arrange == "on" or (args.arrange == "auto" and needs_arrangement(lyrics_text, title))
     if arrange and args.no_asr:
@@ -310,9 +312,9 @@ def main(argv=None):
         if _parse(lyrics_text):
             print(f"error: {e}", file=sys.stderr, flush=True)
             return 2
-    log(f"AutoStrum {__version__} | device={device} | {audio.name}")
+    log(f"KaraStrum {__version__} | device={device} | {audio.name}")
     # before anything imports huggingface_hub (A1 demucs): the models this run loads, for this language
-    from autostrum.setup_api import hub_offline
+    from karastrum.setup_api import hub_offline
 
     hub_offline(args.offline, log, asr=None if args.no_asr else args.asr_model,
                 lang=lang if languages.valid(lang) else None, strum=args.strum_analysis == "on",
@@ -325,7 +327,7 @@ def main(argv=None):
     # ---------------- A1 separation
     t0 = time.time()
     log("[A1] vocal separation (demucs)")
-    from autostrum.separate import separate
+    from karastrum.separate import separate
 
     if args.force:
         for p in ("vocals.wav", "no_vocals.wav"):
@@ -368,7 +370,7 @@ def main(argv=None):
     # ---------------- A4 lyrics arrangement + alignment
     t0 = time.time()
     log("[A4] lyrics " + ("arrangement + forced alignment" if arrange else "forced alignment"))
-    from autostrum.align import align_lyrics, parse_lyrics
+    from karastrum.align import align_lyrics, parse_lyrics
 
     windows = None
     if arrange:
@@ -404,7 +406,7 @@ def main(argv=None):
             b["chord_changes"] = [{"at_beat": 0, "chord": "N"}]
     else:
         log("[A3] chord recognition")
-        from autostrum.chords import detect_chords, snap_to_bars
+        from karastrum.chords import detect_chords, snap_to_bars
 
         stems, why = None, None
         if args.chord_source == "stems":
@@ -472,7 +474,7 @@ def main(argv=None):
         "strum": args.strum,
         "language": lang,
         "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend, **chord_src,
-                     "device": device, "generator": f"AutoStrum {__version__}",
+                     "device": device, "generator": f"KaraStrum {__version__}",
                      "seconds": {k: round(v, 1) for k, v in timings.items()}},
         "sections": sections,
         "bars": bars,

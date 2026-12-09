@@ -1,25 +1,25 @@
 """End-to-end test of the installed version's setup / about pages (setup.html, about.html) and APIs.
 
     python tests/setup_e2e.py [--port 8796] [--keep]             own throw-away "installed" copy
-    python tests/setup_e2e.py --url http://127.0.0.1:PORT [--song SLUG]   pages of a running AutoStrum
+    python tests/setup_e2e.py --url http://127.0.0.1:PORT [--song SLUG]   pages of a running KaraStrum
                                                                 (packaging/smoke_test.ps1 uses this)
 
-Default mode copies the program (server.py, pages, autostrum/, tools/) into a temp folder whose
+Default mode copies the program (server.py, pages, karastrum/, tools/) into a temp folder whose
 name has Chinese characters and spaces, adds a packaging/ folder like the installer's but with a
 tiny local wheel instead of PyPI (requirements-base.txt: --no-index --find-links + a hash), and
-starts server.py from there with AUTOSTRUM_MODE=installed, AUTOSTRUM_LOCAL / AUTOSTRUM_DATA in the
-temp folder and AUTOSTRUM_CONTROL_TOKEN set. Nothing is downloaded; the real %LOCALAPPDATA% and
+starts server.py from there with KARASTRUM_MODE=installed, KARASTRUM_LOCAL / KARASTRUM_DATA in the
+temp folder and KARASTRUM_CONTROL_TOKEN set. Nothing is downloaded; the real %LOCALAPPDATA% and
 Documents are never touched. Checks:
   - API: status / estimate / plan validation (400), cu126 refused without an NVIDIA card, same-origin
     rules (403), POST /api/quit token (403 / 200 + the server exits), static whitelist, CSP hashes
   - the optional htdemucs_6s (strum analysis): not needed for models_ok, downloaded only with "strum"
-  - setup.html (headless Chrome): hardware, CPU-only choice with AUTOSTRUM_FAKE_GPU=none, the NVIDIA
+  - setup.html (headless Chrome): hardware, CPU-only choice with KARASTRUM_FAKE_GPU=none, the NVIDIA
     choice with a fake GPU, live estimate, the 吉他刷法分析模型 checkbox (off by default), the "base" install job end to end (venv creation + pip
     with --require-hashes from the local wheel + the self-check), progress, per-step results + log,
     state afterwards; 重新檢查 with a failing item: the job fails, the item and its reason are listed,
     "ready" is false. The staged copy's tools/selfcheck.py is a stand-in (the dummy env has no
     yt-dlp / PyTorch): the real one runs in packaging/smoke_test.ps1 and tests/packaging_test.py.
-  - a PC without the Microsoft Visual C++ runtime (AUTOSTRUM_FAKE_VCRT=missing): the setup page links Microsoft's
+  - a PC without the Microsoft Visual C++ runtime (KARASTRUM_FAKE_VCRT=missing): the setup page links Microsoft's
     installer and an analysis install stops at once, before downloading anything
   - about.html: version, license text, models, packages, notices (404 message in a dev copy)
   - index.html: 設定 link, the "components missing" banner in installed mode
@@ -161,10 +161,10 @@ def browse(base: str, song: str | None):
 # ------------------------------------------------------------------ default: own installed copy
 
 def dummy_wheel(dest: Path) -> tuple[Path, str]:
-    """A minimal pure-Python wheel (autostrum-dummy 0.1) and its sha256."""
-    name, ver = "autostrum_dummy", "0.1"
+    """A minimal pure-Python wheel (karastrum-dummy 0.1) and its sha256."""
+    name, ver = "karastrum_dummy", "0.1"
     files = {f"{name}/__init__.py": b"VALUE = 42\n",
-             f"{name}-{ver}.dist-info/METADATA": b"Metadata-Version: 2.1\nName: autostrum-dummy\nVersion: 0.1\n"
+             f"{name}-{ver}.dist-info/METADATA": b"Metadata-Version: 2.1\nName: karastrum-dummy\nVersion: 0.1\n"
                                                 b"License: MIT\n",
              f"{name}-{ver}.dist-info/WHEEL": b"Wheel-Version: 1.0\nGenerator: setup_e2e\nRoot-Is-Purelib: true\n"
                                              b"Tag: py3-none-any\n"}
@@ -200,11 +200,11 @@ sys.exit(0 if mode != "fail" else 1)
 
 
 def stage(tmp: Path) -> Path:
-    app = tmp / "AutoStrum 程式" / "app"
+    app = tmp / "KaraStrum 程式" / "app"
     app.mkdir(parents=True)
     for f in ["server.py", "analyze.py", "LICENSE.md", "launcher.pyw"] + [p.name for p in ROOT.glob("*.html")]:
         shutil.copy2(ROOT / f, app / f)
-    for d in ("autostrum", "tools"):
+    for d in ("karastrum", "tools"):
         shutil.copytree(ROOT / d, app / d, ignore=shutil.ignore_patterns("__pycache__"))
     (app / "tools" / "selfcheck.py").write_text(FAKE_SELFCHECK, encoding="utf-8")
     pk = app / "packaging"
@@ -213,7 +213,7 @@ def stage(tmp: Path) -> Path:
     wheels.mkdir()
     whl, sha = dummy_wheel(wheels)
     (pk / "requirements-base.txt").write_text(
-        f'--no-index\n--find-links "{wheels.as_posix()}"\nautostrum-dummy==0.1 --hash=sha256:{sha}\n', encoding="utf-8")
+        f'--no-index\n--find-links "{wheels.as_posix()}"\nkarastrum-dummy==0.1 --hash=sha256:{sha}\n', encoding="utf-8")
     (pk / "requirements-analysis.txt").write_text("whisperx==3.8.6 --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")
     for v in ("cpu", "cu126"):
         (pk / f"requirements-torch-{v}.txt").write_text(f"torch==2.8.0+{v} --hash=sha256:" + "0" * 64 + "\n",
@@ -227,10 +227,10 @@ def stage(tmp: Path) -> Path:
 
 
 def start_server(app: Path, tmp: Path, port: int, gpu: str, token: str, **extra):
-    env = dict(os.environ, AUTOSTRUM_MODE="installed", AUTOSTRUM_LOCAL=str(tmp / "本機 資料" / "AutoStrum"),
-               AUTOSTRUM_DATA=str(tmp / "文件 資料夾" / "AutoStrum"), AUTOSTRUM_FAKE_GPU=gpu,
-               AUTOSTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **extra)
-    for k in ("AUTOSTRUM_LIBRARY", "HF_HOME", "TORCH_HOME", "HF_HUB_CACHE"):
+    env = dict(os.environ, KARASTRUM_MODE="installed", KARASTRUM_LOCAL=str(tmp / "本機 資料" / "KaraStrum"),
+               KARASTRUM_DATA=str(tmp / "文件 資料夾" / "KaraStrum"), KARASTRUM_FAKE_GPU=gpu,
+               KARASTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **extra)
+    for k in ("KARASTRUM_LIBRARY", "AUTOSTRUM_LIBRARY", "AUTOSTRUM_DATA", "AUTOSTRUM_LOCAL", "AUTOSTRUM_MODE", "HF_HOME", "TORCH_HOME", "HF_HUB_CACHE"):
         env.pop(k, None)
     log = open(tmp / f"server-{port}.log", "w", encoding="utf-8")
     p = subprocess.Popen([sys.executable, "-u", str(app / "server.py"), "--port", str(port), "--quiet"],
@@ -255,10 +255,10 @@ def stop(p):
 
 
 def own(port: int):
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum setup 測試 "))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum setup 測試 "))
     app = stage(tmp)
     token = "t0k3n-" + os.urandom(6).hex()
-    local = tmp / "本機 資料" / "AutoStrum"
+    local = tmp / "本機 資料" / "KaraStrum"
     srv = start_server(app, tmp, port, "none", token)
     base = f"http://127.0.0.1:{port}"
     try:
@@ -269,7 +269,7 @@ def own(port: int):
               j["hardware"]["gpu"] is None and j["hardware"]["recommend"] == {"variant": "cpu", "asr": "medium"})
         check("base component missing", j["components"]["base"]["state"] == "missing")
         check("models listed with sizes", len(j["models"]) >= 7 and all(m["size"] > 0 for m in j["models"]))
-        check("models go to AUTOSTRUM_LOCAL (nothing there yet)", not any(m["present"] for m in j["models"]))
+        check("models go to KARASTRUM_LOCAL (nothing there yet)", not any(m["present"] for m in j["models"]))
         st, j, _, _ = request(port, "POST", "/api/setup/estimate", {"components": ["base", "analysis", "models"]})
         ids = [s["id"] for s in (j or {}).get("steps", [])]
         check("estimate: env, base, torch, analysis, models (the self-check downloads nothing)",
@@ -312,7 +312,7 @@ def own(port: int):
         check("open: only fixed folders (400)", st == 400)
         st, _, _, _ = request(port, "POST", "/api/quit", {})
         check("quit without token -> 403", st == 403)
-        st, _, _, _ = request(port, "POST", "/api/quit", {}, headers={"X-AutoStrum-Control": token + "x"})
+        st, _, _, _ = request(port, "POST", "/api/quit", {}, headers={"X-KaraStrum-Control": token + "x"})
         check("quit with a wrong token -> 403", st == 403)
         st, _, b, h = request(port, "GET", "/api/about/license")
         check("about/license is text", st == 200 and h.get("Content-Type", "").startswith("text/plain")
@@ -323,7 +323,7 @@ def own(port: int):
             st, _, b, h = request(port, "GET", page)
             check(f"{page} served with a hash-only CSP", st == 200 and "'sha256-" in h.get("Content-Security-Policy", "")
                   and "unsafe-inline" not in h["Content-Security-Policy"].split("script-src")[1].split(";")[0])
-        for p in ("/launcher.pyw", "/packaging/components.json", "/tools/fetch_models.py", "/autostrum/setup_api.py"):
+        for p in ("/launcher.pyw", "/packaging/components.json", "/tools/fetch_models.py", "/karastrum/setup_api.py"):
             check(f"{p} not served", request(port, "GET", p)[0] == 404)
 
         # ---- browser
@@ -363,7 +363,7 @@ def own(port: int):
             done = wait(drv, "return document.querySelector('#installOk').textContent || "
                              "document.querySelector('#installErr').textContent", 240)
             check("setup: base installed (venv + hashed local wheel)", done and "完成" in done, str(done))
-            check("setup: log shows pip", "autostrum-dummy" in drv.execute_script(
+            check("setup: log shows pip", "karastrum-dummy" in drv.execute_script(
                 "return document.querySelector('#log').textContent"))
             check("setup: chip says installed", wait(drv, "return [...document.querySelectorAll('#chips .chip.ok')]"
                                                           ".some(c => c.textContent.includes('基本元件'))"))
@@ -397,13 +397,13 @@ def own(port: int):
             drv.execute_script("document.querySelector('#checkBtn').click()")
             ok = wait(drv, "return document.querySelector('#installOk').textContent", 120)
             check("setup: 重新檢查 passes again", ok and "自我檢查全部通過" in ok, str(ok))
-            check("env created in AUTOSTRUM_LOCAL", (local / "env" / "pyvenv.cfg").is_file())
+            check("env created in KARASTRUM_LOCAL", (local / "env" / "pyvenv.cfg").is_file())
             check("settings.json written", json.loads((local / "settings.json").read_text("utf-8"))["asr_model"] == "medium")
             check("setup.log written", (local / "logs" / "setup.log").is_file())
             drv.get(base + "/about.html")
             check("about: version", wait(drv, "return /\\d+\\.\\d+/.test(document.querySelector('#ver').textContent)"))
             check("about: installed packages from the env", wait(drv, "return [...document.querySelectorAll('#pkgs td')]"
-                                                                      ".some(td => td.textContent === 'autostrum-dummy')"))
+                                                                      ".some(td => td.textContent === 'karastrum-dummy')"))
             check("about: models", wait(drv, "return document.querySelectorAll('#models tr').length >= 7"))
             drv.execute_script("document.querySelector('#licD').open = true")
             check("about: license text", wait(drv, "return document.querySelector('#licTxt').textContent.includes('PolyForm')"))
@@ -434,7 +434,7 @@ def own(port: int):
             stop(srv3)
         # ---- a PC without the Microsoft Visual C++ runtime: said up front, the analysis install stops before downloading
         p4 = free_port()
-        srv4 = start_server(app, tmp, p4, "none", token, AUTOSTRUM_FAKE_VCRT="missing")
+        srv4 = start_server(app, tmp, p4, "none", token, KARASTRUM_FAKE_VCRT="missing")
         try:
             st, j, _, _ = request(p4, "GET", "/api/setup/status")
             check("no VC++ runtime: status says so", j["hardware"]["vcrt"]["ok"] is False
@@ -459,7 +459,7 @@ def own(port: int):
             stop(srv4)
 
         # ---- quit with the launcher's token: the server exits by itself
-        st, j, _, _ = request(port, "POST", "/api/quit", {}, headers={"X-AutoStrum-Control": token})
+        st, j, _, _ = request(port, "POST", "/api/quit", {}, headers={"X-KaraStrum-Control": token})
         check("quit with the token -> 200", st == 200)
         try:
             srv.wait(15)

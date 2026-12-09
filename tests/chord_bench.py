@@ -35,10 +35,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "tests"))
-from autostrum import chords as C  # noqa: E402
-from autostrum.audio import load_audio  # noqa: E402
-from autostrum.beats import build_bars, onset_envelope  # noqa: E402
-from autostrum.chordutil import estimate_key, parse_chord, respell  # noqa: E402
+from karastrum import chords as C  # noqa: E402
+from karastrum.audio import load_audio  # noqa: E402
+from karastrum.beats import build_bars, onset_envelope  # noqa: E402
+from karastrum.chordutil import estimate_key, parse_chord, respell  # noqa: E402
 
 SR, HOP = 22050, 2048
 

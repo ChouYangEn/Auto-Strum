@@ -43,8 +43,8 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import exporters as X  # noqa: E402
-from autostrum import sheet  # noqa: E402
+from karastrum import exporters as X  # noqa: E402
+from karastrum import sheet  # noqa: E402
 
 VERBOSE = "-v" in sys.argv
 fails: list[str] = []
@@ -70,7 +70,7 @@ def raises(fn, exc=Exception, match=None):
 
 # ------------------------------------------------------------------ test songs
 def timeline_from_truth(path: Path, title: str, language: str) -> dict:
-    """An AutoStrum timeline built from a synthetic song's ground truth (beats, chords, words)."""
+    """A KaraStrum timeline built from a synthetic song's ground truth (beats, chords, words)."""
     t = json.loads(path.read_text(encoding="utf-8"))
     beats, downs, dur = t["beats"], t["downbeats"], t["duration"]
     bars = []
@@ -280,7 +280,7 @@ def marked(line) -> str:
 def marker(c: str, style: str) -> str:
     if style == "openlp":
         return c
-    from autostrum.exporters.lyrics import chord_attrs
+    from karastrum.exporters.lyrics import chord_attrs
     a = chord_attrs(c)
     return "|".join(a.get(k, "") for k in ("root", "structure", "bass"))
 
@@ -394,7 +394,7 @@ def sec_openlyrics(lib: Path, slugs: list[str], schema_dir: Path | None):
         check(f"{slug}: info", "段" in X.make_preview(X.get("openlyrics"), song, o)["info"])
 
     # chord spelling (0.9)
-    from autostrum.exporters.lyrics import chord_attrs, chord_tag
+    from karastrum.exporters.lyrics import chord_attrs, chord_tag
     for name, want in (("C", {"root": "C"}), ("Am", {"root": "A", "structure": "min"}), ("D/F#", {"root": "D", "bass": "F#"}),
                        ("Bm7", {"root": "B", "structure": "min7"}), ("Csus4", {"root": "C", "structure": "sus4"}),
                        ("G7", {"root": "G", "structure": "dom7"}), ("Fmaj7", {"root": "F", "structure": "maj7"}),
@@ -515,7 +515,7 @@ def sec_pptx(lib: Path, slugs: list[str]):
     from pptx import Presentation
     from pptx.oxml.ns import qn
 
-    from autostrum.exporters import pptx as PX
+    from karastrum.exporters import pptx as PX
 
     w_pt, _ = PX.box_pt()
     for slug in slugs:
@@ -620,7 +620,7 @@ def parse_srt(data: bytes):
 
 
 def sec_srt(lib: Path, slugs: list[str]):
-    from autostrum.exporters.lyrics import GAP, MIN_SHOW, phrases
+    from karastrum.exporters.lyrics import GAP, MIN_SHOW, phrases
     for slug in slugs:
         song = X.load_song(lib, slug)
         tl = song.timeline()
@@ -723,7 +723,7 @@ def sec_registry(lib: Path, slug: str):
     bare = {x["id"]: x for x in X.describe(X.load_song(lib, "bare"))["formats"]}
     check("no lyrics: OpenLyrics / PPTX unavailable (lyrics)", bare["openlyrics"]["reason_kind"] == "lyrics"
           and bare["pptx"]["reason_kind"] == "lyrics")
-    import autostrum.exporters._service as svc
+    import karastrum.exporters._service as svc
     orig = svc.missing_modules
     svc.missing_modules = lambda e: ["pptx"] if e.id == "pptx" else orig(e)
     try:
@@ -770,7 +770,7 @@ def main():
             continue
         timelines[f"f{i}"] = (tl, f"{p.parent.name}/{p.name[:-len('.timeline.json')]}")
     print(f"  songs: {', '.join(t for _, t in timelines.values())}")
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_lyrics_test_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_lyrics_test_"))
     lib = make_lib(tmp, timelines)
     slugs = list(timelines)
     core = ["zh", "en", "rep", "strum"]

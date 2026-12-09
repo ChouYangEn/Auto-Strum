@@ -207,7 +207,7 @@ def transform_timeline(tl: dict, v: Voicing) -> dict:
 # ------------------------------------------------------------------ chord confidence (docs/architecture.md, A3)
 # bars[i].chord_changes[j].conf (0..1) from the builtin chord backend; no conf = certain (old timelines, other
 # backends, a bar edited / confirmed in the player). One display level: conf < CHORD_LOW is shown as unsure.
-CHORD_LOW = 0.45  # = autostrum.chords.CHORD_LOW (repeated here: this module is standard library only)
+CHORD_LOW = 0.45  # = karastrum.chords.CHORD_LOW (repeated here: this module is standard library only)
 
 
 def chord_conf(ch) -> float | None:
@@ -638,7 +638,7 @@ def mst_body(groups, tl: dict | None = None, strum: str | None = None) -> list[s
 
 
 # ------------------------------------------------------------------ lyric lines and blocks
-SECTION_RE = re.compile(r"^\s*[\[【]\s*([^\]】]+?)\s*[\]】]\s*$")  # same as autostrum.align
+SECTION_RE = re.compile(r"^\s*[\[【]\s*([^\]】]+?)\s*[\]】]\s*$")  # same as karastrum.align
 
 
 def lyric_lines_from_timeline(tl: dict) -> list[dict]:

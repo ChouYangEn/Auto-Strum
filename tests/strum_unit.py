@@ -1,4 +1,4 @@
-"""Unit tests for autostrum/strum.py (detect_strums, DSP backend). No model, no network, ~10 s.
+"""Unit tests for karastrum/strum.py (detect_strums, DSP backend). No model, no network, ~10 s.
 
     python tests/strum_unit.py [-v] [-k NAME]
 
@@ -31,8 +31,8 @@ from scipy.signal import butter, lfilter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from autostrum import grid as G  # noqa: E402
-from autostrum import strum as S  # noqa: E402
+from karastrum import grid as G  # noqa: E402
+from karastrum import strum as S  # noqa: E402
 
 import strum_eval as E  # noqa: E402
 

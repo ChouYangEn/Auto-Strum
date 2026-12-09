@@ -91,7 +91,7 @@ check("thumbnail_urls: nothing usable -> []", server.thumbnail_urls({"thumbnail"
 
 # ------------------------------------------------------------------ the saved file
 print("== thumb.jpg")
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_thumb_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_thumb_"))
 lib = tmp / "library"
 lib.mkdir()
 d0 = tmp / "unit"

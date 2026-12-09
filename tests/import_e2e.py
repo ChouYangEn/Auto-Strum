@@ -3,7 +3,7 @@
     python tests/import_e2e.py [shot_dir] [--port 8796] [--chrome PATH]
 
 Uses Playwright for Python (`pip install playwright`; the browser is Chrome / Edge / Chromium: --chrome PATH or
-AUTOSTRUM_CHROME, else Playwright's own Chromium or the installed Chrome). No network, no models: a runner
+KARASTRUM_CHROME, else Playwright's own Chromium or the installed Chrome). No network, no models: a runner
 starts the real server.py with the YouTube search and the YouTube download replaced by local stand-ins.
 
 Checks: 「使用本機檔案」 upload → import job → workspace of the new local song, step-1 summary, candidate list
@@ -29,12 +29,12 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import media_import as MI  # noqa: E402
+from karastrum import media_import as MI  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("shots", nargs="?", default=str(ROOT / "tests" / "out"))
 ap.add_argument("--port", type=int, default=8796)
-ap.add_argument("--chrome", default=os.environ.get("AUTOSTRUM_CHROME"))
+ap.add_argument("--chrome", default=os.environ.get("KARASTRUM_CHROME"))
 args = ap.parse_args()
 shots = Path(args.shots)
 shots.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def check(name, cond, detail=""):
         fails.append(name)
 
 
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_import_e2e_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_import_e2e_"))
 lib = tmp / "library"
 lib.mkdir()
 ff = MI._ffmpeg(None)
@@ -71,7 +71,7 @@ CANDS = [{"id": "bbbbbbbbbbb", "title": "主我神 讚美之泉 官方MV", "dura
 runner = tmp / "run_server.py"
 runner.write_text(f"""import json, sys, shutil
 sys.path.insert(0, {str(ROOT)!r})
-from autostrum import identify
+from karastrum import identify
 CANDS = {json.dumps(CANDS, ensure_ascii=False)}
 identify.youtube_search = lambda q, n=5, timeout=30: [dict(c, title=c["title"] + (" " + q if q.endswith("live") else "")) for c in CANDS]
 import server
@@ -92,7 +92,7 @@ server.download_job = fake_download
 sys.exit(server.main(sys.argv[1:]))
 """, encoding="utf-8")
 env = dict(os.environ, PYTHONIOENCODING="utf-8")
-env.pop("AUTOSTRUM_ACOUSTID_KEY", None)
+env.pop("KARASTRUM_ACOUSTID_KEY", None)
 srv = subprocess.Popen([sys.executable, str(runner), "--port", str(args.port), "--quiet", "--library", str(lib),
                         "--max-upload", "1"], cwd=str(ROOT), env=env)
 BASE = f"http://127.0.0.1:{args.port}"

@@ -123,11 +123,11 @@ def safe_filename(name: str, max_len: int = 150) -> str:
     stem, dot, ext = name.rpartition(".")
     if not dot or not stem or len(ext) > 16 or " " in ext:
         stem, ext = name, ""
-    stem = stem.strip(" .") or "AutoStrum"
+    stem = stem.strip(" .") or "KaraStrum"
     if _RESERVED.fullmatch(stem.split(".")[0]):
         stem = "_" + stem
     room = max(8, max_len - (len(ext) + 1 if ext else 0))
-    stem = stem[:room].rstrip(" .") or "AutoStrum"
+    stem = stem[:room].rstrip(" .") or "KaraStrum"
     return f"{stem}.{ext}" if ext else stem
 
 
@@ -150,7 +150,7 @@ def content_disposition(filename: str, disposition: str = "attachment") -> str:
         stem, ext = filename, ""
     fb = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9.()-]+", "_", stem)).strip("._")
     if not re.search(r"[A-Za-z0-9]", fb):
-        fb = "autostrum"
+        fb = "karastrum"
     ext = re.sub(r"[^A-Za-z0-9.]", "", ext)
     fb = fb + (f".{ext}" if ext else "")
     return f"{disposition}; filename=\"{fb}\"; filename*=UTF-8''{quote(filename, safe='')}"
@@ -512,7 +512,7 @@ def validate_timeline(tl) -> dict:
     if not _num(tl.get("duration")):
         missing.append("duration")
     if missing:
-        raise ValueError("這不是 AutoStrum 的 timeline.json：缺少 " + "、".join(missing))
+        raise ValueError("這不是 KaraStrum 的 timeline.json：缺少 " + "、".join(missing))
     bars, lyrics = tl["bars"], tl["lyrics"]
     if len(bars) > 20000 or len(lyrics) > 5000:
         raise ValueError("timeline.json 太大")

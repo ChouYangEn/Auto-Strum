@@ -16,8 +16,8 @@ Timing (a chord sheet has no timestamps; see docs/export.md ".mst 匯入"):
 Repeats are expanded like MuSheefect's player (mst/timeline.py): ``|: :|`` within a section, also across
 lines (``<1.>`` / ``<2.>`` endings), section ``xN`` only when the section has no repeat bar lines of its own,
 ``>> Name xN`` references to an earlier section (D.C. / D.S. jumps are not followed). ``capo-mode: raise`` (chords written as capo shapes) adds the capo to every chord and to the key,
-so the result is always the sounding pitch, like an AutoStrum timeline. ``[(G)]`` optional chords are played.
-Chords are normalised to AutoStrum's vocabulary and spelled for the key (header ``key:`` or estimated).
+so the result is always the sounding pitch, like a KaraStrum timeline. ``[(G)]`` optional chords are played.
+Chords are normalised to KaraStrum's vocabulary and spelled for the key (header ``key:`` or estimated).
 """
 from __future__ import annotations
 

@@ -91,7 +91,7 @@
 
 ### 1.3 格線：8 分／16 分／三連音
 
-格線計算必須與 `autostrum/grid.py` 一致（`bar_slot_count`、`bar_slots`、`pattern_at`）：每拍格數 `ppb = grid/4`（2／4／3）；小節格數 `ppb × max(拍數 + beat_offset, 拍號)`；弱起小節第一格是 `beat_offset × ppb`，前面的格子是 `.ghost`；不規則短小節保留完整格線；刷法比小節短時循環。swing 只影響 8 分與 16 分的格子時間，不影響排版。**JS 的 `barSlots()` 以 `grid.py` 為準**，由 E2E 逐格比對時間（第 6 節 P-07）。
+格線計算必須與 `karastrum/grid.py` 一致（`bar_slot_count`、`bar_slots`、`pattern_at`）：每拍格數 `ppb = grid/4`（2／4／3）；小節格數 `ppb × max(拍數 + beat_offset, 拍號)`；弱起小節第一格是 `beat_offset × ppb`，前面的格子是 `.ghost`；不規則短小節保留完整格線；刷法比小節短時循環。swing 只影響 8 分與 16 分的格子時間，不影響排版。**JS 的 `barSlots()` 以 `grid.py` 為準**，由 E2E 逐格比對時間（第 6 節 P-07）。
 
 `#lane` 改成「一列或多列」的容器；每一列是 `.laneRow`（`display:grid; position:relative`），`#cursor` 放在**目前所在的那一列**裡。8 分格只有一列，產生的 `.slot` 數量、順序、class 與現在相同。
 
@@ -298,7 +298,7 @@
 
 - **段落**下拉：全部段落，文字 `label || name`＋開始時間（同 `fillLoopSelects()` 的格式）；已覆寫的後面加 `✎`。用 `new Option(text, i)` 建立（文字走 `textContent`）。換段落時，下面的欄位改成該段目前顯示的刷法。
 - **格線**：三選一。預設值＝該段目前顯示的格線。切換格線時：樣式下拉重新過濾並選第一個；自訂欄若還是上一個樣式庫的值就跟著換，若使用者手打過則保留字串、只重畫預覽。
-- **樣式庫**（`#sdLib`）：JS 常數 `STRUM_LIB`，每筆 `{pattern, grid, beats, name}`，**內容與 `autostrum/strum_presets.py` 完全一致**（由 E2E 比對，P-20）。下拉只列出 `grid` 相符且 `beats` 等於拍號的項目，最後一項是「自訂…」。現有 8 個 `PRESETS` 必須是 `STRUM_LIB` 中 `grid==8` 的子集（控制列的 `#patSel` 繼續只列這 8 個，順序與文字不變）。
+- **樣式庫**（`#sdLib`）：JS 常數 `STRUM_LIB`，每筆 `{pattern, grid, beats, name}`，**內容與 `karastrum/strum_presets.py` 完全一致**（由 E2E 比對，P-20）。下拉只列出 `grid` 相符且 `beats` 等於拍號的項目，最後一項是「自訂…」。現有 8 個 `PRESETS` 必須是 `STRUM_LIB` 中 `grid==8` 的子集（控制列的 `#patSel` 繼續只列這 8 個，順序與文字不變）。
 - **自訂**（`#sdPat`）：`maxlength="32"`，輸入時自動轉大寫、去空白。驗證規則 `^[DUXB-]{2,32}$`。
   - 不合規：輸入框邊框改 `var(--hl2)`，下方顯示「刷法只能用 D U X B -，2–32 格」，`[套用]` `disabled`。
   - 長度不等於一小節的格數（`ppb × 拍號`）：下方顯示提醒「4/4 的 16 分格一小節是 16 格，目前 8 格會循環套用」（`var(--warn)`），仍可套用。
@@ -483,7 +483,7 @@ timeline 是不可信的輸入（檔案、`?timeline=`、`show.html` 的訊息�
 | P-01 | 載入 fixture 後的預設狀態 | `#strumMode` 可見，三個按鈕，「段落」有 `.on` 且 `aria-checked="true"`；`S.strumMode == "section"` |
 | P-02 | 段落模式・8 分・高信心（跳到 Verse 內的小節） | `#lane .slot` 共 8 個；`#patLabel` 是 `刷法 D-DU-UDU`；`#srcChip` 含「自動」；`#strumNote` 隱藏 |
 | P-03 | 段落模式・16 分・中信心（Pre-Chorus） | `.slot` 共 16 個；第 5 格（slot 4）有 class `mute`、字形 `✕`；`.bn` 依序為 `1 e & a 2 e & a…`；`#gridTag` 含「16分」；`#srcChip` 含「推測」；`#strumNote` 是「推測的刷法，僅供參考。」 |
-| P-04 | 16 分格的刷點 ±5 ms 亮起 | 取 Pre-Chorus 某小節第 2 拍的 `a`（slot 7，符號 `U`）的格線時間 `ts`（由測試用 `autostrum.grid.bar_slots` 算）：`t = ts − 0.005` 時該格沒有 `.hit`；`t = ts + 0.005` 時**只有**該格有 `.hit` |
+| P-04 | 16 分格的刷點 ±5 ms 亮起 | 取 Pre-Chorus 某小節第 2 拍的 `a`（slot 7，符號 `U`）的格線時間 `ts`（由測試用 `karastrum.grid.bar_slots` 算）：`t = ts − 0.005` 時該格沒有 `.hit`；`t = ts + 0.005` 時**只有**該格有 `.hit` |
 | P-05 | 使用者覆寫優先（Chorus 有 `strum_user`） | Chorus 內：`.slot` 共 8 個、`#patLabel` 是 `刷法 D-DU-UDU`、`#srcChip` 含「你改的」、`#strumNote` 有 `[還原自動]` |
 | P-06 | 還原自動 → 三連音 | 按 `[還原自動]`：`TL.sections[3].strum_user === undefined`；`.slot` 共 12 個；`.bn` 為 `1 & a 2 & a…`；`#gridTag` 含「三連音」；`#srcChip` 含「自動」；`TL.edited === true` |
 | P-07 | 三連音格的刷點 ±5 ms 亮起；JS 與 Python 格線一致 | 同 P-04 的方法，取 Chorus 某小節 slot 5（第 2 拍的 `a`）；另外對 fixture 的每個小節、三種格線，比對 JS `barSlots()` 與 `grid.bar_slots()` 的每格時間，差 < 0.5 ms |
@@ -499,7 +499,7 @@ timeline 是不可信的輸入（檔案、`?timeline=`、`show.html` 的訊息�
 | P-17 | 覆寫對話框：樣式庫＋套用到同名段落 | 測試在載入前把 fixture 複製一份、加一個同名的第二段 `Verse`。按 `[✎ 改這段]`：`#strumDlg` 開啟、`#sdSec` 預選目前段落、`#sdSame` 可見且已勾選。選 16 分＋樣式庫第一項 → `[套用]`：兩個 `Verse` 的 `strum_user` 都是該樣式；`#lane` 立即變 16 格；toast 含「2 個段落」 |
 | P-18 | 覆寫對話框：自訂與驗證 | `#sdPat` 輸入 `d-du xudu`：自動變 `D-DUXUDU`、預覽 8 格；輸入 `D-Q`：`[套用]` `disabled` 且有錯誤訊息；長度與小節格數不合時出現「循環套用」提醒但可套用；`[取消]` 後 `TL` 沒變 |
 | P-19 | 覆寫 → 匯出 → 重新載入後保留 | 攔下 `download()` 的內容：`sections[i].strum_user` 是 `{pattern, grid}`；`sections[i].strum`、`bars[i].strum`、`strum_analysis` 與載入時逐欄相同；把匯出的 JSON 再載入：`#srcChip` 含「你改的」、格數與刷法相符 |
-| P-20 | 樣式庫 JS 與 Python 一致 | `STRUM_LIB` 序列化後與 `autostrum.strum_presets` 的內容（`pattern`、`grid`、`beats`、`name`，含順序）完全相同；現有 `PRESETS` 的 8 項都在其中 |
+| P-20 | 樣式庫 JS 與 Python 一致 | `STRUM_LIB` 序列化後與 `karastrum.strum_presets` 的內容（`pattern`、`grid`、`beats`、`name`，含順序）完全相同；現有 `PRESETS` 的 8 項都在其中 |
 | P-21 | 還原自動（對話框） | 覆寫後開對話框按 `[還原自動]`：目標（含同名）段落的 `strum_user` 都不存在；畫面回到自動結果；沒有覆寫時該按鈕 `disabled` |
 | P-22 | `.mst` 匯出不變 | 有覆寫時 `buildMst()` 的輸出與沒有覆寫時逐位元組相同（標頭仍是 `strum: <S.pattern>`） |
 | P-23 | 沒有吉他的 timeline（測試把 fixture 改成 `source:"none", reason:"no_guitar"`、拿掉所有 `bars[i].strum`、段落全設 preset） | 「實際刷點」按鈕 `disabled`；全曲顯示歌曲預設；`#strumNote` 是「這首歌偵測不到明顯的吉他，全曲使用預設刷法。」；`S.strumMode` 存的是 `bars` 時也以段落顯示 |
@@ -546,7 +546,7 @@ timeline 是不可信的輸入（檔案、`?timeline=`、`show.html` 的訊息�
 ## 8. 需要規劃者／使用者確認的事
 
 1. **舊 timeline 能不能覆寫段落刷法？** 本規格為了「行為完全不變」選擇不提供（沒有 `strum_analysis` 就沒有「改這段」）。要開放的話只需放寬 1.2 的顯示條件，但舊 timeline 的畫面就會多出按鈕。
-2. **樣式庫的來源**：`autostrum/strum_presets.py` 目前不在 main（由 `feat/strum-pattern` 產出）。P-20 需要它；若合併順序上 strum-ui 先到，先以現有 8 個 `PRESETS` 加上 16 分／三連音各 3–4 個常見樣式暫代，等該檔案進來再對齊。
+2. **樣式庫的來源**：`karastrum/strum_presets.py` 目前不在 main（由 `feat/strum-pattern` 產出）。P-20 需要它；若合併順序上 strum-ui 先到，先以現有 8 個 `PRESETS` 加上 16 分／三連音各 3–4 個常見樣式暫代，等該檔案進來再對齊。
 3. **自訂刷法長度上限**取 32 格（4/4 的 16 分兩小節）；契約文件的示例規則是 `{1,64}`。若要支援兩小節以上的長樣式再放寬。
 4. **未匯出的覆寫不會帶到歌譜頁**（2.4）：目前只提示。要即時帶過去需要兩頁之間傳資料，建議留給 `feat/export-entry`。
 5. `tests/security_e2e.py` 不在本軌列出的可改檔案裡，但 4.3 的 XSS 案例應該加在那裡；請確認可以一併修改。

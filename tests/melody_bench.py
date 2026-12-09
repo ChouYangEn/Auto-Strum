@@ -1,5 +1,5 @@
 """Melody scores (docs/melody.md): the f0 trackers on the synthetic melody songs (CP-M0) and the notes,
-lead sheet and MIDI that autostrum/melody.py + autostrum/score.py make from them (CP-M1).
+lead sheet and MIDI that karastrum/melody.py + karastrum/score.py make from them (CP-M1).
 
     python tests/melody_bench.py [--songs melody_l1,...] [--levels f0,notes] [--trackers swiftf0,pyin]
                                  [--work DIR] [--device auto|cuda|cpu] [--analyze-device cpu] [--no-asr]
@@ -46,8 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 import make_test_song as M  # noqa: E402
-from autostrum import melody as MEL  # noqa: E402
-from autostrum import score as SC  # noqa: E402
+from karastrum import melody as MEL  # noqa: E402
+from karastrum import score as SC  # noqa: E402
 
 L1 = ("melody_l1", "melody_l1_low")
 L2 = ("melody_l2", "melody_l2_rev", "melody_l2_harm")
@@ -135,7 +135,7 @@ def trackers_available(names):
 
 def run_tracker(path: Path, name: str, device: str = "cpu") -> tuple[MEL.F0, float]:
     """One tracker on a file (melody.track_array; FCPE runs on the CPU there). Seconds exclude loading."""
-    from autostrum.audio import load_audio
+    from karastrum.audio import load_audio
 
     y, _ = load_audio(path, sr=MEL.SR_TRACK, mono=True)
     t0 = time.time()
@@ -279,7 +279,7 @@ def main(argv=None):
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     log = lambda m: print(m, flush=True)  # noqa: E731
-    from autostrum.audio import pick_device
+    from karastrum.audio import pick_device
 
     device = pick_device(a.device)
     work = a.work.resolve()

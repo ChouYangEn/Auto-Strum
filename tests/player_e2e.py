@@ -39,8 +39,8 @@ from selenium.webdriver.common.keys import Keys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import grid as G  # noqa: E402
-from autostrum.export import build_mst  # noqa: E402
+from karastrum import grid as G  # noqa: E402
+from karastrum.export import build_mst  # noqa: E402
 
 audio, tl_path = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 shots = (Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out").resolve()   # absolute: file inputs need it
@@ -366,7 +366,7 @@ try:
         """D-01..D-13: data-driven strum ui checks for ANY timeline with strum fields (analyze.py output or the fixture).
         What every section / bar shows is derived from the file with the Python twins (strum_pattern.resolve_section_strum,
         grid.section_bars, grid.bar_slots), never from section names or known patterns."""
-        from autostrum.strum_pattern import resolve_section_strum
+        from karastrum.strum_pattern import resolve_section_strum
         tl = json.loads(Path(path).read_text(encoding="utf-8"))
         tg = f"[{label}]"
         drv.set_window_size(1280, 1000)
@@ -763,11 +763,11 @@ try:
         m2 = js("return [S.strumMode, document.querySelector('#strumMode [data-mode=section]').classList.contains('on')]")
         check("P-16 mode is remembered; an invalid stored value means 段落", m1 == ["fixed", "fixed"] and m2 == ["section", True], f"{m1} {m2}")
         # P-20
-        from autostrum import strum_presets as SP
+        from karastrum import strum_presets as SP
         lib = js("return STRUM_LIB")
         py_lib = [{"pattern": p.pattern, "grid": p.grid, "beats": p.ts, "name": p.name} for p in SP.PRESETS]
         pres = [tuple(x) for x in js("return PRESETS.map(([p, l]) => [p, l.split('　').slice(1).join('　')])")]
-        check("P-20 STRUM_LIB == autostrum/strum_presets.py PRESETS (order, pattern, grid, beats, name); control-bar presets == PLAYER_PRESETS",
+        check("P-20 STRUM_LIB == karastrum/strum_presets.py PRESETS (order, pattern, grid, beats, name); control-bar presets == PLAYER_PRESETS",
               lib == py_lib and pres == [tuple(x) for x in SP.PLAYER_PRESETS] and not SP.validate()
               and all(any(x["pattern"] == p and x["grid"] == 8 and x["name"] == n for x in lib) for p, n in pres),
               f"{len(lib)} vs {len(py_lib)}; first diff {next(((a, b) for a, b in zip(lib, py_lib) if a != b), None)}; {pres}")
@@ -1025,7 +1025,7 @@ def keys_tests():
     import subprocess
     import tempfile
     import urllib.request
-    from autostrum import sheet as SH
+    from karastrum import sheet as SH
 
     def free_port():
         s = socket.socket()
@@ -1047,7 +1047,7 @@ def keys_tests():
                 time.sleep(0.1)
         return p, f"http://127.0.0.1:{port}"
 
-    tmpk = Path(tempfile.mkdtemp(prefix="autostrum_keys_"))
+    tmpk = Path(tempfile.mkdtemp(prefix="karastrum_keys_"))
     lib, mp3, TLS = keys_fixture(tmpk)
     slog_path = tmpk / "server.log"
     slog = open(slog_path, "w", encoding="utf-8")
@@ -1417,7 +1417,7 @@ def library_tests():
     import urllib.request
     import imageio_ffmpeg
 
-    tmpl = Path(tempfile.mkdtemp(prefix="autostrum_lib_"))
+    tmpl = Path(tempfile.mkdtemp(prefix="karastrum_lib_"))
     d = tmpl / "library" / "song"
     d.mkdir(parents=True)
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-i", str(audio), "-ac", "1", "-b:a", "96k", str(d / "song.mp3")], check=True)
@@ -1482,7 +1482,7 @@ def library_tests():
     t0 = lines[0]["words"][0]["start"]
     k = max(i for i, b in enumerate(TL["bars"]) if b["start"] <= t0 + 0.05)   # the bar the first sung line starts in
     used = {c["chord"] for b in TL["bars"] for c in (b.get("chord_changes") or [{"chord": b.get("chord")}])}
-    from autostrum import sheet as SH   # chords this song does not use, spelled as the player stores them in its key (F#m7 / Gbm7)
+    from karastrum import sheet as SH   # chords this song does not use, spelled as the player stores them in its key (F#m7 / Gbm7)
     fresh = [x for x in (SH.transpose_chord(c, 0, TL.get("key") or "C") for c in ("F#m7", "G#7", "C#m7", "Ebmaj7", "Bbm7", "Abmaj7")) if x not in used]
     secs = TL.get("sections") or []
     si = next((i for i, x in enumerate(secs) if x["start"] <= t0 < x["end"]), None) if "strum_analysis" in TL else None
@@ -1601,7 +1601,7 @@ library_tests()
 
 
 # ==== unsure chords (docs/plans/2026-12-round3.md 2.2-2.3, CP-B; U-01..U-13): chord confidence on the player
-CHORD_LOW = 0.45   # = autostrum/chords.py CHORD_LOW
+CHORD_LOW = 0.45   # = karastrum/chords.py CHORD_LOW
 
 
 def rgb_of(css):
@@ -1694,8 +1694,8 @@ def unsure_tests():
     import subprocess
     import tempfile
     from PIL import Image, ImageChops
-    from autostrum.sheet import parse_chord
-    tmpu = Path(tempfile.mkdtemp(prefix="autostrum_unsure_"))
+    from karastrum.sheet import parse_chord
+    tmpu = Path(tempfile.mkdtemp(prefix="karastrum_unsure_"))
     old = strip_conf_strum(TL)
     bars = old["bars"]
     single = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 1

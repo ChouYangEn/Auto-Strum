@@ -129,7 +129,7 @@ def render(xml: str, *, exe: Path, run: Callable | None, temp: Callable, paged: 
     by OSMD in the browser `exe` (A4 portrait pages, or one endless page). RenderError when it fails;
     a cancelled / timed-out run raises what `run` raises."""
     if not available():
-        raise RenderError("找不到五線譜排版元件（vendor/opensheetmusicdisplay），請重新安裝 AutoStrum")
+        raise RenderError("找不到五線譜排版元件（vendor/opensheetmusicdisplay），請重新安裝 KaraStrum")
     page = temp(".html")
     page.write_bytes(_page(xml, paged=paged, title=title).encode("utf-8"))
     res = None
@@ -236,7 +236,7 @@ def page_html(r: dict, *, title: str, kind: str, footer: str = "", paged: bool =
     pages = r["pages"]
     head = ('<!doctype html>\n<html lang="zh-Hant">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            '<meta name="color-scheme" content="light">\n<meta name="generator" content="AutoStrum">\n'
+            '<meta name="color-scheme" content="light">\n<meta name="generator" content="KaraStrum">\n'
             f"<title>{esc(title or kind)} — {esc(kind)}</title>\n<style>{page_css(paged)}</style>\n</head>\n<body>\n<main>\n")
     body = []
     if paged:

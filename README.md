@@ -1,10 +1,14 @@
-# AutoStrum — 卡拉OK字幕 + 吉他和弦自動偵測 + 跟著原曲刷的練習工具
+# KaraStrum — 卡拉OK字幕 + 吉他和弦自動偵測 + 跟著原曲刷的練習工具
+
+**貼上連結和歌詞，跟著原曲刷。** *KaraStrum: strum with karaoke lyrics.*
+
+原名 AutoStrum（因為已有其他專案叫 Autostrum，2026-12 改名；舊版的曲庫與設定照常沿用）。
 
 > **貼上 YouTube 連結和歌詞，一鍵產出卡拉OK歌詞＋吉他和弦＋刷法。全部在你的電腦上跑：免費、0 AI token 費用、歌曲不上傳。**
 
-**看圖文介紹與使用步驟：[AutoStrum 專案介紹](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)**（離線版：[docs/artifact/autostrum-intro.html](docs/artifact/autostrum-intro.html)，下載後用瀏覽器直接開）
+**看圖文介紹與使用步驟：[KaraStrum 專案介紹](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)**（離線版：[docs/artifact/karastrum-intro.html](docs/artifact/karastrum-intro.html)，下載後用瀏覽器直接開）
 
-[![AutoStrum 專案介紹頁：播放器示意圖，逐字變色歌詞、刷法列、目前和弦與下一個和弦](docs/artifact/preview.png)](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)
+[![KaraStrum 專案介紹頁：播放器示意圖，逐字變色歌詞、刷法列、目前和弦與下一個和弦](docs/artifact/preview.png)](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)
 
 **三步開始**（第一次要先[安裝](#安裝)）：
 
@@ -34,11 +38,11 @@
 
 ### 方法一：Windows 安裝包（給教會同工，不用裝 Python）
 
-1. 到 [Releases](https://github.com/ChouYangEn0401/Auto-Strum/releases) 下載 `AutoStrum-Setup-x.y.z.exe`（Windows 10／11 64 位元），雙擊安裝，不需要系統管理員。出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」（安裝檔沒有簽章）。
-2. 從開始功能表或桌面的 **AutoStrum** 啟動。會出現一個小視窗（使用期間不要關），瀏覽器自動打開首頁。
+1. 到 [Releases](https://github.com/ChouYangEn/KaraStrum/releases) 下載 `KaraStrum-Setup-x.y.z.exe`（Windows 10／11 64 位元），雙擊安裝，不需要系統管理員。出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」（安裝檔沒有簽章）。
+2. 從開始功能表或桌面的 **KaraStrum** 啟動。會出現一個小視窗（使用期間不要關），瀏覽器自動打開首頁。
 3. 第一次使用到首頁的「**設定**」按「開始安裝」：下載分析元件與模型約 4 GB（NVIDIA 顯示卡約 7 GB），只要做一次，中斷了再按一次會接著下載。裝完會自動自我檢查，沒通過會列出是哪一項。
 4. 設定頁提示缺少「Microsoft Visual C++ 執行階段」時，先點頁面上的微軟連結裝好它（這一步需要系統管理員）。
-5. 歌曲存在「文件\AutoStrum\library」，解除安裝時會保留。出問題時按小視窗的「開啟記錄檔」。
+5. 歌曲存在「文件\KaraStrum\library」，解除安裝時會保留。出問題時按小視窗的「開啟記錄檔」。
 
 自己建安裝檔見 [docs/packaging.md](docs/packaging.md)。
 
@@ -135,7 +139,7 @@ python analyze.py song.mp3 lyrics.txt
 
 ```bash
 python server.py               # 只綁 127.0.0.1，預設埠 8765；--port 9000 可改
-#   --open             自動開瀏覽器；埠上已經有 AutoStrum 在跑就只開瀏覽器（start.bat 用這個）
+#   --open             自動開瀏覽器；埠上已經有 KaraStrum 在跑就只開瀏覽器（start.bat 用這個）
 #   --library DIR      曲庫資料夾（預設 ./library）
 # 瀏覽器開 http://127.0.0.1:8765/   （首頁：教學 + 曲庫 + 工作區；download.html 是舊的單頁版本）
 ```
@@ -221,6 +225,6 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 ## 授權
 
 **免費給大家用**：個人、教會、團契、學校等非商業用途，都可以自由使用、修改、分享。
-商業使用需要另外取得授權，請到 [Issues](https://github.com/ChouYangEn0401/Auto-Strum/issues) 聯絡。
+商業使用需要另外取得授權，請到 [Issues](https://github.com/ChouYangEn/KaraStrum/issues) 聯絡。
 
 授權條款：[PolyForm Noncommercial 1.0.0](LICENSE.md)，Copyright 2026 ChouYangEn0401。白話說明見 [docs/licensing.md](docs/licensing.md)，想一起改請看 [CONTRIBUTING.md](CONTRIBUTING.md)。

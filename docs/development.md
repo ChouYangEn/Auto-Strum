@@ -10,9 +10,9 @@
 
 **版本號**
 
-- 唯一來源：`autostrum/__init__.py` 的 `__version__`（[語意化版本](https://semver.org/lang/zh-TW/)）。
+- 唯一來源：`karastrum/__init__.py` 的 `__version__`（[語意化版本](https://semver.org/lang/zh-TW/)）。
 - 每次變更記在 [`CHANGELOG.md`](../CHANGELOG.md) 的 `[Unreleased]`；發版時改成 `[X.Y.Z] - 日期`。
-- 發版 commit 打 annotated tag：`git tag -a vX.Y.Z -m "AutoStrum vX.Y.Z"`。
+- 發版 commit 打 annotated tag：`git tag -a vX.Y.Z -m "KaraStrum vX.Y.Z"`。
 
 **不進版控的東西**（見 `.gitignore`）：`.venv/`、分析中間檔 `*_work/`、下載的歌曲與分析結果 `library/`、
 所有 mp3/m4a 等音檔、測試輸出 `tests/out*/`。測試用 wav **不提交**，一律由 `tests/make_test_song.py` 重新產生

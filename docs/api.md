@@ -19,7 +19,7 @@
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
 | `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標（`has_strum`＝目前的 timeline 是開著刷法分析做的，即有 `strum_analysis` 欄位〔沒偵測到吉他也算〕；伺服器依檔案時間快取，不必每次讀整份 timeline）+ 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
-| `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`autostrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
+| `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`karastrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
 | `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |
 | `GET /api/library` | 曲庫清單（含 `source`：`youtube` 或 `local`）（含 `thumb`＝同源縮圖路徑或 `null`、`has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
@@ -41,7 +41,7 @@
 
 ## 安裝版：設定與關於
 
-`setup.html`、`about.html` 與 Windows 啟動器用（`autostrum/setup_api.py`；安裝包整體見 [packaging.md](packaging.md)）。所有 GET 都要同站（Origin 沒有或是本伺服器，且 `Sec-Fetch-Site` 是 `same-origin`／`none`／沒有，否則 403），不接受查詢參數（400）；POST 照一般規則（Host、Origin、`application/json`）。開發版也能呼叫，但只回報自己這個 Python 環境、不會安裝任何東西。
+`setup.html`、`about.html` 與 Windows 啟動器用（`karastrum/setup_api.py`；安裝包整體見 [packaging.md](packaging.md)）。所有 GET 都要同站（Origin 沒有或是本伺服器，且 `Sec-Fetch-Site` 是 `same-origin`／`none`／沒有，否則 403），不接受查詢參數（400）；POST 照一般規則（Host、Origin、`application/json`）。開發版也能呼叫，但只回報自己這個 Python 環境、不會安裝任何東西。
 
 | 端點 | 說明 |
 |---|---|
@@ -50,11 +50,11 @@
 | `POST /api/setup/install {"components"[,"variant","asr","english","strum"]}` → `{"job"}` | `components` 是 `base`／`analysis`／`models` 的清單（有 `analysis` 會自動加 `base`）；`variant`：`cpu`／`cu126`（預設依硬體；沒有可用的 NVIDIA 卡選 `cu126` 回 400）；`asr`：`medium`／`large-v3`；`english`：是否加英文對齊模型；`strum`：是否加吉他刷法分析用的 htdemucs_6s（選用，預設 `false`；沒裝時第一次 `/api/analyze` 帶 `strum: true` 會自動下載，`models_ok` 不算它）。其他欄位回 400。只限安裝版（開發版 409）；已有安裝或更新工作在跑 409；磁碟空間不足 507（訊息含需要與剩餘的 GB）。工作 `kind: "setup"`，執行中 `result` 是 `{"step","index","count","total","steps"}`，完成後是 `{"steps":[{"id","label","state"}],"check":{"ok","count","device"},"warnings","ready","base_ready"}`；失敗時 `error` 是給使用者看的訊息（例如缺少 VC++ 執行階段、自我檢查沒通過的項目），`result.steps` 標出哪一步 `error` |
 | `POST /api/setup/check {}` → `{"job"}` | 只跑自我檢查（`tools/selfcheck.py`），開發版也可以；結果寫進 `status` 的 `check`，工作 `result` 是 `{"ready","base_ready","check":{"ok","count"}}`。已有安裝工作在跑 409 |
 | `POST /api/setup/update-ytdlp {}` → `{"job"}` | `pip install -U yt-dlp`（取最新版，不經雜湊鎖定）；`kind: "ytdlp"`，`result` 是 `{"before","after","changed","restart"}`。只限安裝版（409），同時只能有一個安裝工作（409） |
-| `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\AutoStrum`）；其他值 400 → `{"ok":true}` |
+| `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\KaraStrum`）；其他值 400 → `{"ok":true}` |
 | `GET /api/about` | `version`、`installed`、`python`、`license {"name","notice","url"}`、`repo`、`has_notices`、`packages[]`（目前環境裝的每個套件 `name`／`version`／`license`）、`models[]`（`label`、`license`、`present`、`source`）、`notes[]`（`title`、`text`） |
 | `GET /api/about/license`、`GET /api/about/notices` | `LICENSE.md`、安裝目錄的 `THIRD-PARTY-NOTICES.txt`（`text/plain`）；開發版沒有授權彙整檔，notices 回 404 |
 | `POST /api/about/check-update {}` | 查 GitHub 最新 release → `{"current","latest","newer","url"}`；還沒有 release 時 `latest` 是 `null`；連不上 502 |
-| `POST /api/quit {}` | 啟動器用：要帶 `X-AutoStrum-Control: <token>`（啟動器以環境變數 `AUTOSTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
+| `POST /api/quit {}` | 啟動器用：要帶 `X-KaraStrum-Control: <token>`（啟動器以環境變數 `KARASTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
 
 安裝工作與 yt-dlp 更新可用 `POST /api/jobs/<id>/cancel` 取消（已下載的部分保留，下次接著下載）。
 

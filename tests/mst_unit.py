@@ -1,4 +1,4 @@
-""".mst exchange with MuSheefect: build_mst (v2 rules) and autostrum.mst_import.parse_mst (round trip,
+""".mst exchange with MuSheefect: build_mst (v2 rules) and karastrum.mst_import.parse_mst (round trip,
 edge cases, MuSheefect samples, parity with MuSheefect's own parser). No models, a few seconds.
 
     python tests/mst_unit.py [-v]
@@ -20,12 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from autostrum import sheet  # noqa: E402
-from autostrum.chordutil import respell  # noqa: E402
-from autostrum.compare import compare_timeline  # noqa: E402
-from autostrum.export import build_mst  # noqa: E402
-from autostrum.mst_import import looks_like_mst, mst_chords, parse_mst  # noqa: E402
-from autostrum.reference import clean_reference  # noqa: E402
+from karastrum import sheet  # noqa: E402
+from karastrum.chordutil import respell  # noqa: E402
+from karastrum.compare import compare_timeline  # noqa: E402
+from karastrum.export import build_mst  # noqa: E402
+from karastrum.mst_import import looks_like_mst, mst_chords, parse_mst  # noqa: E402
+from karastrum.reference import clean_reference  # noqa: E402
 from export_test import random_timeline  # noqa: E402
 
 VERBOSE = "-v" in sys.argv
@@ -291,7 +291,7 @@ def sec_musheefect():
         check(f"{rel}: lyrics read", len(r["lyrics"]) >= 2 and all(isinstance(x["text"], str) for x in r["lyrics"]))
     # our own exports read by MuSheefect: same chords, nothing read as a text line / heading / melody
     tl = song()
-    with tempfile.TemporaryDirectory(prefix="autostrum_mst_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="karastrum_mst_") as tmp:
         ours = {}
         for name, t in (("song", tl), ("song_capo", sheet.transform_timeline(tl, sheet.Voicing("C", 0, 2, "shape"))),
                         *((f"random{s}", random_timeline(s)) for s in (3, 11, 40, 78, 85))):

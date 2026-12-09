@@ -1,5 +1,5 @@
-"""Tests of the chord-sheet exports: HTML, PDF, PNG, ChordPro (autostrum/exporters/sheet.py,
-autostrum/headless.py).
+"""Tests of the chord-sheet exports: HTML, PDF, PNG, ChordPro (karastrum/exporters/sheet.py,
+karastrum/headless.py).
 
     python tests/export_sheet_test.py [DIR ...] [--no-browser] [--no-server] [-v]
 
@@ -19,7 +19,7 @@ Checks:
     per labelled section (a song without labels has none); lyrics with [x] / {x} / #x stay lyrics
   - PDF (system Edge / Chrome): %PDF, A4 portrait / landscape, page count, 1 and 2 columns,
     selectable text; PNG: width = A4 width x scale, nothing cut off at the bottom, long song
-  - no browser (AUTOSTRUM_BROWSER = a missing file): clear error, fallback link to a printable page
+  - no browser (KARASTRUM_BROWSER = a missing file): clear error, fallback link to a printable page
     that the server accepts; cancel kills the browser and leaves no temp files
   - with a temporary server.py (random free ports): describe, downloads, preview, fallback page,
     PDF / PNG jobs, a server without a browser; Chrome (selenium, if installed) opens the HTML:
@@ -45,10 +45,10 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import exporters as X  # noqa: E402
-from autostrum import headless, sheet  # noqa: E402
-from autostrum.exporters import sheet as XS  # noqa: E402
-from autostrum.exporters import _sheet_html as XH  # noqa: E402
+from karastrum import exporters as X  # noqa: E402
+from karastrum import headless, sheet  # noqa: E402
+from karastrum.exporters import sheet as XS  # noqa: E402
+from karastrum.exporters import _sheet_html as XH  # noqa: E402
 
 ARGS = sys.argv[1:]
 VERBOSE = "-v" in ARGS
@@ -576,7 +576,7 @@ def sec_fallback(lib, tmp):
     keep = os.environ.get(headless.ENV_BROWSER)
     os.environ[headless.ENV_BROWSER] = str(tmp / "no-such-browser" / "msedge.exe")
     try:
-        check("AUTOSTRUM_BROWSER = a missing file -> no browser", headless.find_browser() is None)
+        check("KARASTRUM_BROWSER = a missing file -> no browser", headless.find_browser() is None)
         song = X.load_song(lib, "syn")
         opts = opts_for("pdf", song, transpose=2, capo=1, cols=2, paper="landscape", footer="CCLI 1")
         p = X.make_preview(X.get("pdf"), song, opts)
@@ -601,7 +601,7 @@ def sec_fallback(lib, tmp):
         pn = X.make_preview(X.get("png"), song, opts_for("png", song))
         check("no browser: png fallback 改用瀏覽器開啟", pn["fallback"]["label"] == "改用瀏覽器開啟" and "無法自動產生 PNG" in pn["info"])
         os.environ[headless.ENV_BROWSER] = "none"
-        check("AUTOSTRUM_BROWSER=none -> no browser", headless.find_browser() is None)
+        check("KARASTRUM_BROWSER=none -> no browser", headless.find_browser() is None)
     finally:
         if keep is None:
             os.environ.pop(headless.ENV_BROWSER, None)
@@ -613,7 +613,7 @@ def sec_fallback(lib, tmp):
     check("with a browser: fallback still offered for failures", p["fallback"]["note"].startswith("自動產生失敗時"))
     # cancel while the browser runs: killed, no temp file, no profile left behind
     song = X.load_song(lib, "long")
-    prof_before = set(Path(tempfile.gettempdir()).glob("autostrum-headless-*"))
+    prof_before = set(Path(tempfile.gettempdir()).glob("karastrum-headless-*"))
     flag = {"c": False}
     started = threading.Event()
 
@@ -627,7 +627,7 @@ def sec_fallback(lib, tmp):
                                          X.ExportContext(on_log=on_log, is_cancelled=lambda: flag["c"])), X.ExportCancelled)
     check("cancel during the browser run -> ExportCancelled quickly", ok and started.is_set() and time.time() - t0 < 15)
     check("cancel: no temp files, nothing cached", not list(song.cache_dir.glob(".tmp-*")) and not list(song.cache_dir.glob("pdf-*")))
-    left = set(Path(tempfile.gettempdir()).glob("autostrum-headless-*")) - prof_before
+    left = set(Path(tempfile.gettempdir()).glob("karastrum-headless-*")) - prof_before
     check("browser profiles removed after every run", not left, [p.name for p in left])
     # the browser failing to write the file -> ExportError, not a crash (python.exe stands in for a
     # browser that refuses the headless flags, like one disabled by group policy)
@@ -958,15 +958,15 @@ def base_exports(lib, slugs, tmp):
     import tarfile
     try:
         ref = subprocess.run(["git", "-C", str(ROOT), "merge-base", "HEAD", "main"], capture_output=True, text=True, check=True).stdout.strip()
-        tar = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", ref, "autostrum"], capture_output=True, check=True).stdout
+        tar = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", ref, "karastrum"], capture_output=True, check=True).stdout
     except (OSError, subprocess.CalledProcessError) as e:
         return None, f"no git: {e}"
-    same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", ref, "--", "autostrum"], capture_output=True).returncode == 0
+    same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", ref, "--", "karastrum"], capture_output=True).returncode == 0
     d = tmp / "base_code"
     d.mkdir(exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
         tf.extractall(d)
-    code = ("import sys, json\nsys.path.insert(0, sys.argv[1])\nfrom autostrum import exporters as X\nout = {}\n"
+    code = ("import sys, json\nsys.path.insert(0, sys.argv[1])\nfrom karastrum import exporters as X\nout = {}\n"
             "for slug in sys.argv[3:]:\n    s = X.load_song(sys.argv[2], slug)\n"
             "    for fid, o in (('html', {}), ('html', {'transpose': '2', 'capo': '3'}), ('chordpro', {}), ('mst', {})):\n"
             "        out[slug + '/' + fid + json.dumps(o)] = X.produce(X.get(fid), s, X.parse_options(X.get(fid), s, o)).data.decode('utf-8')\n"
@@ -1018,7 +1018,7 @@ def sec_unsure(lib, slugs, tmp):
               and h.count('class="unsure"') == len(wu), (pr.unsure, wu))
     cr = contrast(UNSURE_INK, (255, 255, 255))
     print(f"  U-X4 contrast #6b6b6b on white: {cr:.2f}:1")
-    from autostrum import chords as AC
+    from karastrum import chords as AC
     check("U-X4 the mark: #6b6b6b (>= 4.5:1 on white) + dotted underline; sheet.CHORD_LOW == chords.CHORD_LOW",
           cr >= 4.5 and XH.UNSURE_CSS.startswith(".unsure{color:#6b6b6b;text-decoration:underline dotted") and sheet.CHORD_LOW == AC.CHORD_LOW)
     # off / no chords / no confidence: exactly the page of the timeline without confidence
@@ -1112,7 +1112,7 @@ def main():
     dirs = [a for a in ARGS if not a.startswith("-")]
     if not dirs:
         dirs = [*sorted(ROOT.glob("tests/out*")), ROOT / "library"]
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_sheet_test_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_sheet_test_"))
     lib, slugs = make_lib(tmp, found_timelines(dirs))
     print(f"  songs: {', '.join(slugs)}")
     ctx = {"lib": lib, "slugs": slugs, "tmp": tmp}

@@ -3,7 +3,7 @@
 本專案所有值得記錄的變更都寫在這裡。
 
 格式依循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依循 [語意化版本](https://semver.org/lang/zh-TW/)。
-版本號的唯一來源是 `autostrum/__init__.py` 的 `__version__`，每次發版另打 annotated tag `vX.Y.Z`。
+版本號的唯一來源是 `karastrum/__init__.py` 的 `__version__`，每次發版另打 annotated tag `vX.Y.Z`。
 
 ## [Unreleased]
 
@@ -36,7 +36,7 @@
   自我檢查加 import swift_f0、主旋律／樂譜模組、SwiftF0 正弦波實跑、vendor 完整性（torchfcpe 沒裝列「略過」）；冒煙測試 `-Full` 另跑開刷法的分析與主旋律譜 PDF／MusicXML 匯出
 - `tools/prepare_lyrics.py --asr-model large-v3|medium`（預設不變）；安裝版「整理歌詞」與「分析」都用設定頁選的 Whisper 大小，無顯卡機器不再多抓 large-v3
 - 曲庫卡片、工作區標題列與歌譜頁曲庫清單顯示 YouTube 縮圖（下載時存 `library/<slug>/thumb.jpg`，同一首歌的不同版本一眼能分；舊歌在工作區點 ♪ 補抓）；`/api/library`、`/api/song` 的 `thumb`；`tests/thumb_test.py`
-- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/autostrum-intro.html`
+- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/karastrum-intro.html`
 - `.mst` 匯入（`autostrum/mst_import.py`）：`parse_mst` 讀 MuSheefect v1／v2 與自家匯出的 `.mst`（header、段落屬性、小節線、和弦歌詞行、可省略和弦 `[(G)]`、`N.C.`、`xN`、`>>`、跨行 `|: :|` 與房號、`capo-mode: raise`），回傳逐拍和弦、歌詞（字位置與和弦）、段落順序、速度、Capo；
   `clean_reference` 認得 `.mst` 就轉給它，所以工作區貼上參考解答、`tools/answer_clean.py` 與準確度比對都能直接用 MuSheefect 的和弦譜。測試 `tests/mst_unit.py`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；
@@ -96,6 +96,14 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- 專案改名 **KaraStrum**（原名 AutoStrum；已有其他專案叫 Autostrum）。標語：貼上連結和歌詞，跟著原曲刷。／KaraStrum: strum with karaoke lyrics.
+  Python 套件 `autostrum/` → `karastrum/`（`python -m karastrum.melody`），安裝檔 `KaraStrum-Setup-x.y.z.exe`，環境變數 `KARASTRUM_*`，伺服器 Server 標頭 `KaraStrum/1`，
+  網址 https://github.com/ChouYangEn/KaraStrum 。這一節以下的舊條目保留當時的名稱與路徑。
+  使用者資料相容：曲庫 `library/` 格式不變（timeline 的 `analysis.generator` 只是說明，舊的 'AutoStrum 0.1.0' 照常讀）；
+  分析快取以原始碼雜湊判斷，相關檔案（chords／strum／grid／beats／align／melody.py）與改名前逐位元組相同，改名不會重新分析任何一首歌；
+  舊的 `AUTOSTRUM_*` 環境變數仍有效（新名優先）；已安裝版的 `文件\AutoStrum`、`%LOCALAPPDATA%\AutoStrum`（env、模型、設定）、`%ProgramData%\AutoStrum` 在沒有新名資料夾時照舊使用、不搬移；
+  安裝程式 AppId 不變（就地升級）並移除舊名捷徑；瀏覽器 localStorage 鍵名（`autostrum.settings`、`autostrum.keys`、`autostrum.export.*`、`autostrum.show.*`、`autostrum.home.strum`）不改，播放器設定與每首歌的調性記憶都保留。
+  改名前寫的 `.lrc` 標頭是 `[re:AutoStrum]`、旋律側車檔 `melody.json` 的 generator 仍寫舊名（為了讓快取雜湊不變），都不影響使用；歌譜 PDF 與樂譜匯出的快取會重做一次（幾秒，不用 GPU）
 - `analyze.py --strum-analysis` 預設改 `off`（伺服器一律明確帶旗標）：off 時和弦讀 no_vocals、timeline 沒有任何刷法欄位，`.lrc`／`.ass`／`.mst` 與加入 A5 前逐位元組相同；`tests/strum_bench.py` 明確帶 on
 - 和弦快取依來源分檔：`chords.json`（no_vocals）／`chords.stems.json`（分軌），開關來回切換不重算（chords.py 改了，舊快取會失效一次）
 - `.mst` 匯出改成 MuSheefect v2（Python `build_mst` 與播放器、歌譜頁的匯出逐字相同）：header 加 `mst: 2`、`swing`、`id`、`source`，和弦寫成 Capo 指型時加 `capo-mode: raise`；前奏／間奏／尾奏改寫成小節線 `| [B] | [F#m] [G#] |`（原本單獨一行的 `[E]` 會被 MuSheefect 讀成段落）；

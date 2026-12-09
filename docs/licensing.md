@@ -2,10 +2,10 @@
 
 > 回到 [README](../README.md#技術文件)
 
-AutoStrum 以 **[PolyForm Noncommercial 1.0.0](../LICENSE.md)** 授權：原始碼公開，非商業用途可以免費使用、修改、分享；商業使用需另外取得作者授權。
+KaraStrum 以 **[PolyForm Noncommercial 1.0.0](../LICENSE.md)** 授權：原始碼公開，非商業用途可以免費使用、修改、分享；商業使用需另外取得作者授權。
 
 ```
-Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn0401/Auto-Strum)
+Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn/KaraStrum)
 ```
 
 > 這是「原始碼公開（source-available）」而不是 OSI 定義的「開源」：開源授權不能限制商業用途。
@@ -26,7 +26,7 @@ Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn040
 ## 商業授權
 
 著作權人保留商業使用的權利（雙授權）。想商用請到
-[GitHub Issues](https://github.com/ChouYangEn0401/Auto-Strum/issues) 開一個標題含「商業授權」的 Issue，作者會再私下聯絡。
+[GitHub Issues](https://github.com/ChouYangEn/KaraStrum/issues) 開一個標題含「商業授權」的 Issue，作者會再私下聯絡。
 
 ## 別人修改的程式碼怎麼算
 
@@ -62,7 +62,7 @@ Python 套件由使用者自己 `pip install`，模型第一次執行時自動�
 
 ### 安裝包
 
-Windows 安裝包（[packaging.md](packaging.md)）實際轉散布的只有 AutoStrum 本身、`vendor/`（未修改）與 python-build-standalone 的 CPython 3.11（未修改，PSF 授權，內含 OpenSSL、SQLite、zlib、libffi、XZ、mpdecimal、Expat、Tcl/Tk 與 pip）。PyTorch、其他 Python 套件（含 imageio-ffmpeg 帶的 GPLv3 ffmpeg 執行檔，只以子行程呼叫）、NVIDIA CUDA 執行庫（只有選 NVIDIA 版時）與模型都由使用者電腦上的首次設定直接從原始來源下載，不在安裝檔裡。
+Windows 安裝包（[packaging.md](packaging.md)）實際轉散布的只有 KaraStrum 本身、`vendor/`（未修改）與 python-build-standalone 的 CPython 3.11（未修改，PSF 授權，內含 OpenSSL、SQLite、zlib、libffi、XZ、mpdecimal、Expat、Tcl/Tk 與 pip）。PyTorch、其他 Python 套件（含 imageio-ffmpeg 帶的 GPLv3 ffmpeg 執行檔，只以子行程呼叫）、NVIDIA CUDA 執行庫（只有選 NVIDIA 版時）與模型都由使用者電腦上的首次設定直接從原始來源下載，不在安裝檔裡。
 
 - **`THIRD-PARTY-NOTICES.txt`**：建置時由 `packaging/make_notices.py` 產生，放在安裝目錄，關於頁（`about.html`，`GET /api/about/notices`）也看得到。內容是上面這些轉散布元件的授權全文，最後一節列出 `requirements.lock.txt` 的**全部套件**（目前 127 個，含主旋律用的 swift-f0 0.3.0，MIT）的版本與授權，標明它們不在安裝檔內、由首次設定下載。這份清單來自 `packaging/make_requirements.py` 依 PyPI metadata 寫的 `licenses.json`；lock 檔與 `licenses.json` 對不上（少套件、版本不同、多出來）時建置失敗，所以 lock 檔加了套件，下次建置就會自動列進去。關於頁另外列出使用者電腦上實際裝好的每個套件與其 metadata 上的授權。
 - **建置時列出待人工確認的授權**：`make_requirements.py` 會把 copyleft、非商業、專有或 PyPI 上沒寫授權的套件印成 `REVIEW license: 名稱==版本: 授權`。目前的結論（2026-12，lock 檔版本）：
@@ -82,7 +82,7 @@ swift-f0（MIT）不在上表：PyPI metadata 就寫 MIT，建置不會列出（
 ## 語音模型
 
 模型權重第一次用到時從 Hugging Face／torch hub 下載，本專案不轉散布，但用了哪個模型會影響「能不能商用」。為了保留商業授權的可能，
-**歌詞對齊只用寬鬆授權（Apache-2.0、MIT、CC0、CC BY）的模型**；清單寫在 `autostrum/languages.py`（程式與文件同一份來源）。2026-12 查證：
+**歌詞對齊只用寬鬆授權（Apache-2.0、MIT、CC0、CC BY）的模型**；清單寫在 `karastrum/languages.py`（程式與文件同一份來源）。2026-12 查證：
 
 | 用途 | 模型 | 授權 |
 |---|---|---|
@@ -97,7 +97,7 @@ swift-f0（MIT）不在上表：PyPI metadata 就寫 MIT，建置不會列出（
 
 **刻意不用**（WhisperX 的預設，但授權不合）：
 
-| 語言 | WhisperX 預設模型 | 原因 | AutoStrum 的做法 |
+| 語言 | WhisperX 預設模型 | 原因 | KaraStrum 的做法 |
 |---|---|---|---|
 | 法、德、西、義 | torchaudio `VOXPOPULI_ASR_BASE_10K_*` | CC BY-NC 4.0（只限非商業） | 改用上表的 Apache-2.0 模型 |
 | 越南文 | `nguyenvulebinh/wav2vec2-base-vi-vlsp2020` | CC BY-NC 4.0 | 不提供 |
@@ -110,23 +110,23 @@ madmom（選用）的預訓練模型是 CC BY-NC-SA，同樣只限非商業：�
 
 ## 歌曲辨識（找 YouTube 原曲）
 
-匯入本機 mp3／mp4 後，AutoStrum 會試著在 YouTube 找原曲，讓使用者自己決定要不要改用 YouTube 版本。
+匯入本機 mp3／mp4 後，KaraStrum 會試著在 YouTube 找原曲，讓使用者自己決定要不要改用 YouTube 版本。
 
 - **不使用 Shazam**：Shazam／Apple 沒有給 Windows 或 Python 桌面程式用的公開 API（ShazamKit 只有 Apple 平台與 Android SDK，需要 Apple 開發者帳號）；
   非官方的 `shazamio` 是反向工程 Shazam 的私有 API（有違反服務條款的風險），而且它目前依賴的 `shazamio-core` 2.0.0 含 GPL-3.0 的程式碼，不能放進本專案。
 - **預設做法**：用檔案的歌名／歌手標籤或檔名，透過 yt-dlp（Unlicense）做一次 YouTube 搜尋。只送出搜尋文字，不送出音檔。
-- **選用：AcoustID 聲紋辨識**（預設關閉，`autostrum/identify.py`）
-  - 啟用條件：環境變數 `AUTOSTRUM_ACOUSTID_KEY` 設成你在 acoustid.org 註冊的應用程式金鑰，並安裝 Chromaprint 的 `fpcalc`（放在 PATH 或用 `AUTOSTRUM_FPCALC` 指定）。本專案不內附金鑰，也不內附 `fpcalc`。
+- **選用：AcoustID 聲紋辨識**（預設關閉，`karastrum/identify.py`）
+  - 啟用條件：環境變數 `KARASTRUM_ACOUSTID_KEY` 設成你在 acoustid.org 註冊的應用程式金鑰，並安裝 Chromaprint 的 `fpcalc`（放在 PATH 或用 `KARASTRUM_FPCALC` 指定）。本專案不內附金鑰，也不內附 `fpcalc`。
   - 送出去的是聲紋（fingerprint）與長度，不是音檔；查到的歌名再拿去 YouTube 搜尋。
-  - **AcoustID 服務只限非商業使用免費**；取得 AutoStrum 商業授權的使用者要另外向 AcoustID（acoustid.biz）取得商用方案，或不要啟用。
+  - **AcoustID 服務只限非商業使用免費**；取得 KaraStrum 商業授權的使用者要另外向 AcoustID（acoustid.biz）取得商用方案，或不要啟用。
   - AcoustID 公告 2027-01-01 起查詢需要「使用者金鑰」；目前程式還沒有這個欄位，屆時要更新（未啟用 AcoustID 的人不受影響）。
-  - Chromaprint 本身是 MIT，但官方執行檔含 FFmpeg（整體視為 LGPL-2.1）；AutoStrum 只以獨立程式（子行程）呼叫，不連結、不散布。若日後要隨安裝包附上 `fpcalc`，需附 LGPL-2.1 條文與原始碼位置，且不可用以 FFTW3 或 GPL FFmpeg 編譯的版本。
-  - 查到的歌名來自 MusicBrainz：核心資料是 CC0；AutoStrum 不使用它的標籤、類型等 CC BY-NC-SA 補充資料。
+  - Chromaprint 本身是 MIT，但官方執行檔含 FFmpeg（整體視為 LGPL-2.1）；KaraStrum 只以獨立程式（子行程）呼叫，不連結、不散布。若日後要隨安裝包附上 `fpcalc`，需附 LGPL-2.1 條文與原始碼位置，且不可用以 FFTW3 或 GPL FFmpeg 編譯的版本。
+  - 查到的歌名來自 MusicBrainz：核心資料是 CC0；KaraStrum 不使用它的標籤、類型等 CC BY-NC-SA 補充資料。
 - 付費服務（AudD、ACRCloud）與需要自建資料庫的離線比對（Panako、Olaf 是 AGPL，不能用；dejavu、audfprint 是 MIT，但無法辨識任意歌曲）都沒有採用。
 
 ## 歌曲本身不在授權範圍內
 
-本授權只涵蓋 AutoStrum 的程式碼與文件。用它處理的**歌曲、歌詞、和弦譜**仍屬原著作權人：
+本授權只涵蓋 KaraStrum 的程式碼與文件。用它處理的**歌曲、歌詞、和弦譜**仍屬原著作權人：
 
 - 只下載、分析你有權使用的內容。
 - 教會在聚會中投影或印發歌詞，通常需要 CCLI 等版權授權，請自行確認。

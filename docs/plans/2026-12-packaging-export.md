@@ -1,14 +1,14 @@
-# AutoStrum：安裝程式打包 + 匯出功能 + 匯出頁面 —— 開發規劃
+# KaraStrum：安裝程式打包 + 匯出功能 + 匯出頁面 —— 開發規劃
 
 > 規劃／調查文件（2026-12-02），保留決策脈絡用；實際狀態以 [PROGRESS.md](../../PROGRESS.md) 為準。
 
 > 規劃者／前端設計者產出，2026-12-02。只含研究、設計、規劃；未修改 repo。
 > 實作者一律：**Opus 5.5 extra-high（xhigh）**。合併一律 `git merge --no-ff`。
-> 基準：`main` @ 679a01c，`autostrum.__version__` 0.1.0 + Unreleased。
+> 基準：`main` @ 679a01c，`karastrum.__version__` 0.1.0 + Unreleased。
 
 ## 0. 產品邊界（使用者已決定，本規劃遵守）
 
-- AutoStrum 只做「**分析 + 樂手練習**」。不加動態背景、多螢幕、排歌單等放映功能；`show.html` 放映模式維持現狀、不擴充。
+- KaraStrum 只做「**分析 + 樂手練習**」。不加動態背景、多螢幕、排歌單等放映功能；`show.html` 放映模式維持現狀、不擴充。
 - 匯出頁與匯出功能**不含任何放映類功能**；歌詞匯出的定位是「把分析結果交給教會既有的放映軟體（OpenLP / FreeShow / ProPresenter / PowerPoint）」。
 - 不直接產出專有格式（ProPresenter `.pro`、EasyWorship、FreeShow `.show`）。
 - 文件工作新增 `docs/scope.md` 寫下這條邊界（列在 core 軌道）。
@@ -51,9 +51,9 @@
 **安裝包內容（估 30–50 MB）**
 
 ```
-{app}\                         預設 %LOCALAPPDATA%\Programs\AutoStrum（不需系統管理員；可選擇「為所有使用者安裝」）
+{app}\                         預設 %LOCALAPPDATA%\Programs\KaraStrum（不需系統管理員；可選擇「為所有使用者安裝」）
   python\                      python-build-standalone 3.11 install_only（含 pip、tkinter）
-  app\                         server.py、analyze.py、autostrum\、tools\、*.html、launcher.pyw、autostrum.ico
+  app\                         server.py、analyze.py、karastrum\、tools\、*.html、launcher.pyw、karastrum.ico
   packaging\requirements-*.txt 鎖定檔（含 --hash）
   LICENSE.md、THIRD-PARTY-NOTICES.txt
 開始功能表／桌面捷徑 → {app}\python\pythonw.exe "{app}\app\launcher.pyw"
@@ -63,12 +63,12 @@
 
 | 內容 | 位置 | 解除安裝時 |
 |---|---|---|
-| 曲庫（mp3、歌詞、分析結果、匯出快取） | `文件\AutoStrum\library`（可在設定頁改） | **預設保留**，詢問是否刪除 |
-| Python 套件環境（torch 等） | `%LOCALAPPDATA%\AutoStrum\env` | 刪除 |
-| 模型 | `%LOCALAPPDATA%\AutoStrum\models`（以 `HF_HOME`、`TORCH_HOME` 指過去，不用使用者全域快取，才刪得乾淨） | 詢問（顯示佔用大小） |
-| 記錄、設定 | `%LOCALAPPDATA%\AutoStrum\logs`、`settings.json` | 刪除 |
+| 曲庫（mp3、歌詞、分析結果、匯出快取） | `文件\KaraStrum\library`（可在設定頁改） | **預設保留**，詢問是否刪除 |
+| Python 套件環境（torch 等） | `%LOCALAPPDATA%\KaraStrum\env` | 刪除 |
+| 模型 | `%LOCALAPPDATA%\KaraStrum\models`（以 `HF_HOME`、`TORCH_HOME` 指過去，不用使用者全域快取，才刪得乾淨） | 詢問（顯示佔用大小） |
+| 記錄、設定 | `%LOCALAPPDATA%\KaraStrum\logs`、`settings.json` | 刪除 |
 
-**啟動器 `launcher.pyw`**：tkinter 小視窗（「AutoStrum 執行中」「開啟 AutoStrum」「結束」「開啟記錄資料夾」），設定環境變數（`PYTHONUTF8`、`HF_HOME`、`TORCH_HOME`、`HF_HUB_DISABLE_SYMLINKS_WARNING`）、挑可用的埠、啟動 `server.py` 子行程、開預設瀏覽器。已在執行就只開瀏覽器（沿用 `already_running`）。只綁 127.0.0.1，不會跳防火牆詢問。
+**啟動器 `launcher.pyw`**：tkinter 小視窗（「KaraStrum 執行中」「開啟 KaraStrum」「結束」「開啟記錄資料夾」），設定環境變數（`PYTHONUTF8`、`HF_HOME`、`TORCH_HOME`、`HF_HUB_DISABLE_SYMLINKS_WARNING`）、挑可用的埠、啟動 `server.py` 子行程、開預設瀏覽器。已在執行就只開瀏覽器（沿用 `already_running`）。只綁 127.0.0.1，不會跳防火牆詢問。
 
 **首次設定（網頁 `setup.html`，沿用 job 進度條與 log 面板）**，分三個可獨立安裝的元件：
 
@@ -88,7 +88,7 @@
 - 簽章：Azure Artifact Signing 個人身分目前只開放美、加（Microsoft Q&A，2026-06）；SignPath Foundation 免費簽章要求專案不含非開源成分，PolyForm NC 多半不符；傳統 OV 憑證每年約數千元台幣起且需硬體權杖。**建議先不簽**，Release 頁附 SHA-256 與「SmartScreen 出現時按『其他資訊 → 仍要執行』」的圖文說明（待決 Q3）。
 - 離線版（選配、後續）：已安裝好的資料夾可重新定位，之後可另做「隨身碟版」；屆時我們會成為 ffmpeg（GPLv3）、NVIDIA DLL、模型的轉散布者，須附完整授權與原始碼取得方式，或改用 LGPL 的 ffmpeg 組建（BtbN lgpl 版不含 libx264，要改用 `h264_mf`）。
 
-**授權整理（推薦方案下我們實際轉散布的東西）**：CPython（PSF-2.0，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等）＋ AutoStrum 自己。`THIRD-PARTY-NOTICES.txt` 由建置腳本產生；應用程式內另有「授權資訊」頁，執行期用 `importlib.metadata` 列出使用者電腦上實際安裝的套件與授權，並固定說明：ffmpeg 執行檔為 GPLv3（來源 gyan.dev，經 imageio-ffmpeg 自 PyPI 取得）、NVIDIA CUDA 執行庫依 NVIDIA EULA、各模型授權。PyInstaller 不使用，故無 bootloader 議題。`docs/licensing.md` 的「本專案不轉散布任何第三方程式碼」要改寫成「安裝包只含 CPython」。
+**授權整理（推薦方案下我們實際轉散布的東西）**：CPython（PSF-2.0，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等）＋ KaraStrum 自己。`THIRD-PARTY-NOTICES.txt` 由建置腳本產生；應用程式內另有「授權資訊」頁，執行期用 `importlib.metadata` 列出使用者電腦上實際安裝的套件與授權，並固定說明：ffmpeg 執行檔為 GPLv3（來源 gyan.dev，經 imageio-ffmpeg 自 PyPI 取得）、NVIDIA CUDA 執行庫依 NVIDIA EULA、各模型授權。PyInstaller 不使用，故無 bootloader 議題。`docs/licensing.md` 的「本專案不轉散布任何第三方程式碼」要改寫成「安裝包只含 CPython」。
 
 ### 1.4 匯出格式研究
 
@@ -163,7 +163,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ AutoStrum   [首頁] [播放器] [歌譜／放映] [匯出]●                                      │ header（sticky）
+│ KaraStrum   [首頁] [播放器] [歌譜／放映] [匯出]●                                      │ header（sticky）
 ├──────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌─ 歌曲 ───────────────────────────────────────────────────────────────────────────┐ │
 │ │ [▼ 主我神（選歌下拉，來自 /api/library）        ]   3:42  已分析 ✓  有歌詞 ✓      │ │
@@ -234,7 +234,7 @@
 | SRT | 影片字幕（行級時間） | 每句延長秒數 | 文字框 |
 | LRC | 音樂播放器歌詞 | 逐字時間開關 | 文字框 |
 | ASS | 卡拉OK字幕（逐字變色） | 無 | 文字框 |
-| timeline.json（收在「進階」摺疊內） | AutoStrum 分析結果 | 無 | 無 |
+| timeline.json（收在「進階」摺疊內） | KaraStrum 分析結果 | 無 | 無 |
 
 調與 Capo 的控制依 (b) 軌結果定名（見第 7 節）；API 參數固定為 `transpose`（相對原調的半音數）、`capo`（0–9）、`chords=shape|actual`，不隨 UI 改名而變。
 
@@ -284,7 +284,7 @@
 | 軌道 | 分支 | 性質 | 內容 | 依賴 |
 |---|---|---|---|---|
 | H1 | `hotfix/pin-beat-this` | hotfix | `requirements.txt` 的 beat-this 釘到 commit SHA | 無 |
-| H2 | `hotfix/wav2vec2-single-weight` | hotfix | 中文對齊模型只下載一種權重檔（省 1.2 GB） | 無；改 `autostrum/align.py` 載入參數 |
+| H2 | `hotfix/wav2vec2-single-weight` | hotfix | 中文對齊模型只下載一種權重檔（省 1.2 GB） | 無；改 `karastrum/align.py` 載入參數 |
 | Core | `feat/export-core` | core，先行 | 匯出框架、路徑模組、和弦放置共用化、`export.html` 完整通用 UI、基本格式、首頁入口、`docs/scope.md` | H1 不必等 |
 | T1 | `feat/export-sheet` | 平行 | 樂譜 HTML／PDF／PNG／ChordPro | Core |
 | T2 | `feat/export-lyrics` | 平行 | OpenLyrics、TXT、PPTX、SRT | Core |
@@ -296,25 +296,25 @@
 
 **Core `feat/export-core`**
 
-- 新增 `autostrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `AUTOSTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
-- 新增 `autostrum/sheet.py`：`place_chords(tl)`（自 `build_mst` 抽出的和弦放置，回傳每行 token 與和弦）、`transpose_chord`／`transpose_key`（JS 版的 Python 移植）、段落分組。
-- 修改 `autostrum/export.py`：`build_mst` 改呼叫 `place_chords`，**輸出必須逐位元組不變**（`player_e2e.py`、`show_e2e.py` 都拿它當標準答案）。
-- 新增 `autostrum/exporters/__init__.py`：格式登錄（自動掃描套件內模組的 `EXPORTERS`，平行軌新增檔案即可，不改共用檔）、參數白名單驗證、檔名產生、快取、歌曲載入。
-- 新增 `autostrum/exporters/basic.py`：`timeline.json`、`.lrc`、`.ass`、`.mst`（含移調／Capo）、MP3 原曲。
-- 修改 `server.py`（集中成三小段，其餘邏輯都在 `autostrum/exporters/`）：`GET /api/export/<slug>`、`GET /api/export/<slug>/<fmt>[/preview]`、`POST /api/export/<slug>/<fmt>` → job、`GET /api/export/result/<job>`、`POST /api/song/<slug>/timeline`（換上修正過的 timeline，原檔備份為 `.timeline.orig.json`）、`POST /api/song/<slug>/title`；`MIME` 加 `.pdf .pptx .srt .zip .mp4 .xml .cho`。
+- 新增 `karastrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `KARASTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
+- 新增 `karastrum/sheet.py`：`place_chords(tl)`（自 `build_mst` 抽出的和弦放置，回傳每行 token 與和弦）、`transpose_chord`／`transpose_key`（JS 版的 Python 移植）、段落分組。
+- 修改 `karastrum/export.py`：`build_mst` 改呼叫 `place_chords`，**輸出必須逐位元組不變**（`player_e2e.py`、`show_e2e.py` 都拿它當標準答案）。
+- 新增 `karastrum/exporters/__init__.py`：格式登錄（自動掃描套件內模組的 `EXPORTERS`，平行軌新增檔案即可，不改共用檔）、參數白名單驗證、檔名產生、快取、歌曲載入。
+- 新增 `karastrum/exporters/basic.py`：`timeline.json`、`.lrc`、`.ass`、`.mst`（含移調／Capo）、MP3 原曲。
+- 修改 `server.py`（集中成三小段，其餘邏輯都在 `karastrum/exporters/`）：`GET /api/export/<slug>`、`GET /api/export/<slug>/<fmt>[/preview]`、`POST /api/export/<slug>/<fmt>` → job、`GET /api/export/result/<job>`、`POST /api/song/<slug>/timeline`（換上修正過的 timeline，原檔備份為 `.timeline.orig.json`）、`POST /api/song/<slug>/title`；`MIME` 加 `.pdf .pptx .srt .zip .mp4 .xml .cho`。
 - 新增 `export.html`（第 2 節全部：通用渲染、五種預覽型別 iframe／文字／音訊／圖片／投影片縮圖、job 進度、打包清單、所有狀態）。
 - 修改 `index.html`：卡片「匯出」按鈕、步驟 5 的匯出按鈕與標題。
 - 修改 `requirements.txt`：加 `python-pptx`（先加，避免 T2 與 T4 同時改這個檔）。
 - 新增 `tests/export_test.py`（純 Python）、`tests/export_e2e.py`（selenium，對真的 `server.py`，做法比照 `home_e2e.py` 用暫存曲庫）。
 - 文件：`docs/api.md`（匯出 API 全部在這裡一次寫完）、新增 `docs/export.md`、新增 `docs/scope.md`、README 加一節、`CHANGELOG.md`。
 
-**T1 `feat/export-sheet`**：新增 `autostrum/exporters/sheet.py`、`autostrum/headless.py`（尋找 Edge／Chrome、以暫存 profile 執行、逾時與錯誤處理）；`tests/export_test.py` 與 `tests/export_e2e.py` 各加自己的區段（每軌在檔內以獨立函式／區段新增，檔尾的註冊清單一軌一行）。
+**T1 `feat/export-sheet`**：新增 `karastrum/exporters/sheet.py`、`karastrum/headless.py`（尋找 Edge／Chrome、以暫存 profile 執行、逾時與錯誤處理）；`tests/export_test.py` 與 `tests/export_e2e.py` 各加自己的區段（每軌在檔內以獨立函式／區段新增，檔尾的註冊清單一軌一行）。
 
-**T2 `feat/export-lyrics`**：新增 `autostrum/exporters/lyrics.py`（OpenLyrics、TXT、SRT）、`autostrum/exporters/pptx.py`；測試各加自己的區段。
+**T2 `feat/export-lyrics`**：新增 `karastrum/exporters/lyrics.py`（OpenLyrics、TXT、SRT）、`karastrum/exporters/pptx.py`；測試各加自己的區段。
 
-**T3 `feat/export-media`**：新增 `autostrum/exporters/media.py`；測試各加自己的區段。
+**T3 `feat/export-media`**：新增 `karastrum/exporters/media.py`；測試各加自己的區段。
 
-**T4 `feat/packaging`**：新增 `packaging/`（`build.ps1`、`autostrum.iss`、`requirements-base.txt`、`requirements-analysis-cpu.txt`、`requirements-analysis-cu126.txt`、`make_notices.py`、`autostrum.ico`、`smoke_test.ps1`）、`launcher.pyw`、`setup.html`、`about.html`（授權資訊）、`autostrum/setup_api.py`、`tools/fetch_models.py`；修改 `server.py`（一小段：`/api/setup/*`、`/api/about`、`/api/quit` 的分派）、`index.html`（頂端「分析元件尚未安裝」橫幅，與 Core 的修改不同區塊）、`.gitignore`（`dist/`、`packaging/_stage/`）；文件 `docs/install.md`（給教會同工的圖文安裝說明，含 SmartScreen）、`docs/packaging.md`（建置與發版）、`docs/licensing.md`（改寫第三方套件一節）、README 安裝一節。
+**T4 `feat/packaging`**：新增 `packaging/`（`build.ps1`、`karastrum.iss`、`requirements-base.txt`、`requirements-analysis-cpu.txt`、`requirements-analysis-cu126.txt`、`make_notices.py`、`karastrum.ico`、`smoke_test.ps1`）、`launcher.pyw`、`setup.html`、`about.html`（授權資訊）、`karastrum/setup_api.py`、`tools/fetch_models.py`；修改 `server.py`（一小段：`/api/setup/*`、`/api/about`、`/api/quit` 的分派）、`index.html`（頂端「分析元件尚未安裝」橫幅，與 Core 的修改不同區塊）、`.gitignore`（`dist/`、`packaging/_stage/`）；文件 `docs/install.md`（給教會同工的圖文安裝說明，含 SmartScreen）、`docs/packaging.md`（建置與發版）、`docs/licensing.md`（改寫第三方套件一節）、README 安裝一節。
 
 **T5 `feat/export-entry`**：修改 `player.html`、`show.html` 的 `<header>` 導覽列各一處；`tests/player_e2e.py`、`tests/show_e2e.py` 各加一項檢查。
 
@@ -358,7 +358,7 @@
 
 ### 4.5 T4 打包
 
-- `packaging/build.ps1` 在乾淨的 checkout 產出 `AutoStrum-Setup-<版本>.exe`，大小 ≤ 80 MB，下載的 Python 套件以 SHA-256 驗證。
+- `packaging/build.ps1` 在乾淨的 checkout 產出 `KaraStrum-Setup-<版本>.exe`，大小 ≤ 80 MB，下載的 Python 套件以 SHA-256 驗證。
 - 靜默安裝到**含中文與空白**的路徑、資料夾也在含中文的使用者設定檔下：啟動器啟動後 `/api/library` 回 200；設定頁能裝完「基本」元件；`/api/about` 列出授權。
 - 在該安裝環境裝「分析（CPU）」與模型後，分析合成測試歌，`evaluate.py` 達到 `docs/testing.md` 的水準（此項下載約 6 GB，發版前人工跑一次，並記錄實際磁碟用量回填文件）。
 - 模型下載中途中斷（人為斷網）後重按，可從中斷處繼續。
@@ -426,9 +426,9 @@ T1–T4 互不相依，可同時進行；T4 的鎖定檔要在 T2（python-pptx�
 
 | 進行中工作 | 會改的檔案 | 與本規劃的交集 | 處理 |
 |---|---|---|---|
-| (a) 刷法自動分析 + 三刷 bug | `autostrum/beats.py`、`analyze.py`、`player.html` 刷法列、可能 `separate.py`、`tests/` | 本規劃**不改** `beats.py`、`analyze.py`、`separate.py`。交集：① `player.html`（T5 只動 `<header>` 一行，與刷法列不同區塊）；② `tests/player_e2e.py`（T5 加一項）；③ timeline 若新增刷法欄位或改 `strum` 的型別，`.mst` 檔頭與樂譜頁首要能容忍（匯出端一律用 `tl.get`，未知欄位忽略）；④ 若 (a) 引入新模型，`tools/fetch_models.py` 與設定頁的大小估計要跟著加；⑤ H2 改 `align.py`，(a) 目前不碰它 | T5 排在 (a) 合併之後；(a) 合併時通知 T4 是否有新模型 |
+| (a) 刷法自動分析 + 三刷 bug | `karastrum/beats.py`、`analyze.py`、`player.html` 刷法列、可能 `separate.py`、`tests/` | 本規劃**不改** `beats.py`、`analyze.py`、`separate.py`。交集：① `player.html`（T5 只動 `<header>` 一行，與刷法列不同區塊）；② `tests/player_e2e.py`（T5 加一項）；③ timeline 若新增刷法欄位或改 `strum` 的型別，`.mst` 檔頭與樂譜頁首要能容忍（匯出端一律用 `tl.get`，未知欄位忽略）；④ 若 (a) 引入新模型，`tools/fetch_models.py` 與設定頁的大小估計要跟著加；⑤ H2 改 `align.py`，(a) 目前不碰它 | T5 排在 (a) 合併之後；(a) 合併時通知 T4 是否有新模型 |
 | (b) 移調／Capo 重設計（待使用者決定） | `player.html`、`show.html` | ① T5 改這兩個檔的導覽列；② 匯出頁「調與 Capo」的用詞與模型要跟 (b) 一致；③ `.mst`／ChordPro 在有 Capo 時寫指型還是實際音（`docs/transpose-capo.md` 的未決問題） | 匯出 API 用中性參數（`transpose`、`capo`、`chords=shape|actual`），不論 (b) 結果如何都不用改；`export.html` 的標籤在 (b) 定案後由 T5 一併對齊。Core 不重用 `show.html` 的程式，所以 (b) 不會擋住 Core 與 T1。若 (b) 採伺服器端變調，T3 可再加「變調後的 MP3」，列為後續 |
-| (c) 安全性修正 | 可能 `server.py` | Core 與 T4 都要在 `server.py` 加路由；新端點本身也是安全審查範圍 | **建議 (c) 先合併，Core 再從新的 `main` 分出**。Core 把邏輯放在 `autostrum/exporters/`，`server.py` 只加分派。請 (c) 一併看兩件事：① `_static` 目前以整個 repo 根目錄為靜態根，`/server.py`、`/requirements.txt`、`/music_answer`、`/PROGRESS.md` 等都讀得到，打包後應改成白名單；② 本規劃新增的端點（headless 瀏覽器只開本機固定網址、設定端點只執行固定指令、`/api/quit` 與所有 POST 檢查 Origin、上傳 timeline 的大小上限）在 Core 與 T4 合併前各做一次安全複查 |
+| (c) 安全性修正 | 可能 `server.py` | Core 與 T4 都要在 `server.py` 加路由；新端點本身也是安全審查範圍 | **建議 (c) 先合併，Core 再從新的 `main` 分出**。Core 把邏輯放在 `karastrum/exporters/`，`server.py` 只加分派。請 (c) 一併看兩件事：① `_static` 目前以整個 repo 根目錄為靜態根，`/server.py`、`/requirements.txt`、`/music_answer`、`/PROGRESS.md` 等都讀得到，打包後應改成白名單；② 本規劃新增的端點（headless 瀏覽器只開本機固定網址、設定端點只執行固定指令、`/api/quit` 與所有 POST 檢查 Origin、上傳 timeline 的大小上限）在 Core 與 T4 合併前各做一次安全複查 |
 
 本規劃內部的衝突點：`server.py`（Core、T4 → T4 在 Core 之後分出，各自的區段分開）；`index.html`（Core 改卡片與步驟 5、T4 加頂端橫幅 → 不同區塊）；`tests/export_*.py`（T1–T3 各加區段 → 以分區與一軌一行的註冊降低衝突）；`requirements.txt`（Core 一次加完）；`CHANGELOG.md`（只由協調者寫）。
 
@@ -441,7 +441,7 @@ T1–T4 互不相依，可同時進行；T4 的鎖定檔要在 T2（python-pptx�
 | Q1 | 打包方式：小安裝包 + 首次啟動下載元件（方案 C），還是完全離線的大安裝包？ | **方案 C**。安裝包約 30–50 MB；之後有需要再另做隨身碟離線版 |
 | Q2 | 沒有 NVIDIA 顯卡的電腦，語音辨識模型預設用 large-v3 還是 medium？ | **CPU 預設 medium**（下載少約 1.5 GB、較快；辨識只用來找句子位置）；有顯卡維持 large-v3 |
 | Q3 | 要不要買程式碼簽章憑證？ | **先不買**，附 SHA-256 與 SmartScreen 圖文說明；若多間教會反映被擋再評估 OV 憑證 |
-| Q4 | 曲庫預設放哪裡？ | **`文件\AutoStrum\library`**，解除安裝預設保留；設定頁可改 |
+| Q4 | 曲庫預設放哪裡？ | **`文件\KaraStrum\library`**，解除安裝預設保留；設定頁可改 |
 | Q5 | MP4 指的是「原影片下載」還是「音樂 + 卡拉OK字幕影片」？ | **先做字幕影片（純色背景，練唱用）**，原影片下載列為同軌第二順位；若使用者認為字幕影片越過「不做放映」的邊界，就只做原影片 |
 | Q6 | 樂譜 PDF／PNG 用系統 Edge／Chrome 在背景產生（零新依賴），可以嗎？ | **可以**，失敗時退回瀏覽器列印。替代方案是加 reportlab（BSD）自己排版，工作量大且要再維護一套版面 |
 | Q7 | PPTX 預設每頁幾行、要不要可含和弦？ | **每頁 2 行、黑底白字、不含和弦**（樂手看 PDF 歌譜）；含和弦版不做 |

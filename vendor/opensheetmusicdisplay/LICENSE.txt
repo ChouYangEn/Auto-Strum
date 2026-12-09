@@ -1,7 +1,7 @@
 opensheetmusicdisplay.min.js (OpenSheetMusicDisplay 3.0.0, the browser build from npm) contains the code
 listed below. Each part keeps its own license; the full texts follow, unmodified (taken from the npm
 packages named). opensheetmusicdisplay.min.js.LICENSE.txt is the bundle's own notice (JSZip), unmodified.
-These files are not covered by AutoStrum's PolyForm Noncommercial license.
+These files are not covered by KaraStrum's PolyForm Noncommercial license.
 
 ==============================================================================
 OpenSheetMusicDisplay 3.0.0

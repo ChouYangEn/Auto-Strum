@@ -4,7 +4,7 @@
 
 從分析時已分離的人聲（`<slug>_work/vocals.wav`）與 timeline 的逐字時間、真實拍點、調、和弦，推出**主旋律**：
 每個字唱哪個音、從哪一格開始、多長。結果是側車檔 `<slug>.melody.json`（**不寫進 timeline**），再由
-`autostrum/score.py` 寫成 MusicXML 主旋律譜（MuseScore 可開、可修改）與 MIDI（tempo map 照真實拍點，可與原曲同步播放）。
+`karastrum/score.py` 寫成 MusicXML 主旋律譜（MuseScore 可開、可修改）與 MIDI（tempo map 照真實拍點，可與原曲同步播放）。
 
 定位是**草稿**：聽得出是這首歌、在 MuseScore 裡花十幾分鐘就能修成可用的譜；不是可直接印發的譜。
 目前是第三輪 M0＋M1（`core/melody`）：追蹤器實測、音符化、寫譜器、命令列。匯出頁的格式、PDF／PNG 渲染（OSMD）、
@@ -22,18 +22,18 @@
 ## 使用方式
 
 ```bash
-python -m autostrum.melody library/<slug>                 # 寫 <slug>.melody.json、<slug>.melody.musicxml、<slug>.melody.mid
-python -m autostrum.melody library/<slug> --no-score      # 只寫 melody.json
-python -m autostrum.melody library/<slug> --out-dir DIR   # .musicxml／.mid 放別處（melody.json 一律在歌曲資料夾）
-python -m autostrum.melody library/<slug> --tracker pyin  # 強制用 pYIN（慢，約每分鐘音訊 10 秒）
-python -m autostrum.melody library/<slug> --tracker fcpe  # 用 FCPE（選用：要另外 pip install torchfcpe，不在 requirements）
-python -m autostrum.melody library/<slug> --cross-check   # 另跑 pYIN，兩者不一致的音降低信心（慢）
-python -m autostrum.melody library/<slug> --force         # 不用 f0 與 melody 快取
+python -m karastrum.melody library/<slug>                 # 寫 <slug>.melody.json、<slug>.melody.musicxml、<slug>.melody.mid
+python -m karastrum.melody library/<slug> --no-score      # 只寫 melody.json
+python -m karastrum.melody library/<slug> --out-dir DIR   # .musicxml／.mid 放別處（melody.json 一律在歌曲資料夾）
+python -m karastrum.melody library/<slug> --tracker pyin  # 強制用 pYIN（慢，約每分鐘音訊 10 秒）
+python -m karastrum.melody library/<slug> --tracker fcpe  # 用 FCPE（選用：要另外 pip install torchfcpe，不在 requirements）
+python -m karastrum.melody library/<slug> --cross-check   # 另跑 pYIN，兩者不一致的音降低信心（慢）
+python -m karastrum.melody library/<slug> --force         # 不用 f0 與 melody 快取
 ```
 
 結束碼：0 成功；2 無法產生（訊息含原因代碼，見下）。
 
-## 流程（`autostrum/melody.py`）
+## 流程（`karastrum/melody.py`）
 
 | 步驟 | 作法 | 參數（模組常數） |
 |---|---|---|
@@ -57,7 +57,7 @@ python -m autostrum.melody library/<slug> --force         # 不用 f0 與 melody
 | 欄位 | 內容 |
 |---|---|
 | `version` | 1 |
-| `generator` | `AutoStrum <版本>` |
+| `generator` | `KaraStrum <版本>` |
 | `tracker` | `{"name": "swiftf0"\|"pyin", "version", "fallback": 沒用 SwiftF0 時 true, "cross_check": "pyin"\|null}` |
 | `input` | `{"key": 快取鍵（sha1）, "vocals": "大小:mtime_ns"}` |
 | `params` | `{"tracker", "cross_check"}`（呼叫時的選項） |
@@ -74,7 +74,7 @@ python -m autostrum.melody library/<slug> --force         # 不用 f0 與 melody
 `key`；拍號；每行的 `uncertain` 與每字的文字、起訖、`uncertain`；刷法格線）＋ f0 快取鍵＋選項。改標題、刷法 pattern、
 段落名稱不會重算；改和弦、改歌詞時間、重新分析會重算。f0 快取 `_work/f0.npz` 的鍵＝追蹤器與版本、範圍、hop、`vocals.wav` 的大小與 mtime。
 
-## 輸出（`autostrum/score.py`，自己寫、無依賴）
+## 輸出（`karastrum/score.py`，自己寫、無依賴）
 
 **MusicXML 4.0 partwise**（`lead_sheet()`）：一個高音譜表（中位音高低於 C4 時用低八度高音譜號 G8vb）、`divisions` = 12。
 一個 timeline 小節一個 measure：弱起小節是 `number="0" implicit="yes"`，不規則小節（例如 2 拍）前後各寫一次拍號；
@@ -247,8 +247,8 @@ FCPE（`torchfcpe` 0.0.4，MIT，權重 `fcpe_c_v001.pt` 43 MB 在 wheel 裡、�
 ## 給 R5（匯出器＋OSMD 渲染）的介面
 
 ```python
-from autostrum import melody, score
-from autostrum.exporters import chord_timeline
+from karastrum import melody, score
+from karastrum.exporters import chord_timeline
 
 mel = melody.ensure_melody(song.dir, log=ctx.log)    # dict（＝melody.json）；第一次跑追蹤，之後讀快取
 tl = chord_timeline(song, opts)                      # 匯出頁的移調套在和弦與 key 上（capo 要關：鋼琴／旋律與 capo 無關）
@@ -276,7 +276,7 @@ assert not score.check_measures(xml, tl)             # 自我檢查（可選）
 
 ## 匯出（M2，`feat/melody-export`）
 
-匯出頁「樂譜」分頁的實驗格式（`autostrum/exporters/score.py`，細節、排版流程與限制見 [export.md](export.md)「五線譜」）：主旋律譜與鋼琴譜的
+匯出頁「樂譜」分頁的實驗格式（`karastrum/exporters/score.py`，細節、排版流程與限制見 [export.md](export.md)「五線譜」）：主旋律譜與鋼琴譜的
 PDF（主列表）與 PNG／HTML（進階；OpenSheetMusicDisplay 在系統 Edge／Chrome 排成 SVG，再組成沒有 script 的靜態頁），進階另有 MusicXML、MIDI。
 選項：難度（鋼琴）、調（`transpose`，旋律與和弦一起移；沒有 Capo）、歌詞、和弦記號、頁尾版權文字。沒有 `_work/vocals.wav` → 「需要重新分析」。
 
