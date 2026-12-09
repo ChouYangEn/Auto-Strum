@@ -58,6 +58,8 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 
 **可覆寫的環境變數**（`karastrum/paths.py`，安裝與解除安裝程式也認得）：`KARASTRUM_LOCAL`（取代 `%LOCALAPPDATA%\KaraStrum`）、`KARASTRUM_DATA`（曲庫在其下的 `library`）、`KARASTRUM_LIBRARY`（曲庫本身）、`KARASTRUM_ASCII_DIR`（取代 `%ProgramData%`）。
 
+**從 AutoStrum（舊名，0.2.x 以前）升級**：每個 `KARASTRUM_<X>` 沒設時讀舊的 `AUTOSTRUM_<X>`；沒有 `…\KaraStrum` 而有舊的 `…\AutoStrum` 資料夾時（文件的曲庫、`%LOCALAPPDATA%` 的 env／模型／設定、`%ProgramData%` 的 torch 模型）照舊使用，不搬移（env 是 venv，裡面是絕對路徑），所以不必重新下載元件或模型。安裝程式 AppId 不變、沿用原安裝資料夾，並刪掉舊名的開始功能表／桌面捷徑；解除安裝也認得舊資料夾名。瀏覽器裡的設定（localStorage 的 `autostrum.*` 鍵）保留原鍵名。
+
 **解除安裝**：先請執行中的 KaraStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\KaraStrum` 只刪 KaraStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`、`selfcheck.json`），而且資料夾名稱必須是 `KaraStrum`；ASCII 的 torch 資料夾只刪符合 `…\KaraStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
 
 ## 啟動器（launcher.pyw）
