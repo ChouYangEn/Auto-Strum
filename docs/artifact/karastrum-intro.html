@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KaraStrum 專案介紹</title>
-<meta name="claude:search" content="KaraStrum 的介紹頁。KaraStrum（strum with karaoke lyrics）是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、七個使用步驟，並說明匯出格式、不做的事與版權。頁首和頁尾有按鈕連到 GitHub 上的完整使用說明與原始碼。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
+<meta name="claude:search" content="KaraStrum 的介紹頁。KaraStrum（strum with karaoke lyrics）是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、五步安裝說明（每個指令可按鈕複製）、七個使用步驟，並說明匯出格式、不做的事與版權。頁首和頁尾有按鈕連到 GitHub 上的完整使用說明與原始碼。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
 <style>
 /* 版面：頂欄 → 左文右圖的 hero（右邊是播放器示意圖）→ 一段一個主題往下讀。
    顏色取自播放器本身：琥珀＝現在唱到／刷到的、藍＝游標、綠＝你改過的和弦。
@@ -258,6 +258,53 @@ details.more summary { cursor: pointer; font-weight: 500; padding: 12px 0; min-h
 details.more ul { margin: 0 0 16px; padding-left: 1.2em; color: var(--muted); font-size: 14.5px; display: grid; gap: 8px; }
 details.more b { color: var(--ink); font-weight: 700; }
 
+/* ---------------------------------------------------------------- 怎麼裝 */
+.setup { list-style: none; margin: 0; padding: 0 24px; counter-reset: i; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.setup > li { counter-increment: i; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; padding-block: 22px 24px; border-top: 1px solid var(--line); }
+.setup > li:first-child { border-top: 0; }
+.setup > li::before {
+  content: counter(i); grid-row: 1; grid-column: 1; display: grid; place-items: center; width: 36px; height: 40px; font-family: var(--mono); font-weight: 700; font-size: 16px;
+  color: var(--accent); background: var(--bg); border: 1px solid var(--line-2); border-top: 3px solid var(--accent); border-radius: 10px;
+}
+.setup > li > * { grid-column: 2; min-width: 0; }
+.setup > li > h3 { grid-row: 1; font-size: 18px; min-height: 40px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.setup p { font-size: 14.5px; color: var(--muted); margin-top: 4px; line-height: 1.7; max-width: 56em; }
+.setup p b { color: var(--ink); }
+.cmd { margin-top: 10px; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cmd + .cmd { margin-top: 8px; }
+.cmd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 6px 5px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.cmd-bar b { color: var(--ink); font-weight: 700; }
+.cmd pre { margin: 0; padding: 10px 14px 12px; font-family: var(--mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd .ln { display: block; position: relative; padding-left: 1.4em; }
+.cmd .ln::before { content: ">"; position: absolute; left: 0; color: var(--faint); }
+.copy {
+  flex: none; min-width: 64px; min-height: 34px; padding: 0 12px; font: 700 12.5px/1 var(--body); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 8px; cursor: pointer;
+}
+.copy:hover { border-color: var(--accent); }
+.copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy:active { transform: translateY(1px); }
+.copy.done { color: var(--ok); border-color: var(--ok); }
+.works { margin-top: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; border: 1px solid var(--ok); background: var(--ok-soft); border-radius: 18px; padding: 20px 24px 22px; }
+.works .ico { width: 26px; height: 26px; color: var(--ok); }
+.works h3 { font-size: 17.5px; }
+.works p { margin-top: 6px; font-size: 14.5px; line-height: 1.75; max-width: 56em; }
+.status-head { margin: 40px 0 16px; }
+.status-head h3 { font-size: 22px; font-weight: 800; }
+.status-head p { margin-top: 4px; font-size: 14.5px; color: var(--muted); }
+.status h4 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; display: flex; align-items: center; gap: 10px; }
+.status .yes h4 { color: var(--ok); }
+.status .todo h4 { color: var(--accent); }
+.btn .down { width: 13px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 600px) {
+  .setup { padding-inline: 18px; }
+  .setup > li { column-gap: 12px; }
+  .setup > li > * { grid-column: 1 / -1; }
+  .setup > li > h3 { grid-column: 2; }
+  .setup > li > p { margin-top: 10px; }
+  .works { padding: 18px 18px 20px; gap: 12px; }
+}
+
 /* ---------------------------------------------------------------- 匯出 */
 .map-box { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; min-width: 0; }
 table.map { width: 100%; border-collapse: collapse; font-size: 14.5px; }
@@ -316,6 +363,7 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
     <a href="#features">功能</a>
     <a href="#how">怎麼運作</a>
     <a href="#strum">刷法</a>
+    <a href="#install">怎麼裝</a>
     <a href="#steps">使用步驟</a>
     <a href="#export">匯出</a>
     <a href="#scope">不做的事</a>
@@ -335,6 +383,7 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
     <div class="cta">
       <a class="btn primary" href="https://github.com/ChouYangEn/KaraStrum#%E4%BD%BF%E7%94%A8" target="_blank" rel="noopener noreferrer">完整使用說明<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg><span class="sr">（另開新分頁）</span></a>
       <a class="btn" href="https://github.com/ChouYangEn/KaraStrum" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<span class="sr">（另開新分頁）</span></a>
+      <a class="btn" href="#install"><svg class="down" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 3v17M4 14l6 6 6-6"/></svg>怎麼裝</a>
     </div>
     <p class="jump">
       <a href="#steps"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 3v17M4 14l6 6 6-6"/></svg>看使用步驟</a>
@@ -463,11 +512,93 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
   </div>
 </section>
 
+<section class="sec" id="install">
+  <div class="head">
+    <p class="eyebrow">怎麼裝</p>
+    <h2>從下載到打開首頁，五步。</h2>
+    <p class="sub">需要 Python 3.10–3.13。不需要另外裝 ffmpeg，也不需要 C 編譯器。指令是 Windows 的寫法，macOS／Linux 不一樣的地方寫在步驟裡。</p>
+  </div>
+  <ol class="setup">
+    <li>
+      <h3>下載專案</h3>
+      <p>用 Git 把專案抓下來，再進到資料夾。之後的指令都在這個資料夾裡執行。</p>
+      <div class="cmd">
+        <div class="cmd-bar"><span>命令列</span><button type="button" class="copy" data-copy="cmd-clone"><span class="copy-t">複製</span><span class="sr">「下載專案」的指令</span></button></div>
+        <pre id="cmd-clone"><span class="ln">git clone https://github.com/<wbr>ChouYangEn/<wbr>KaraStrum.git</span><span class="ln">cd KaraStrum</span></pre>
+      </div>
+    </li>
+    <li>
+      <h3>建立虛擬環境並啟用</h3>
+      <p>macOS／Linux 把第二行換成 <code>source .venv/bin/activate</code>。</p>
+      <div class="cmd">
+        <div class="cmd-bar"><span>命令列</span><button type="button" class="copy" data-copy="cmd-venv"><span class="copy-t">複製</span><span class="sr">「建立虛擬環境」的指令</span></button></div>
+        <pre id="cmd-venv"><span class="ln">python -m venv .venv</span><span class="ln">.venv\Scripts\activate</span></pre>
+      </div>
+    </li>
+    <li>
+      <h3>先裝 PyTorch <span class="tag">二選一</span></h3>
+      <p>照你的電腦選一行執行。有 NVIDIA 顯示卡選第一行，分析比較快；沒有就選第二行。</p>
+      <div class="cmd">
+        <div class="cmd-bar"><b>有 NVIDIA 顯示卡（CUDA 12.6）</b><button type="button" class="copy" data-copy="cmd-torch-gpu"><span class="copy-t">複製</span><span class="sr"> NVIDIA 顯示卡版的 PyTorch 安裝指令</span></button></div>
+        <pre id="cmd-torch-gpu"><span class="ln">pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/<wbr>whl/cu126</span></pre>
+      </div>
+      <div class="cmd">
+        <div class="cmd-bar"><b>只有 CPU</b><button type="button" class="copy" data-copy="cmd-torch-cpu"><span class="copy-t">複製</span><span class="sr"> CPU 版的 PyTorch 安裝指令</span></button></div>
+        <pre id="cmd-torch-cpu"><span class="ln">pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/<wbr>whl/cpu</span></pre>
+      </div>
+    </li>
+    <li>
+      <h3>裝其餘套件</h3>
+      <p>WhisperX、Demucs、beat_this 等分析用的套件，都在這一步裝好。</p>
+      <div class="cmd">
+        <div class="cmd-bar"><span>命令列</span><button type="button" class="copy" data-copy="cmd-req"><span class="copy-t">複製</span><span class="sr">「裝其餘套件」的指令</span></button></div>
+        <pre id="cmd-req"><span class="ln">pip install -r requirements.txt</span></pre>
+      </div>
+    </li>
+    <li>
+      <h3>雙擊 <code>start.bat</code></h3>
+      <p>Windows 在專案資料夾雙擊 <code>start.bat</code>。macOS／Linux 沒有這個檔，在啟用了 <code>.venv</code> 的命令列執行下面這行，一樣會啟動伺服器並打開瀏覽器。</p>
+      <div class="cmd">
+        <div class="cmd-bar"><span>macOS／Linux，或想自己下指令時</span><button type="button" class="copy" data-copy="cmd-run"><span class="copy-t">複製</span><span class="sr">啟動伺服器的指令</span></button></div>
+        <pre id="cmd-run"><span class="ln">python server.py --open</span></pre>
+      </div>
+    </li>
+  </ol>
+  <div class="works">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
+    <div>
+      <h3>看到這樣就是裝好了</h3>
+      <p>黑色的伺服器視窗一直開著，瀏覽器自動打開首頁 <code>http://127.0.0.1:8765/</code>。第一次分析會比較慢，因為要先下載約 4.5 GB 模型；下載過一次，之後可以離線分析。接著照<a href="#steps">使用步驟</a>新增第一首歌。</p>
+    </div>
+  </div>
+  <div class="status-head">
+    <h3>做到哪裡了</h3>
+    <p>改名 KaraStrum 之後，最近一次檢查的結果。</p>
+  </div>
+  <div class="scope status">
+    <div class="yes">
+      <h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>已驗證</h4>
+      <ul>
+        <li><b>單元測試</b>：通過。</li>
+        <li><b>曲庫</b>：本機曲庫的範例歌曲照常載入。</li>
+      </ul>
+    </div>
+    <div class="todo">
+      <h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.7 3.2"/><path d="M12 8v4.5M12 15.9v.1"/></svg>尚未驗證</h4>
+      <ul>
+        <li><b>瀏覽器端到端測試</b>：這次沒有跑，因為檢查的環境沒裝 selenium。</li>
+        <li><b>Windows 安裝包</b>（README 的方法一，不用自己裝 Python）：改名後還沒重新測過。</li>
+      </ul>
+    </div>
+  </div>
+  <p class="sr" role="status" id="copy-status"></p>
+</section>
+
 <section class="sec" id="steps">
   <div class="head">
     <p class="eyebrow">使用步驟</p>
     <h2>從 start.bat 到匯出，七步。</h2>
-    <p class="sub">第一次使用前要先建好 Python 環境，做法在本段最下面。之後每次都從第 1 步開始。</p>
+    <p class="sub">第一次使用前要先建好 Python 環境，做法在上面的<a href="#install">怎麼裝</a>。之後每次都從第 1 步開始。</p>
   </div>
   <ol class="steps">
     <li>
@@ -584,6 +715,7 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
   <div class="cta">
     <a class="btn primary" href="https://github.com/ChouYangEn/KaraStrum#%E4%BD%BF%E7%94%A8" target="_blank" rel="noopener noreferrer">完整使用說明<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg><span class="sr">（另開新分頁）</span></a>
     <a class="btn" href="https://github.com/ChouYangEn/KaraStrum" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<span class="sr">（另開新分頁）</span></a>
+    <a class="btn" href="#install">怎麼裝</a>
   </div>
 </section>
 
@@ -593,5 +725,45 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
 </footer>
 
 </div>
+<script>
+/* 「複製」按鈕：把同一個指令框裡每一行（.ln）用換行接起來寫進剪貼簿。
+   剪貼簿被擋下時改成選取那段文字，讓人自己按 Ctrl+C。 */
+(function () {
+  var status = document.getElementById('copy-status');
+  function say(btn, msg, ok) {
+    var label = btn.querySelector('.copy-t');
+    clearTimeout(btn._t);
+    label.textContent = msg;
+    btn.classList.toggle('done', ok);
+    if (status) status.textContent = msg;
+    btn._t = setTimeout(function () { label.textContent = '複製'; btn.classList.remove('done'); }, 2000);
+  }
+  function selectAll(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-copy]') : null;
+    if (!btn) return;
+    var pre = document.getElementById(btn.getAttribute('data-copy'));
+    if (!pre) return;
+    var text = Array.prototype.map.call(pre.querySelectorAll('.ln'), function (n) { return n.textContent; }).join('\n');
+    function fallback() {
+      selectAll(pre);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      say(btn, ok ? '已複製' : '已選取，請按 Ctrl+C', ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { say(btn, '已複製', true); }, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
 </body>
 </html>
