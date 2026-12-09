@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- 檢查更新：安裝版啟動時在背景向 GitHub Releases 查最新版本（每 24 小時最多一次、5 秒逾時、不擋啟動、離線安靜略過），只送一個 `GET https://api.github.com/repos/ChouYangEn/KaraStrum/releases/latest`（`User-Agent: KaraStrum-update-check`，沒有任何識別或資料）；語意化版本比較，草稿不看、預發行只有自己是預發行版才看。有新版本時首頁出現可關閉的橫幅（記住「不再提醒」的版本，更新的版本出現才再提醒）、設定頁新增「程式更新」區（「檢查更新」按鈕、自動檢查開關，存在 `settings.json` 的 `update_check`，預設開）、啟動器視窗多一列「開啟下載頁」「下載安裝檔」；附 `KaraStrum-Setup-*.exe` 與 `.sha256` 的連結，不會自動下載或安裝。開發版不自動檢查。`karastrum/update.py`、`GET /api/update`、`POST /api/update/check|dismiss|settings`、`tests/update_unit.py`；送出的內容寫在 `docs/security.md`，發版流程 `docs/release.md`
+- 資料遷移框架（adjuster）：每種存檔帶整數格式版本（沒有欄位＝第 1 版，舊資料照常使用），伺服器啟動時（與 `python tools/migrate.py --check|--apply`）把落後的檔案逐版升級：先備份 `<檔名>.bak-v<舊版>`（只留 3 份）、原子寫入、失敗用備份還原並略過（首頁提示）、比程式新的檔案不動且那首歌唯讀（409，提示更新程式）、冪等可中斷、只改表示方式的遷移保留修改時間。第一個遷移：`settings.json`、`meta.json` 補上 `"schema": 2`（其他內容、換行、修改時間不變）；`timeline.json` 本來就有 `"version": 1`，不改寫（改寫會讓匯出快取重做）。**不會重新分析任何一首歌**：分析快取不依賴這些檔，測試在遷移前後比對快取依賴檔的 sha256＋修改時間與匯出指紋。`karastrum/migrate.py`、`tools/migrate.py`、`GET /api/migrations`、`/api/song`／`/api/library` 的 `newer_schema`、`tests/migrate_unit.py`；存檔清單 `docs/migrations.md`，新增遷移的步驟與發版檢查清單在 `CONTRIBUTING.md`
 - 匯出頁「樂譜」分頁新增（實驗）：主旋律譜 PDF 與鋼琴譜 PDF（左手簡易／標準／分解三種難度）；進階：兩者的 PNG／HTML、MusicXML（MuseScore 可開、可修改）、MIDI（速度跟著原曲，可同步播放）。
   旋律從分析時分離的人聲推測，是草稿，不確定的音符灰色。五線譜用 OpenSheetMusicDisplay 3.0.0（BSD-3-Clause，內含 VexFlow MIT，`vendor/opensheetmusicdisplay/`）由系統 Edge／Chrome 在背景排成沒有 script 的靜態頁；
   找不到瀏覽器時改用 MusicXML；沒有分離人聲的舊分析顯示「需要重新分析」。`autostrum/exporters/score.py`、`_score_render.py`、`headless.dump_dom`；排版快取在 `<slug>_export/score/`

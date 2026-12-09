@@ -45,6 +45,9 @@ main{max-width:920px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-temp
 .err:empty{display:none}
 .okmsg{color:var(--ok);font-size:13px;margin-top:8px}
 .okmsg:empty{display:none}
+.updAuto{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.updAuto input{margin-top:4px}
+.updAuto.off{opacity:.55;cursor:default}
 .warnmsg{color:var(--warn);font-size:13px;margin-top:8px}
 .warnmsg:empty{display:none}
 .banner{border:1px solid #6b2f2f;background:#2a1717;color:#ffd0d0;border-radius:var(--r);padding:14px 16px}
@@ -241,6 +244,17 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
     </div>
     <div class="err" id="ytErr"></div>
     <div class="okmsg" id="ytOk"></div>
+  </section>
+
+  <section class="panel" id="updPanel">
+    <h2>程式更新</h2>
+    <p class="lab" style="margin:0 0 10px">目前版本：<b id="updCur">–</b><span id="updLast"></span></p>
+    <label class="updAuto" id="updAutoL"><input type="checkbox" id="updAuto" checked>
+      <span>啟動時自動檢查新版本（每天最多一次；只向 GitHub 查詢最新的版本號，不送出任何其他資料，不會自動下載或安裝）</span></label>
+    <div class="btns" style="margin-top:10px"><button id="updBtn">檢查更新</button></div>
+    <div class="okmsg" id="updOk"></div>
+    <div class="err" id="updErr"></div>
+    <div class="note" id="updNote"></div>
   </section>
 
   <section class="panel">
@@ -508,6 +522,43 @@ for(const b of document.querySelectorAll("[data-open]")) b.onclick = async () =>
   try{ await api("/api/setup/open", {what: b.dataset.open}); }catch(e){ $("#folderErr").textContent = e.message; }
 };
 
+/* ---------------------------------------------------------------- program update (karastrum/update.py) */
+// links only into the project's own GitHub releases (the server checks them too)
+const ghUrl = u => typeof u === "string" && /^https:\/\/github\.com\/ChouYangEn\/KaraStrum\//.test(u) ? u : "";
+const UPD_ERR = {offline:"連不上 GitHub（沒有網路？）", timeout:"GitHub 沒有回應（逾時）",
+                 rate_limited:"GitHub 暫時限制查詢次數，請稍後再試", bad_response:"GitHub 的回應格式不正確"};
+function renderUpd(u, asked){
+  $("#updCur").textContent = u.current;
+  $("#updLast").textContent = u.checked ? `（上次檢查：${u.checked.replace("T", " ")}）` : "";
+  $("#updAuto").checked = !!u.enabled;
+  $("#updAuto").disabled = !u.installed;
+  $("#updAutoL").classList.toggle("off", !u.installed);
+  $("#updNote").textContent = u.installed ? "關掉自動檢查後，KaraStrum 完全不會連線檢查；需要時再按「檢查更新」。"
+    : "開發版不會自動檢查更新（請用 git pull）；按「檢查更新」只查這一次。";
+  $("#updOk").innerHTML = ""; $("#updErr").textContent = "";
+  const a = (href, text) => ghUrl(href) ? `<a href="${esc(ghUrl(href))}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : "";
+  if(u.newer){
+    $("#updOk").innerHTML = `有新版本 <b>${esc(u.latest)}</b>（目前 ${esc(u.current)}）：` + a(u.url, "版本說明與下載頁")
+      + (u.installer ? "　" + a(u.installer.url, "下載 " + u.installer.name) + (u.sha256 ? "（" + a(u.sha256.url, "SHA-256") + "）" : "") : "")
+      + "。下載後執行安裝檔即可更新，曲庫、元件與模型都會保留。";
+  } else if(asked){
+    if(u.status === "error") $("#updErr").textContent = UPD_ERR[u.error] || "檢查失敗";
+    else if(u.status === "none") $("#updOk").textContent = "已經是最新版：GitHub 上還沒有發佈任何版本（release）。";
+    else $("#updOk").textContent = `已經是最新版（${u.current}）。`;
+  }
+}
+$("#updBtn").onclick = async () => {
+  $("#updBtn").disabled = true; $("#updErr").textContent = ""; $("#updOk").textContent = "正在檢查…";
+  try{ renderUpd(await api("/api/update/check", {}), true); }
+  catch(e){ $("#updOk").textContent = ""; $("#updErr").textContent = e.message; }
+  finally{ $("#updBtn").disabled = false; }
+};
+$("#updAuto").onchange = async () => {
+  const want = $("#updAuto").checked;
+  try{ renderUpd(await api("/api/update/settings", {auto: want}), false); }
+  catch(e){ $("#updAuto").checked = !want; $("#updErr").textContent = e.message; }
+};
+
 async function refresh(){
   try{
     const st = await api("/api/setup/status");
@@ -518,7 +569,7 @@ async function refresh(){
 }
 
 if(location.protocol === "file:") serverDown("目前是直接開啟檔案（file://），不是透過伺服器");
-else refresh();
+else { refresh(); api("/api/update").then(u => renderUpd(u, false)).catch(() => {}); }
 </script>
 </body>
 </html>

@@ -32,3 +32,7 @@ python tests/player_e2e.py tests/data/test_song_en.wav tests/out_en/test_song_en
 ```
 
 小節線誤差、歌詞起點、文字 = 輸入都要維持 [testing.md](testing.md) 結果表的水準，`player_e2e.py` 全數通過，才更新 `__version__` / CHANGELOG 並打 tag。
+
+**存檔格式有變時**：照 [CONTRIBUTING.md](../CONTRIBUTING.md#新增資料遷移) 加遷移（`karastrum/migrate.py`）與測試，`tests/migrate_unit.py` 要過。
+
+**發佈到 GitHub**（建置安裝檔、tag、上傳 `KaraStrum-Setup-X.Y.Z.exe` 與 `.sha256`，讓安裝版的「檢查更新」看得到）：見 [release.md](release.md)。

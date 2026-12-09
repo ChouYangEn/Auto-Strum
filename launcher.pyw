@@ -6,7 +6,10 @@
 Starts server.py with the Python environment of the first-run setup (%LOCALAPPDATA%\\KaraStrum\\env,
 created here from the bundled Python when missing) in installed mode, on the first free port from
 8765, bound to 127.0.0.1 only. The window shows the state and has: open KaraStrum, open the song
-library folder, setup / components, update the YouTube downloader (yt-dlp), log folder, quit.
+library folder, setup / components, update the YouTube downloader (yt-dlp), log folder, quit. When the
+server's update check (karastrum/update.py: at most once a day, can be turned off in setup.html) knows a
+newer release, the window shows it with buttons that open the release page / the installer download in the
+browser - nothing is downloaded or installed by the launcher itself.
 Closing the window quits KaraStrum. The server's output (and every analysis error) goes to
 logs\\server.log, which the window's "開啟記錄檔" button opens; pythonw.exe has no console, so the
 launcher's own output, warnings and tracebacks go to logs\\launcher.log instead of nowhere.
@@ -191,6 +194,13 @@ def open_url(url: str):
         log_error("webbrowser: " + traceback.format_exc())
 
 
+def release_link(url) -> str | None:
+    """A link of the update check, only when it points into the project's own GitHub releases."""
+    from karastrum import update
+    ok = isinstance(url, str) and len(url) < 400 and url.startswith(f"https://github.com/{update.REPO}/releases/")
+    return url if ok else None
+
+
 def open_path(p: Path):
     p.mkdir(parents=True, exist_ok=True)
     os.startfile(str(p))  # noqa: S606 - our own folders
@@ -373,6 +383,15 @@ def run_gui(args) -> int:
     b_quit.grid(row=7, column=0, columnspan=2, sticky="we", pady=(10, 0))
     ttk.Label(frm, text="使用期間請保持這個視窗開著（可以縮小）；關閉就會結束 KaraStrum。",
               style="Dim.TLabel", wraplength=330).grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    upd_frame = ttk.Frame(frm)  # shown (row 9) only when a newer KaraStrum release is known
+    upd_var = tk.StringVar(value="")
+    tk.Label(upd_frame, textvariable=upd_var, font=font, fg="#1565c0", anchor="w", justify="left",
+             wraplength=330).grid(row=0, column=0, columnspan=2, sticky="we")
+    b_upd = ttk.Button(upd_frame, text="開啟下載頁")
+    b_upd.grid(row=1, column=0, sticky="we", pady=(4, 0), padx=(0, 4))
+    b_inst = ttk.Button(upd_frame, text="下載安裝檔")
+    upd_frame.columnconfigure(0, weight=1, uniform="u")
+    upd_frame.columnconfigure(1, weight=1, uniform="u")
     frm.columnconfigure(0, weight=1, uniform="c")
     frm.columnconfigure(1, weight=1, uniform="c")
     server_buttons = (b_open, b_setup, b_ytdlp, b_libdir, b_about)
@@ -388,6 +407,30 @@ def run_gui(args) -> int:
     def enable(on: bool):
         for b in server_buttons:
             b.state(["!disabled"] if on else ["disabled"])
+
+    def show_update(j: dict):
+        url = release_link(j.get("url"))
+        if not url:
+            return
+        upd_var.set(f"有新版本 KaraStrum {j.get('latest')}（目前 {__version__}）：下載安裝檔執行即可更新，"
+                    "曲庫、元件與模型都會保留。")
+        b_upd.configure(command=lambda: open_url(url))
+        inst = release_link((j.get("installer") or {}).get("url"))
+        if inst:
+            b_inst.configure(command=lambda: open_url(inst))
+            b_inst.grid(row=1, column=1, sticky="we", pady=(4, 0), padx=(4, 0))
+        upd_frame.grid(row=9, column=0, columnspan=2, sticky="we", pady=(10, 0))
+
+    def poll_update(port: int):
+        # the server checks in the background a moment after it starts (at most once a day); just read it
+        for wait in (1, 10, 25):
+            time.sleep(wait)
+            if not srv.running() or srv.port != port:
+                return
+            st, j, _ = call(port, "GET", "/api/update", timeout=5)
+            if st == 200 and j and j.get("newer"):
+                ui(show_update, j)
+                return
 
     def start(first: bool):
         enable(False)
@@ -407,6 +450,7 @@ def run_gui(args) -> int:
             ui(msg.set, "")
             ui(enable, True)
             ui(b_quit.configure, text="結束 KaraStrum")
+            threading.Thread(target=poll_update, args=(srv.port,), daemon=True).start()
             if first and not args.no_browser:
                 st, j, _ = call(srv.port, "GET", "/api/setup/status", timeout=20)
                 open_url(srv.url + ("" if (st == 200 and j and j.get("ready")) else "setup.html"))

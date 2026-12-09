@@ -276,7 +276,8 @@ check("ASCII local folder: TORCH_HOME stays in models", S.torch_home() == paths.
 os.environ["KARASTRUM_LOCAL"] = saved_local
 os.environ.pop("KARASTRUM_MODE")
 shutil.rmtree(ascii_base, ignore_errors=True)
-check("version compare", S._vkey("0.10.0") > S._vkey("0.9.1") and not S._vkey("0.2.0") > S._vkey("0.2.0"))
+from karastrum import update as U  # noqa: E402 - the version compare moved there (tests/update_unit.py has the table)
+check("version compare", U.newer("0.10.0", "0.9.1") and not U.newer("0.2.0", "0.2.0"))
 try:
     S.folder("../../Windows")
     check("folder: fixed list only", False)

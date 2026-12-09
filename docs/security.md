@@ -34,6 +34,26 @@ Windows 安裝包（[packaging.md](packaging.md)）多了啟動器、首次設�
 | 權限 | 安裝與執行都不需要系統管理員：程式在 `%LOCALAPPDATA%\Programs`，資料在 `%LOCALAPPDATA%\KaraStrum` 與「文件」，除了 Windows 一般的解除安裝登錄（HKCU）不改任何登錄。缺 VC++ 執行階段時只提供微軟官方連結，由使用者自己安裝 |
 | 解除安裝 | 只刪 KaraStrum 自己建立的檔案與資料夾（`KARASTRUM_LOCAL` 指到名稱不是 `KaraStrum` 的資料夾就不動）；曲庫預設保留 |
 
+## 檢查更新
+
+KaraStrum 的處理全部在本機；**唯一一個不是使用者按下去才發生的連線**是安裝版的檢查更新（`karastrum/update.py`，`tests/update_unit.py` 驗證）。它送出的就是這一個請求，沒有別的：
+
+```
+GET https://api.github.com/repos/ChouYangEn/KaraStrum/releases/latest
+User-Agent: KaraStrum-update-check
+Accept: application/vnd.github+json
+```
+
+- 不帶版本號、電腦或使用者的任何識別、曲庫內容、cookie，也沒有任何統計或遙測；GitHub 看得到的只有一般 HTTPS 連線都有的 IP 位址。
+  （使用者自己跑的是預發行版時，路徑改成 `…/releases?per_page=20`，其他相同。）
+- 什麼時候：安裝版啟動伺服器後在背景執行，**每 24 小時最多一次**，5 秒逾時，不擋啟動；離線、逾時、GitHub 限流（403／429）、還沒有 release（404）或回應格式不對都只記在 `update.json`，不顯示錯誤、不重試。
+  開發版（`start.bat`）從不自動檢查。設定頁「檢查更新」按鈕是使用者主動要求，按了才查（關掉自動檢查時也可以用）。
+- 關掉：設定頁的「啟動時自動檢查新版本」（存在 `settings.json` 的 `"update_check": false`），或環境變數 `KARASTRUM_UPDATE_CHECK=0`。關掉後 KaraStrum 不會自己連到任何地方；所有功能離線照常可用。
+- 回應只取 tag、release 名稱與說明、release 頁網址，以及名為 `KaraStrum-Setup-*.exe` 與同名加 `.sha256` 的附件網址；網址必須在 `https://github.com/ChouYangEn/KaraStrum/` 底下（頁面與啟動器顯示前再檢查一次），說明以純文字顯示。
+- **不會自動下載、不會自動安裝**：首頁橫幅、設定頁與啟動器只提供連結，使用者自己下載安裝檔（可用 `.sha256` 核對）並執行；安裝檔用同一個 AppId 就地升級。
+- 結果與「這個版本不再提醒」存在 `%LOCALAPPDATA%\KaraStrum\update.json`（只有上述的版本資訊與時間）。
+- 相關 API（`GET /api/update`、`POST /api/update/check|dismiss|settings`）照設定／關於的規則：只回應同站請求、POST 要同源與 `application/json`。
+
 ## 能不能架成網站？
 
 可以，但要看給誰用：

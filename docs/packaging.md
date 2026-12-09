@@ -50,7 +50,8 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 | `…\KaraStrum\cache\` | `XDG_CACHE_HOME`；安裝時的 pip 快取 `cache\pip\`（中斷後接著下載用，安裝成功就刪） |
 | `…\KaraStrum\logs\` | `launcher.log`、`server.log`（超過 2 MB 改名 `server.prev.log`）、`setup.log` |
 | `…\KaraStrum\run\launcher.json` | 執行中的埠、PID 與結束用的 token（解除安裝與 `launcher.pyw --stop` 用） |
-| `…\KaraStrum\settings.json` | `{"variant": "cpu"\|"cu126", "asr_model": "medium"\|"large-v3", "library": …}` |
+| `…\KaraStrum\settings.json` | `{"schema": 2, "variant": "cpu"\|"cu126", "asr_model": "medium"\|"large-v3", "library": …, "update_check": true\|false}`（`update_check`：啟動時自動檢查新版本，沒有＝開；`schema`：格式版本，見 [migrations.md](migrations.md)；遷移前的備份 `settings.json.bak-v1`） |
+| `…\KaraStrum\update.json` | 檢查更新的上次結果與「不再提醒」的版本（[security.md](security.md#檢查更新)） |
 | `…\KaraStrum\selfcheck.json` | 上一次自我檢查的結果 |
 | `文件\KaraStrum\library\` | 曲庫（用 Windows 的「文件」已知資料夾，搬到 OneDrive 或 D: 也跟著走）；啟動器的「變更曲庫位置…」寫進 `settings.json` |
 
@@ -60,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 
 **從 AutoStrum（舊名，0.2.x 以前）升級**：每個 `KARASTRUM_<X>` 沒設時讀舊的 `AUTOSTRUM_<X>`；沒有 `…\KaraStrum` 而有舊的 `…\AutoStrum` 資料夾時（文件的曲庫、`%LOCALAPPDATA%` 的 env／模型／設定、`%ProgramData%` 的 torch 模型）照舊使用，不搬移（env 是 venv，裡面是絕對路徑），所以不必重新下載元件或模型。安裝程式 AppId 不變、沿用原安裝資料夾，並刪掉舊名的開始功能表／桌面捷徑；解除安裝也認得舊資料夾名。瀏覽器裡的設定（localStorage 的 `autostrum.*` 鍵）保留原鍵名。
 
-**解除安裝**：先請執行中的 KaraStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\KaraStrum` 只刪 KaraStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`、`selfcheck.json`），而且資料夾名稱必須是 `KaraStrum`；ASCII 的 torch 資料夾只刪符合 `…\KaraStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
+**解除安裝**：先請執行中的 KaraStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\KaraStrum` 只刪 KaraStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`（含遷移備份 `settings.json.bak-v*`）、`selfcheck.json`、`update.json`），而且資料夾名稱必須是 `KaraStrum`；ASCII 的 torch 資料夾只刪符合 `…\KaraStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
 
 ## 啟動器（launcher.pyw）
 
@@ -70,6 +71,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 - 同一個資料夾只會有一份（具名 mutex）；再按一次捷徑只會打開瀏覽器。
 - 第一次啟動時元件還沒裝好（`/api/setup/status` 的 `ready` 不是 true）就直接開設定頁，否則開首頁。
 - 按鈕：開啟 KaraStrum、開啟曲庫資料夾、設定與元件、更新 YouTube 下載元件（yt-dlp）、變更曲庫位置、開啟記錄檔（`server.log`）、關於與授權、結束。關閉視窗＝結束 KaraStrum（有下載、分析或安裝在跑時先確認）。伺服器意外停止時視窗會顯示 `server.log` 最後一行錯誤並提供「重新啟動」。
+- 新版本：伺服器啟動後在背景檢查 GitHub Releases（每天最多一次，設定頁可關，[security.md](security.md#檢查更新)）；有新版本時視窗下方多一列說明與「開啟下載頁」「下載安裝檔」兩個按鈕（用預設瀏覽器開，不會自動下載或安裝）。下載的安裝檔直接執行就是就地升級（同一個 AppId），下次啟動時伺服器自動把資料遷移到新格式（[migrations.md](migrations.md)）。發版流程見 [release.md](release.md)。
 - `python.exe launcher.pyw --stop`：照 `run\launcher.json` 請伺服器結束；超時才用 PID 結束，而且只結束執行檔確實是 KaraStrum 自己的 Python 的行程（防 PID 重用）。安裝與解除安裝程式用這個。
 
 ## 首次設定與自我檢查

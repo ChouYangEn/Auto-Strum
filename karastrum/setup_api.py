@@ -45,8 +45,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from . import __version__, paths
@@ -197,14 +195,23 @@ def _fix_home(cfg: Path, home: Path, log=print):
 # ------------------------------------------------------------------ settings / logs
 
 def save_settings(**changes) -> dict:
+    """Change settings.json (atomic; stamped with its schema version, karastrum/migrate.py). A settings.json
+    written by a newer KaraStrum is never rewritten: SetupError with a message for the user."""
+    from . import migrate
     s = paths.load_settings()
+    try:
+        s = migrate.upgrade("settings", s)
+    except migrate.NewerSchema:
+        raise SetupError(migrate.NEWER_SETTINGS_MESSAGE) from None
+    except migrate.MigrationError:
+        pass  # a broken version field: written fresh below
     s.update({k: v for k, v in changes.items() if v is not None})
     p = paths.settings_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, p)
-    return s
+    try:
+        return migrate.write_json("settings", p, s)
+    except migrate.NewerSchema:
+        raise SetupError(migrate.NEWER_SETTINGS_MESSAGE) from None
 
 
 _LOG_LOCK = threading.Lock()
@@ -1085,28 +1092,12 @@ def notices_text() -> str | None:
         return None
 
 
-def _vkey(v: str) -> tuple:
-    return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
-
-
 def check_update(timeout: float = 10) -> dict:
-    """Latest GitHub release (only when the user presses the button; nothing about the user is sent)."""
-    url = f"https://api.github.com/repos/{REPO}/releases/latest"
-    req = urllib.request.Request(url, headers={"User-Agent": "KaraStrum-update-check",
-                                               "Accept": "application/vnd.github+json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.loads(r.read(1 << 20).decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return {"current": __version__, "latest": None, "newer": False, "url": None}
-        raise SetupError("無法連線到 GitHub 檢查更新") from None
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        raise SetupError("無法連線到 GitHub 檢查更新") from None
-    tag = str(d.get("tag_name") or "")[:40]
-    page = d.get("html_url") if isinstance(d.get("html_url"), str) else ""
-    if not page.startswith(f"https://github.com/{REPO}/"):
-        page = f"https://github.com/{REPO}/releases"
-    latest = tag.lstrip("vV")
-    newer = bool(latest) and _vkey(latest) > _vkey(__version__)
-    return {"current": __version__, "latest": latest or None, "newer": newer, "url": page}
+    """POST /api/about/check-update (about.html): the update check of karastrum/update.py, run now.
+    SetupError when GitHub cannot be reached (the page shows it)."""
+    from . import update
+    st = update.check(force=True)
+    if st["status"] == "error":
+        raise SetupError("無法連線到 GitHub 檢查更新")
+    return {"current": st["current"], "latest": st["latest"], "newer": st["newer"],
+            "url": st["url"] if st["latest"] else None, "installer": st["installer"], "sha256": st["sha256"]}

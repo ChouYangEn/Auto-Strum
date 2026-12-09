@@ -23,6 +23,8 @@ Documents are never touched. Checks:
     installer and an analysis install stops at once, before downloading anything
   - about.html: version, license text, models, packages, notices (404 message in a dev copy)
   - index.html: 設定 link, the "components missing" banner in installed mode
+  - update check (no network: KARASTRUM_UPDATE_CHECK=0 and a seeded update.json): the home page banner with the
+    release / installer links, dismissing it sticks; setup.html's 程式更新 section (karastrum/update.py)
   - 390 px / 1280 px without horizontal overflow, no severe console errors (CSP)
 --url mode only browses: index / setup / about (+ player with --song) on the running server.
 """
@@ -229,7 +231,8 @@ def stage(tmp: Path) -> Path:
 def start_server(app: Path, tmp: Path, port: int, gpu: str, token: str, **extra):
     env = dict(os.environ, KARASTRUM_MODE="installed", KARASTRUM_LOCAL=str(tmp / "本機 資料" / "KaraStrum"),
                KARASTRUM_DATA=str(tmp / "文件 資料夾" / "KaraStrum"), KARASTRUM_FAKE_GPU=gpu,
-               KARASTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **extra)
+               KARASTRUM_CONTROL_TOKEN=token, PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
+               KARASTRUM_UPDATE_CHECK="0", **extra)  # never ask GitHub from a test
     for k in ("KARASTRUM_LIBRARY", "AUTOSTRUM_LIBRARY", "AUTOSTRUM_DATA", "AUTOSTRUM_LOCAL", "AUTOSTRUM_MODE", "HF_HOME", "TORCH_HOME", "HF_HUB_CACHE"):
         env.pop(k, None)
     log = open(tmp / f"server-{port}.log", "w", encoding="utf-8")
@@ -326,11 +329,49 @@ def own(port: int):
         for p in ("/launcher.pyw", "/packaging/components.json", "/tools/fetch_models.py", "/karastrum/setup_api.py"):
             check(f"{p} not served", request(port, "GET", p)[0] == 404)
 
+        # ---- update check: a known newer release (seeded; the server never goes online here)
+        rel = "https://github.com/ChouYangEn/KaraStrum/releases"
+        local.mkdir(parents=True, exist_ok=True)
+        (local / "update.json").write_text(json.dumps({"schema": 1, "checked": time.time(), "status": "ok", "error": None, "release": {
+            "latest": "9.9.9", "tag": "v9.9.9", "url": rel + "/tag/v9.9.9", "notes_url": rel + "/tag/v9.9.9", "name": "KaraStrum 9.9.9",
+            "notes": "<img src=x onerror=alert(1)>", "published": None,
+            "installer": {"name": "KaraStrum-Setup-9.9.9.exe", "url": rel + "/download/v9.9.9/KaraStrum-Setup-9.9.9.exe", "size": 1},
+            "sha256": {"name": "KaraStrum-Setup-9.9.9.exe.sha256", "url": rel + "/download/v9.9.9/KaraStrum-Setup-9.9.9.exe.sha256", "size": 1}}}),
+            encoding="utf-8")
+        st, j, _, _ = request(port, "GET", "/api/update")
+        check("update: GET /api/update reads the last check (banner, auto off by KARASTRUM_UPDATE_CHECK=0)",
+              st == 200 and j["banner"] and j["latest"] == "9.9.9" and j["auto"] is False, str(j)[:200])
+
         # ---- browser
         drv = make_driver()
         try:
             drv.get(base + "/index.html")
             check("index: setup banner in installed mode", wait(drv, "return !document.querySelector('#setupBanner').hidden"))
+            check("index: update banner with the new version", wait(drv, "return !document.querySelector('#updBanner').hidden"
+                                                                    " && document.querySelector('#updT').textContent.includes('9.9.9')"))
+            links = drv.execute_script("return [...document.querySelectorAll('#updLinks a')].map(a => [a.href, a.target, a.rel])")
+            check("index: release page + installer + SHA-256 links, new tab, noopener",
+                  [x[0] for x in links] == [rel + "/tag/v9.9.9", rel + "/download/v9.9.9/KaraStrum-Setup-9.9.9.exe",
+                                            rel + "/download/v9.9.9/KaraStrum-Setup-9.9.9.exe.sha256"]
+                  and all(x[1] == "_blank" and "noopener" in x[2] for x in links), str(links))
+            check("index: 390 px no horizontal overflow with the update banner", no_overflow(drv, 390))
+            drv.set_window_size(1280, 1000)
+            drv.execute_script("document.querySelector('#updX').click()")
+            check("index: × hides the banner", wait(drv, "return document.querySelector('#updBanner').hidden"))
+            check("update: dismissed version kept in update.json",
+                  wait(drv, "return true") and json.loads((local / "update.json").read_text("utf-8")).get("dismissed") == "9.9.9")
+            drv.get(base + "/index.html")
+            wait(drv, "return !document.querySelector('#setupBanner').hidden")
+            time.sleep(0.5)
+            check("index: dismissed banner stays away after a reload", drv.execute_script("return document.querySelector('#updBanner').hidden"))
+            drv.get(base + "/setup.html")
+            check("setup: 程式更新 shows the version and the new release",
+                  wait(drv, "return document.querySelector('#updCur').textContent !== '–' && "
+                            "document.querySelector('#updOk').textContent.includes('9.9.9')"))
+            check("setup: installer link in 程式更新", drv.execute_script(
+                "return [...document.querySelectorAll('#updOk a')].some(a => a.href.endsWith('/KaraStrum-Setup-9.9.9.exe'))"))
+            check("setup: auto-check switch usable in the installed version, off (KARASTRUM_UPDATE_CHECK=0)", drv.execute_script(
+                "const c = document.querySelector('#updAuto'); return !c.disabled && !c.checked"))
             check("index: 設定 link", bool(drv.execute_script(
                 "return document.querySelector('header nav a[href=\"setup.html\"]')")))
             drv.get(base + "/setup.html")
@@ -399,6 +440,8 @@ def own(port: int):
             check("setup: 重新檢查 passes again", ok and "自我檢查全部通過" in ok, str(ok))
             check("env created in KARASTRUM_LOCAL", (local / "env" / "pyvenv.cfg").is_file())
             check("settings.json written", json.loads((local / "settings.json").read_text("utf-8"))["asr_model"] == "medium")
+            check("settings.json carries its schema version (karastrum/migrate.py)",
+                  json.loads((local / "settings.json").read_text("utf-8")).get("schema") == 2)
             check("setup.log written", (local / "logs" / "setup.log").is_file())
             drv.get(base + "/about.html")
             check("about: version", wait(drv, "return /\\d+\\.\\d+/.test(document.querySelector('#ver').textContent)"))

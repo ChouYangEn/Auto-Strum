@@ -31,6 +31,7 @@
 分析（階段 A，Python）與播放（階段 B，純前端）分離：分析一次，之後只要 `player.html` + mp3 + `timeline.json`。
 
 全部在本機執行：不呼叫雲端 AI、不需 API key、不產生 token 費用（細節見 [docs/architecture.md](docs/architecture.md)）。
+安裝版唯一會自己連網的是**檢查更新**：每天最多一次向 GitHub 問最新的版本號（`GET https://api.github.com/repos/ChouYangEn/KaraStrum/releases/latest`，只帶 `User-Agent: KaraStrum-update-check`，不送任何資料），不會自動下載或安裝；設定頁可以關掉，關掉或離線時一切照常（見 [docs/security.md](docs/security.md#檢查更新)）。
 
 ---
 
@@ -206,6 +207,8 @@ exact 會因為 Cm7 / E♭、B♭ / B♭sus4 這類「差一個音」的寫法�
 | [docs/api.md](docs/api.md) | `server.py` 的 HTTP API |
 | [docs/security.md](docs/security.md) | 安全設計、能不能架成網站、部署建議 |
 | [docs/packaging.md](docs/packaging.md) | Windows 安裝包：怎麼建置、安裝後的資料夾與記錄檔、首次設定與自我檢查、第三方授權彙整 |
+| [docs/release.md](docs/release.md) | 發佈新版本：版本號、CHANGELOG、建置、tag、GitHub release（安裝版的「檢查更新」看的就是它） |
+| [docs/migrations.md](docs/migrations.md) | 存檔清單與格式版本、資料遷移的規則（備份、原子寫入、失敗還原、不降版、不讓快取失效） |
 | [docs/export.md](docs/export.md) | 匯出架構：格式登錄、如何新增匯出格式 |
 | [docs/scope.md](docs/scope.md) | 產品邊界：做什麼、不做什麼（放映功能不進本專案） |
 | [docs/strum.md](docs/strum.md) | 刷法分析：流程與 timeline 刷法欄位格式、和弦信心 |
