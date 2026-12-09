@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""AutoStrum local server: static files + YouTube download + analysis jobs.
+"""KaraStrum local server: static files + YouTube download + analysis jobs.
 
     python server.py [--port 8765] [--library DIR] [--open] [--timeout 30] [--max-duration 900]
                      [--max-filesize 100] [--max-queue 8] [--max-downloads 2] [--job-ttl 3600]
@@ -8,7 +8,7 @@ Then open http://127.0.0.1:8765/   (home: tutorial + library + per-song workspac
 
 Binds to 127.0.0.1 only. Standard library + yt-dlp / imageio-ffmpeg (imported lazily, only
 when a download is requested). The library folder comes from karastrum/paths.py (development:
-./library; installed: Documents\\AutoStrum\\library; --library / AUTOSTRUM_LIBRARY override it):
+./library; installed: Documents\\KaraStrum\\library; --library / KARASTRUM_LIBRARY override it):
 
     library/<slug>/<slug>.mp3          slug = YouTube video id, or local_<10 hex> for an imported local file
     library/<slug>/meta.json           {"slug","title","url","video_id","duration","uploader","downloaded_at","description",
@@ -62,7 +62,7 @@ API:
     POST /api/setup/update-ytdlp {}        -> {"job"}       POST /api/setup/open {"what"} opens a fixed folder
     POST /api/setup/check {}               -> {"job"}   self-check (tools/selfcheck.py); result in /api/setup/status
     GET  /api/about  (+ /api/about/license, /api/about/notices: text)   POST /api/about/check-update {}
-    POST /api/quit {}  with X-AutoStrum-Control: <token from launcher.pyw> -> the server exits
+    POST /api/quit {}  with X-KaraStrum-Control: <token from launcher.pyw> -> the server exits
 
 Security (a single-user / LAN tool; see docs/api.md):
     - static files are a whitelist: the pages (PAGES) + library/<slug>/<slug>.{mp3,timeline.json,lyrics.txt}
@@ -106,7 +106,7 @@ from karastrum import languages, paths
 from karastrum import setup_api as SETUP  # first-run setup of the installed version (standard library only)
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = paths.library_dir()  # ./library unless installed / AUTOSTRUM_LIBRARY / --library
+LIBRARY = paths.library_dir()  # ./library unless installed / KARASTRUM_LIBRARY / --library
 ANALYZE = ROOT / "analyze.py"
 
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
@@ -1408,7 +1408,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AutoStrum/1"
+    server_version = "KaraStrum/1"
     protocol_version = "HTTP/1.1"
     timeout = LIMITS["timeout"]  # socket timeout: closes idle / half-sent connections (main() sets --timeout)
     _csp = None                  # CSP for the response being sent (page_csp for pages, else CSP_OTHER)
@@ -1707,7 +1707,7 @@ class Handler(BaseHTTPRequestHandler):
             token = CONTROL["token"]
             if not token:
                 raise HttpError(404, "unknown endpoint")
-            if not secrets.compare_digest(self.headers.get("X-AutoStrum-Control") or "", token):
+            if not secrets.compare_digest(self.headers.get("X-KaraStrum-Control") or "", token):
                 raise HttpError(403, "forbidden")
             self._json({"ok": True})
             threading.Thread(target=quit_server, daemon=True).start()
@@ -2052,7 +2052,7 @@ class Server(ThreadingHTTPServer):
 
 
 def already_running(port: int) -> bool:
-    """True if an AutoStrum server answers on this port."""
+    """True if an KaraStrum server answers on this port."""
     import http.client
 
     try:
@@ -2076,14 +2076,14 @@ def _positive(kind):
 
 def main(argv=None):
     global LIBRARY, DOWNLOAD_SEM
-    ap = argparse.ArgumentParser(description="AutoStrum local server (127.0.0.1 only)")
+    ap = argparse.ArgumentParser(description="KaraStrum local server (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--quiet", action="store_true", help="no access log")
     ap.add_argument("--library", default=str(LIBRARY),
-                    help="song library folder (default: ./library; installed: Documents\\AutoStrum\\library; "
-                         "AUTOSTRUM_LIBRARY / AUTOSTRUM_DATA override it, see karastrum/paths.py)")
+                    help="song library folder (default: ./library; installed: Documents\\KaraStrum\\library; "
+                         "KARASTRUM_LIBRARY / KARASTRUM_DATA override it, see karastrum/paths.py)")
     ap.add_argument("--open", action="store_true",
-                    help="open the browser; if AutoStrum already runs on the port, just open it and exit")
+                    help="open the browser; if KaraStrum already runs on the port, just open it and exit")
     ap.add_argument("--timeout", type=_positive(float), default=LIMITS["timeout"],
                     help="seconds before an idle or stalled connection is closed (default %(default)s)")
     ap.add_argument("--max-duration", type=_positive(int), default=LIMITS["max_duration"],
@@ -2110,7 +2110,7 @@ def main(argv=None):
         srv = Server(("127.0.0.1", args.port), Handler)
     except OSError as e:
         if already_running(args.port):
-            print(f"AutoStrum 已經在執行中：{url}", flush=True)
+            print(f"KaraStrum 已經在執行中：{url}", flush=True)
             if args.open:
                 import webbrowser
 
@@ -2120,11 +2120,11 @@ def main(argv=None):
         return 1
     srv.daemon_threads = True
     srv.quiet = args.quiet
-    if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\AutoStrum, its quit token
+    if paths.is_installed():  # started by launcher.pyw: models in %LOCALAPPDATA%\KaraStrum, its quit token
         SETUP.configure_environment()
         CONTROL["token"] = os.environ.pop("KARASTRUM_CONTROL_TOKEN", None) or None
     CONTROL["server"] = srv
-    print(f"AutoStrum server: {url}  (Ctrl+C 結束)", flush=True)
+    print(f"KaraStrum server: {url}  (Ctrl+C 結束)", flush=True)
     print(f"曲庫資料夾：{LIBRARY}", flush=True)
     if args.open:
         import webbrowser

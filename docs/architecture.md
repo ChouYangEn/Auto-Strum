@@ -19,7 +19,7 @@
 - **第一次執行**從 Hugging Face / torch hub / JKU 伺服器下載模型權重（見下方「模型下載」），之後可離線。
 - **YouTube 下載**（`server.py` 透過 yt-dlp）。
 - **匯入本機檔案後找 YouTube 原曲**：用檔案的歌名標籤或檔名做一次 YouTube 搜尋（yt-dlp 的搜尋，只送出搜尋文字，不送出音檔）。離線時跳過，直接用本機檔案分析。
-- **選用的 AcoustID 聲紋辨識**（預設關閉）：設定 `AUTOSTRUM_ACOUSTID_KEY` 並安裝 Chromaprint 的 `fpcalc` 才會啟用，送出的是聲紋（fingerprint），不是音檔。見 [licensing.md](licensing.md#歌曲辨識找-youtube-原曲)。
+- **選用的 AcoustID 聲紋辨識**（預設關閉）：設定 `KARASTRUM_ACOUSTID_KEY` 並安裝 Chromaprint 的 `fpcalc` 才會啟用，送出的是聲紋（fingerprint），不是音檔。見 [licensing.md](licensing.md#歌曲辨識找-youtube-原曲)。
 - `pip install` 安裝套件時。
 
 ## 運作方式
@@ -173,7 +173,7 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
 
 - **自動判斷**（`--lang auto`，工作區語言選單的預設）只看歌詞文字、不用模型：有漢字／假名／韓文就是中／日／韓（和以前一樣）；
   西里爾、希臘、阿拉伯等文字看字母；拉丁字母的語言用常見短字（the／el／le／der…）與特殊字母（ñ、ß、ã…）判斷，判斷不出來就當英文。判斷錯了在工作區選語言即可。
-- **只用寬鬆授權的對齊模型**：WhisperX 對法／德／西／義預設用 torchaudio 的 VoxPopuli 模型（CC BY-NC 4.0，只限非商業），AutoStrum 改用 Apache-2.0 的 `jonatasgrosman/wav2vec2-large-xlsr-53-*`；
+- **只用寬鬆授權的對齊模型**：WhisperX 對法／德／西／義預設用 torchaudio 的 VoxPopuli 模型（CC BY-NC 4.0，只限非商業），KaraStrum 改用 Apache-2.0 的 `jonatasgrosman/wav2vec2-large-xlsr-53-*`；
   找不到寬鬆授權模型的語言（越南語 CC BY-NC、丹麥語 FTSpeech 限制授權、希伯來語與克羅埃西亞語查不到授權、印地語授權資訊矛盾、泰語沒有模型）不提供，`analyze.py` 會在分離人聲之前就停下並說明原因。完整表格見 [licensing.md](licensing.md#語音模型)。
 - **斷詞**：中日韓一個字（韓文一個音節）一個 token；其他文字一個單字一個 token（含越南語聲調字母、希臘文、西里爾文、希伯來文、阿拉伯文）。
   對齊序列只在真正的詞界放 CTC 的詞分隔符號（韓文同一個詞的音節之間不放）；字母不在模型字彙裡時改用它的分解（é → e、한 → ㅎㅏㄴ），不再整個字當萬用字元。
@@ -183,7 +183,7 @@ vocals ───► A4 ⓪ 歌詞整理（--arrange，預設 auto）：faster-wh
 **模型都下載好之後不再連 Hugging Face**：huggingface_hub 每次載入模型都會先向 Hub 確認最新版本（快取裡已經有也一樣），沒有網路時每個檔案要重試到逾時（實測約 25 秒）才改用快取，一次分析多花好幾分鐘。所以 `analyze.py` 與 `tools/prepare_lyrics.py` 有 `--offline auto|on|off`（預設 `auto`）：
 這次要用的模型都已經在快取裡時，在載入任何模型之前就設 `HF_HUB_OFFLINE=1`（記錄一行 `models: every model this run needs is downloaded: offline mode, Hugging Face is not contacted`），直接讀快取、不連 Hugging Face；缺任何一個就照舊（記錄寫缺哪個，例如 `models: htdemucs_6s not downloaded yet: Hugging Face is asked as usual`），讓它照常下載。
 
-- 「這次要用的」＝ htdemucs（`--demucs-model`）、beat_this、Whisper（`--asr-model`；`--no-asr` 不算）、歌詞語言的對齊模型、開刷法分析時的 htdemucs_6s；整理歌詞只用 htdemucs 與 Whisper。判斷用 `tools/fetch_models.py` 的 `needed()`／`missing()`（`present()` 看的是 `HF_HOME`／`TORCH_HOME` 指到的快取：開發版 `~/.cache`，安裝版 `%LOCALAPPDATA%\AutoStrum\models`），切換在 `karastrum/setup_api.py` 的 `hub_offline()`。
+- 「這次要用的」＝ htdemucs（`--demucs-model`）、beat_this、Whisper（`--asr-model`；`--no-asr` 不算）、歌詞語言的對齊模型、開刷法分析時的 htdemucs_6s；整理歌詞只用 htdemucs 與 Whisper。判斷用 `tools/fetch_models.py` 的 `needed()`／`missing()`（`present()` 看的是 `HF_HOME`／`TORCH_HOME` 指到的快取：開發版 `~/.cache`，安裝版 `%LOCALAPPDATA%\KaraStrum\models`），切換在 `karastrum/setup_api.py` 的 `hub_offline()`。
 - 判斷放在 `analyze.py` 裡、不在伺服器：`--lang auto` 的語言要等清理歌詞後才確定（`clean_lyrics` 看歌詞行、不看標題與製作名單），伺服器猜錯語言的話會讓真正要用的對齊模型在離線模式下載不到。伺服器組的指令不帶 `--offline`，命令列直接跑也是同一個判斷。
 - 中、英以外語言的對齊模型不在 `fetch_models.py` 的清單裡：以 `languages.py` 指定的 repo 在快取裡有 `config.json`、`preprocessor_config.json`、`vocab.json` 加一份權重（`pytorch_model.bin` 或 `model.safetensors`）為準；英文用 torch hub 的 `wav2vec2_fairseq_base_ls960_asr_ls960.pth`。不認得的模型名稱（例如別的 Whisper 大小）一律算沒下載。
 - `--offline on` 一律離線（缺模型就立刻失敗，不下載）；`off` 不設；環境裡已經有 `HF_HUB_OFFLINE` 時 `auto` 不動它。只設 `HF_HUB_OFFLINE` 就夠：transformers 的離線判斷取自 huggingface_hub，`TRANSFORMERS_OFFLINE` 不必另設。torch hub 的模型（beat_this、英文對齊、demucs 的 Meta 備份）本來就是檔案在就不連網。

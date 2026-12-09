@@ -1,20 +1,20 @@
-"""Where AutoStrum keeps its files (standard library only).
+"""Where KaraStrum keeps its files (standard library only).
 
 Two modes:
 
 - **development** (default, ``start.bat`` / ``python server.py``): everything stays inside the
   repository, as before - the song library is ``<repo>/library``.
-- **installed** (the installer's launcher sets ``AUTOSTRUM_MODE=installed``): the library goes
-  to ``Documents\\AutoStrum\\library`` (kept when the program is uninstalled); the Python
-  environment, models, logs and settings go to ``%LOCALAPPDATA%\\AutoStrum``.
+- **installed** (the installer's launcher sets ``KARASTRUM_MODE=installed``): the library goes
+  to ``Documents\\KaraStrum\\library`` (kept when the program is uninstalled); the Python
+  environment, models, logs and settings go to ``%LOCALAPPDATA%\\KaraStrum``.
 
 Overrides, strongest first (each one is optional):
 
     server.py --library DIR          (command line, only for that server)
-    AUTOSTRUM_LIBRARY=DIR            the song library folder itself
-    AUTOSTRUM_DATA=DIR               data folder; the library is DIR\\library
-    settings.json {"library": DIR}   installed mode only (%LOCALAPPDATA%\\AutoStrum\\settings.json)
-    AUTOSTRUM_LOCAL=DIR              replaces %LOCALAPPDATA%\\AutoStrum (env, models, logs, settings)
+    KARASTRUM_LIBRARY=DIR            the song library folder itself
+    KARASTRUM_DATA=DIR               data folder; the library is DIR\\library
+    settings.json {"library": DIR}   installed mode only (%LOCALAPPDATA%\\KaraStrum\\settings.json)
+    KARASTRUM_LOCAL=DIR              replaces %LOCALAPPDATA%\\KaraStrum (env, models, logs, settings)
 
 Before the rename (up to 0.2.x) the program was called AutoStrum (legacy name). So that an update
 orphans nothing, every KARASTRUM_<X> variable falls back to the legacy AUTOSTRUM_<X> (getenv()), and a
@@ -46,7 +46,7 @@ ENV_LOCAL = "KARASTRUM_LOCAL"
 
 def getenv(name: str, default: str | None = None) -> str | None:
     """Environment variable KARASTRUM_<X> (``name`` given with or without the prefix), else the legacy
-    AUTOSTRUM_<X> from before the rename; ``default`` when neither is set to a non-blank value."""
+    AUTOSTRUM_<X> (legacy, from before the rename); ``default`` when neither is set to a non-blank value."""
     x = name[len(ENV_PREFIX):] if name.startswith(ENV_PREFIX) else name
     for k in (ENV_PREFIX + x, LEGACY_ENV_PREFIX + x):
         v = os.environ.get(k)
@@ -103,7 +103,8 @@ def documents_dir() -> Path:
 
 
 def local_dir() -> Path:
-    """Per-machine program data: %LOCALAPPDATA%\\AutoStrum (env, models, logs, settings.json)."""
+    """Per-machine program data: %LOCALAPPDATA%\\KaraStrum (env, models, logs, settings.json);
+    the legacy ...\\AutoStrum folder while only that one exists (app_folder())."""
     p = _env_path(ENV_LOCAL)
     if p:
         return p
@@ -143,7 +144,8 @@ def load_settings() -> dict:
 
 
 def data_dir() -> Path:
-    """Folder that holds the library: AUTOSTRUM_DATA, else Documents\\AutoStrum (installed) or the repo (dev)."""
+    """Folder that holds the library: KARASTRUM_DATA, else Documents\\KaraStrum (installed;
+    the legacy Documents\\AutoStrum while only that one exists) or the repo (dev)."""
     p = _env_path(ENV_DATA)
     if p:
         return p

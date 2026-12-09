@@ -19,7 +19,7 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 karastrum/ex
 
 | 檔案 | 內容 |
 |---|---|
-| `karastrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
+| `karastrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\KaraStrum\library`）、`%LOCALAPPDATA%\KaraStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
 | `karastrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則；`with_conf=True` 另帶每個和弦的信心）、和弦信心 `chord_conf`／`CHORD_LOW`、歌詞行與段落 `lyric_blocks` |
 | `karastrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 用 `place_chords` 放和弦、`sheet.mst_header`／`mst_body` 寫成 MuSheefect `.mst` v2（見下方「.mst 格式」） |
 | `karastrum/mst_import.py` | `.mst` 匯入：`parse_mst(text)` → 與 `reference.clean_reference` 相同的逐拍和弦＋歌詞、段落順序、速度、Capo；`clean_reference` 認得 `.mst` 就轉給它 |
@@ -28,7 +28,7 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 karastrum/ex
 | `karastrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
 | `karastrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
 | `karastrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字；有和弦信心的歌另有「標示不確定的和弦」（見下方） |
-| `karastrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML。`dump_dom` 取回頁面跑完 script 後的 DOM（五線譜排版用，見下方「五線譜」） |
+| `karastrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`KARASTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML。`dump_dom` 取回頁面跑完 script 後的 DOM（五線譜排版用，見下方「五線譜」） |
 | `karastrum/exporters/lyrics.py` | `openlyrics`（`with_chords=none\|openlp\|standard`：openlp＝`<chord name/>` 標 0.8，OpenLP 只讀這種；standard＝0.9 的 root/structure/bass；預設不含和弦，FreeShow 不解析和弦）、`srt`（`split=line\|phrase`、`hold`） |
 | `karastrum/exporters/pptx.py` | PowerPoint：16:9、`per_page` 1–4（預設 2）、`font_size`（0＝自動）、`theme=black\|white`、`title_slide`、`labels=none\|corner\|slide`、`blank`、`footer`；微軟正黑體、純靜態 |
 | `karastrum/exporters/_ffmpeg.py` | ffmpeg 執行檔（imageio-ffmpeg）、編碼器偵測（沒有 libx264 改用 h264_mf）、`probe`、`run_ffmpeg`（-progress 進度） |
@@ -167,11 +167,11 @@ ChordPro 與 `.mst` 共用和弦放置，歌詞行相同，只有一點不同：
 ## 快取與檔案位置
 
 - job 格式的結果放在 `<library>/<slug>/<slug>_export/`，檔名含「格式＋選項＋音檔／timeline／歌詞的修改時間＋歌名」的雜湊：任何輸入改變就會重新產生；每首歌保留最新 24 個檔，可整個資料夾刪除。
-- 曲庫位置見 `karastrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
+- 曲庫位置見 `karastrum/paths.py` 開頭的說明（`KARASTRUM_MODE=installed`、`KARASTRUM_LIBRARY`、`KARASTRUM_DATA`、`KARASTRUM_LOCAL`、`server.py --library`）。
 
 ## .mst 格式（與 MuSheefect 雙向交換）
 
-`.mst` 是姊妹專案 MuSheefect 的譜面格式（規格在該專案的 `docs/MST-SPEC.md`）。AutoStrum 寫 **v2**，讀 v1 與 v2。
+`.mst` 是姊妹專案 MuSheefect 的譜面格式（規格在該專案的 `docs/MST-SPEC.md`）。KaraStrum 寫 **v2**，讀 v1 與 v2。
 
 ### 匯出（`build_mst`；`player.html` 的 `buildMst`、`show.html` 的 `sheetMst`／`buildMst` 是逐行移植，e2e 比對逐字相同）
 
@@ -223,7 +223,7 @@ swing: 0.56
 - 反覆與 MuSheefect 播放器（`mst/timeline.py`）同規則：段內 `|: :|`（可跨行，房號 `<1.>`／`<2.>`）、段落 `xN` 只在該段沒有反覆記號時展開、
   `>> 段名 xN` 重播前面的段落；不跟 D.C.／D.S. 跳。
 - `[(G)]` 照彈；`N.C.` → `N`；`Em7(C)`（替代寫法）取 `Em7`。`capo-mode: raise` 時每個和弦與調號加上 capo（段落 `@capo=` 優先），
-  結果一律是實際音高（和 AutoStrum timeline 一樣）。和弦用 AutoStrum 的詞彙與調號拼法（`respell`），沒有 `key:` 時用和弦估調。
+  結果一律是實際音高（和 KaraStrum timeline 一樣）。和弦用 KaraStrum 的詞彙與調號拼法（`respell`），沒有 `key:` 時用和弦估調。
 - `analyze.py` 沒有 `--reference` 參數：要拿 `.mst` 當解答比對，用 `tools/answer_clean.py sheet.mst -o <slug>.reference.json` 再跑
   `tools/compare_reference.py`，或在工作區貼上 `.mst` 內容。
 
@@ -278,7 +278,7 @@ Python：找標記、核對長度與 base64／JSON（瀏覽器的 stderr 和 DOM
   程式碼版本），留最新 16 份；預覽與下載共用，第二次預覽不到 0.1 秒。下載的檔案照一般 job 快取在 `<slug>_export/`，
   `Exporter.version` 是 score.py、melody.py、grid.py、chordutil.py、sheet.py、這兩個模組與 OSMD 檔的雜湊（改程式就重新產生）。
 - **耗時**（本機 Edge，6–7 分鐘的歌）：第一次（含旋律推測）7–10 秒，之後 PDF 約 2–3 秒、PNG 約 3–5 秒；排版本身不到 1 秒。
-- **找不到瀏覽器**（或 `AUTOSTRUM_BROWSER=none`）：格式照列、可選；預覽與標題列寫「這台電腦找不到 Microsoft Edge 或 Google Chrome，無法自動排版五線譜」，
+- **找不到瀏覽器**（或 `KARASTRUM_BROWSER=none`）：格式照列、可選；預覽與標題列寫「這台電腦找不到 Microsoft Edge 或 Google Chrome，無法自動排版五線譜」，
   下載按鈕下方的 `fallback`「改用 MusicXML」連到 `/export.html?slug=…&fmt=musicxml`（帶著調）；按下載時工作以同一句話＋「請按下方『改用 MusicXML』…」結束，
   不是錯誤堆疊。排版失敗（OSMD 讀不了、沒有回傳結果）同樣是一句話。MusicXML、MIDI 不需要瀏覽器。
 - **安全**：`server.py` 的靜態白名單與 CSP 都沒改，`vendor/opensheetmusicdisplay/` 不對外提供（只有匯出工作以 file:// 讀它）；
@@ -318,5 +318,5 @@ python tests/export_sheet_test.py [library]                      # 樂譜：html
 ```
 
 五線譜：`export_test` 的「staff notation」段（合成唱的歌跑真的追蹤器；有 Edge／Chrome 時另測排版、PDF／PNG／HTML，沒有就 SKIP 那部分）、
-`export_e2e` 的 `track_score`（要 `library/test_song/test_song_work/vocals.wav`，否則 SKIP；另開一台 `AUTOSTRUM_BROWSER=none` 的伺服器在埠 +7）、
+`export_e2e` 的 `track_score`（要 `library/test_song/test_song_work/vocals.wav`，否則 SKIP；另開一台 `KARASTRUM_BROWSER=none` 的伺服器在埠 +7）、
 `melody_unit` 檔尾的鋼琴譜段。

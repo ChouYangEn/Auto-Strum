@@ -20,7 +20,7 @@ Where the files go - the same places the libraries look, so nothing has to be co
     torch hub files      TORCH_HOME/hub, else ~/.cache/torch/hub
 Demucs falls back to Meta's server when Hugging Face fails; that copy lands in the torch hub cache
 (checkpoints/<sig>-<hash>.th, "meta_file") and counts as downloaded too (present()).
-The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\AutoStrum\\models
+The installed version points HF_HOME / TORCH_HOME at %LOCALAPPDATA%\\KaraStrum\\models
 (karastrum/setup_api.py), so uninstalling removes them.
 
 Only pytorch_model.bin (+ the small json files) of the Chinese alignment model is fetched: the
@@ -47,7 +47,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-UA = "AutoStrum-fetch-models/1"
+UA = "KaraStrum-fetch-models/1"
 
 # size = bytes on disk when complete (the progress bar's total); sha256 = expected file hash
 # (LFS object id for Hugging Face files). Licenses are shown on about.html.

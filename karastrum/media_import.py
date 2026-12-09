@@ -77,7 +77,7 @@ def parse_ffmetadata(text: str) -> dict:
 
 
 def clean_tags(raw: dict) -> dict:
-    """Keep the tags AutoStrum uses, trimmed; any lyrics tag becomes "lyrics"."""
+    """Keep the tags KaraStrum uses, trimmed; any lyrics tag becomes "lyrics"."""
     tags = {}
     for k in TAG_KEYS:
         v = raw.get(k)

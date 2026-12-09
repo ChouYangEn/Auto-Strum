@@ -2,13 +2,13 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title AutoStrum server
+title KaraStrum server
 if not exist ".venv\Scripts\python.exe" goto :noenv
 
 set PYTHONIOENCODING=utf-8
 set PYTHONUTF8=1
 echo ============================================================
-echo  AutoStrum 本機伺服器
+echo  KaraStrum 本機伺服器
 echo  瀏覽器會自動開啟 http://127.0.0.1:8765/
 echo  這個視窗是伺服器的記錄，使用期間請不要關閉；按 Ctrl+C 結束。
 echo ============================================================

@@ -200,7 +200,7 @@ def _score_header(title: str, part_name: str, subtitle: str | None, rights: str 
     ident = "  <identification>"
     if rights:
         ident += f"<rights>{escape(str(rights))}</rights>"
-    ident += "<encoding><software>AutoStrum</software></encoding></identification>"
+    ident += "<encoding><software>KaraStrum</software></encoding></identification>"
     out = ['<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
            '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" '
            '"http://www.musicxml.org/dtds/partwise.dtd">',
@@ -777,7 +777,7 @@ def midi_file(tl: dict, melody: dict, *, transpose: int = 0, program: int = 0, l
     b = Beats(bars)
     n_pre, pre_s = preroll(tl)
     scale = PPQ // TICKS
-    conductor = [(0, 0, _meta(0x03, str(tl.get("title") or "AutoStrum")[:60].encode("utf-8"))),
+    conductor = [(0, 0, _meta(0x03, str(tl.get("title") or "KaraStrum")[:60].encode("utf-8"))),
                  (0, 1, _meta(0x58, bytes([ts, 2, 24, 8])))]
     for i in range(n_pre):
         conductor.append((i * PPQ, 2, _meta(0x51, _tempo(pre_s))))

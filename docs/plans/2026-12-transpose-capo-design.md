@@ -162,7 +162,7 @@ shapeChord(c) = transposeChord(c, S.transpose - S.capo, shapeKey())
 
 loading 期間「畫面先變、聲音後到」最長容許 8 秒；逾時進 error。若 loading 時正在播放，不暫停。
 
-不支援的判定（任一成立）：沒有 `AudioWorkletNode`、沒有 `WebAssembly`、`!isSecureContext`、`location.protocol === "file:"`（見 5.4，**[待決 Q2]**）。file:// 時說明文字改為：`直接開啟檔案（file://）時無法變調，請透過 AutoStrum 伺服器開啟。`
+不支援的判定（任一成立）：沒有 `AudioWorkletNode`、沒有 `WebAssembly`、`!isSecureContext`、`location.protocol === "file:"`（見 5.4，**[待決 Q2]**）。file:// 時說明文字改為：`直接開啟檔案（file://）時無法變調，請透過 KaraStrum 伺服器開啟。`
 
 ### 1.5 音訊接線 **[實作者]**
 

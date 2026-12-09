@@ -1,4 +1,4 @@
-# AutoStrum - all pip-installable (Python 3.10-3.13).
+# KaraStrum - all pip-installable (Python 3.10-3.13).
 # 1) Install PyTorch first, matching your hardware:
 #    GPU (NVIDIA, CUDA 12.6):
 #      pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126

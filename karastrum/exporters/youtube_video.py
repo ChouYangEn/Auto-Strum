@@ -22,7 +22,7 @@ from . import Exporter, Option
 YT_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 DEFAULT_LIMITS = {"max_duration": 15 * 60, "max_filesize": 100 << 20}  # = server.py LIMITS defaults
 QUALITY = {720: "720p", 1080: "1080p"}
-RIGHTS = "請確認你有使用權（例如自己教會的影片，或已取得授權）；AutoStrum 不提供影片的授權。"
+RIGHTS = "請確認你有使用權（例如自己教會的影片，或已取得授權）；KaraStrum 不提供影片的授權。"
 
 
 # ------------------------------------------------------------------ the server's limits

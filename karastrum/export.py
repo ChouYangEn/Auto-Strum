@@ -67,7 +67,7 @@ def write_timeline(path: Path, tl: dict):
 
 def build_lrc(tl: dict, words: bool = True) -> str:
     """Enhanced LRC (a <mm:ss.xx> stamp before every word); words=False: one stamp per line."""
-    out = [f"[ti:{tl.get('title', '')}]", "[re:AutoStrum]", f"[length:{_lrc_t(tl['duration'])[:5]}]"]
+    out = [f"[ti:{tl.get('title', '')}]", "[re:KaraStrum]", f"[length:{_lrc_t(tl['duration'])[:5]}]"]
     for ln in tl["lyrics"]:
         w = ln["words"]
         if not w:

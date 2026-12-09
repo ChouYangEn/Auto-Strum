@@ -1,4 +1,4 @@
-# AutoStrum 專案介紹（圖文頁）
+# KaraStrum 專案介紹（圖文頁）
 
 `autostrum-intro.html` 是給第一次接觸的人看的圖文介紹：功能、分析流程圖、刷法怎麼對拍點、從 `start.bat` 到匯出的七個使用步驟、匯出格式、做與不做。
 

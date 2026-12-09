@@ -5,14 +5,14 @@ Accepted inputs (auto-detected):
     beat, bar length from the container class "barlength-N".
   * Plain bar text:  "| Bb | Bb | Cm7 F | Bb |"  (one cell per bar; several chords in a cell
     split the bar evenly; "." or "%" repeats the previous chord). Lines / blank lines ignored.
-  * A .mst chord sheet (MuSheefect v1 / v2, AutoStrum's own export): a ``title:`` / ``key:`` /
+  * A .mst chord sheet (MuSheefect v1 / v2, KaraStrum's own export): a ``title:`` / ``key:`` /
     ``mst:`` line or ``[G]字`` chord-lyric lines -> karastrum.mst_import.parse_mst (which also
     returns the lyrics, section order, tempo and capo of the sheet).
 
 Output (JSON-serialisable dict):
   {"source", "beats_per_bar", "key", "beats": [chord per beat], "bars": [[chord per beat], ...],
    "changes": [{"beat", "chord"}]}
-Chords are normalised to AutoStrum's vocabulary (maj/min/7/maj7/m7/sus4/sus2 + slash bass)
+Chords are normalised to KaraStrum's vocabulary (maj/min/7/maj7/m7/sus4/sus2 + slash bass)
 and spelled with flats/sharps according to the estimated key.
 """
 from __future__ import annotations

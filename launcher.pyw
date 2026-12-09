@@ -1,13 +1,13 @@
-"""AutoStrum launcher (installed version): a small control window + the default browser.
+"""KaraStrum launcher (installed version): a small control window + the default browser.
 
     pythonw.exe launcher.pyw [--no-browser] [--hidden]     start (or, if already running, just open the browser)
-    python.exe  launcher.pyw --stop                         stop a running AutoStrum (used by the uninstaller)
+    python.exe  launcher.pyw --stop                         stop a running KaraStrum (used by the uninstaller)
 
-Starts server.py with the Python environment of the first-run setup (%LOCALAPPDATA%\\AutoStrum\\env,
+Starts server.py with the Python environment of the first-run setup (%LOCALAPPDATA%\\KaraStrum\\env,
 created here from the bundled Python when missing) in installed mode, on the first free port from
-8765, bound to 127.0.0.1 only. The window shows the state and has: open AutoStrum, open the song
+8765, bound to 127.0.0.1 only. The window shows the state and has: open KaraStrum, open the song
 library folder, setup / components, update the YouTube downloader (yt-dlp), log folder, quit.
-Closing the window quits AutoStrum. The server's output (and every analysis error) goes to
+Closing the window quits KaraStrum. The server's output (and every analysis error) goes to
 logs\\server.log, which the window's "開啟記錄檔" button opens; pythonw.exe has no console, so the
 launcher's own output, warnings and tracebacks go to logs\\launcher.log instead of nowhere.
 Standard library + tkinter only (runs on the bundled interpreter, before anything is installed).
@@ -84,7 +84,7 @@ def call(port: int, method: str, path: str, body: dict | None = None, token: str
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
         if token:
-            headers["X-AutoStrum-Control"] = token
+            headers["X-KaraStrum-Control"] = token
         c.request(method, path, body=data, headers=headers)
         r = c.getresponse()
         raw = r.read()
@@ -250,7 +250,7 @@ class ServerProc:
         except OSError:
             pass
         out = open(logf, "a", encoding="utf-8")
-        out.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} AutoStrum {__version__}, port {self.port} =====\n")
+        out.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} KaraStrum {__version__}, port {self.port} =====\n")
         out.flush()
         env = dict(os.environ, KARASTRUM_CONTROL_TOKEN=self.token, PYTHONUNBUFFERED="1",
                    PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -295,7 +295,7 @@ class ServerProc:
 
 
 def stop_running(timeout: float = 20) -> int:
-    """--stop: ask a running AutoStrum (run file) to quit; end its processes by PID if it does not."""
+    """--stop: ask a running KaraStrum (run file) to quit; end its processes by PID if it does not."""
     run = read_run()
     if not run:
         return 0
@@ -331,7 +331,7 @@ def run_gui(args) -> int:
         pass
     root = tk.Tk()
     root.report_callback_exception = lambda *exc: log_error("tkinter: " + "".join(traceback.format_exception(*exc)))
-    root.title("AutoStrum")
+    root.title("KaraStrum")
     root.resizable(False, False)
     try:
         root.iconbitmap(str(APP / "packaging" / "karastrum.ico"))
@@ -346,13 +346,13 @@ def run_gui(args) -> int:
 
     frm = ttk.Frame(root, padding=16)
     frm.grid(sticky="nsew")
-    ttk.Label(frm, text="AutoStrum", style="Title.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+    ttk.Label(frm, text="KaraStrum", style="Title.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
     ttk.Label(frm, text=f"版本 {__version__}", style="Dim.TLabel").grid(row=0, column=1, sticky="e")
     state = tk.StringVar(value="● 啟動中…")
     state_lbl = tk.Label(frm, textvariable=state, font=font, fg="#9a6700", anchor="w")
     state_lbl.grid(row=1, column=0, columnspan=2, sticky="we", pady=(4, 10))
 
-    b_open = ttk.Button(frm, text="開啟 AutoStrum", style="Big.TButton", command=lambda: open_url(srv.url))
+    b_open = ttk.Button(frm, text="開啟 KaraStrum", style="Big.TButton", command=lambda: open_url(srv.url))
     b_open.grid(row=2, column=0, columnspan=2, sticky="we")
     b_lib = ttk.Button(frm, text="開啟曲庫資料夾", command=lambda: open_path(paths.library_dir()))
     b_lib.grid(row=3, column=0, sticky="we", pady=(8, 0), padx=(0, 4))
@@ -369,9 +369,9 @@ def run_gui(args) -> int:
     msg = tk.StringVar(value="")
     ttk.Label(frm, textvariable=msg, style="Dim.TLabel", wraplength=330, justify="left").grid(
         row=6, column=0, columnspan=2, sticky="we", pady=(10, 0))
-    b_quit = ttk.Button(frm, text="結束 AutoStrum")
+    b_quit = ttk.Button(frm, text="結束 KaraStrum")
     b_quit.grid(row=7, column=0, columnspan=2, sticky="we", pady=(10, 0))
-    ttk.Label(frm, text="使用期間請保持這個視窗開著（可以縮小）；關閉就會結束 AutoStrum。",
+    ttk.Label(frm, text="使用期間請保持這個視窗開著（可以縮小）；關閉就會結束 KaraStrum。",
               style="Dim.TLabel", wraplength=330).grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
     frm.columnconfigure(0, weight=1, uniform="c")
     frm.columnconfigure(1, weight=1, uniform="c")
@@ -406,7 +406,7 @@ def run_gui(args) -> int:
             ui(set_state, f"● 執行中　{srv.url}", "#1b7f3b")
             ui(msg.set, "")
             ui(enable, True)
-            ui(b_quit.configure, text="結束 AutoStrum")
+            ui(b_quit.configure, text="結束 KaraStrum")
             if first and not args.no_browser:
                 st, j, _ = call(srv.port, "GET", "/api/setup/status", timeout=20)
                 open_url(srv.url + ("" if (st == 200 and j and j.get("ready")) else "setup.html"))
@@ -417,7 +417,7 @@ def run_gui(args) -> int:
         if srv.running():
             st, j, _ = call(srv.port, "GET", "/api/setup/status", timeout=10)
             if st == 200 and j and (j.get("busy") or j.get("job")):
-                if not messagebox.askyesno("AutoStrum", "還有下載、分析或安裝正在進行，結束會中斷它們。確定要結束嗎？",
+                if not messagebox.askyesno("KaraStrum", "還有下載、分析或安裝正在進行，結束會中斷它們。確定要結束嗎？",
                                            parent=root):
                     return
         srv.closing = True
@@ -478,9 +478,9 @@ def run_gui(args) -> int:
                     return
                 st, s, _ = call(srv.port, "GET", "/api/setup/status", timeout=10)
                 if st == 200 and s and not s.get("busy"):
-                    ui(restart, f"已更新 yt-dlp {r.get('before')} → {r.get('after')}，並重新啟動 AutoStrum")
+                    ui(restart, f"已更新 yt-dlp {r.get('before')} → {r.get('after')}，並重新啟動 KaraStrum")
                 else:
-                    ui(msg.set, f"已更新 yt-dlp → {r.get('after')}；目前有工作在進行，下次啟動 AutoStrum 時生效")
+                    ui(msg.set, f"已更新 yt-dlp → {r.get('after')}；目前有工作在進行，下次啟動 KaraStrum 時生效")
             finally:
                 busy["v"] = False
                 ui(lambda: b_ytdlp.state(["!disabled"]))
@@ -489,7 +489,7 @@ def run_gui(args) -> int:
 
     def change_library():
         if paths.getenv(paths.ENV_LIBRARY) or paths.getenv(paths.ENV_DATA):
-            messagebox.showinfo("AutoStrum", "曲庫位置目前由環境變數 AUTOSTRUM_LIBRARY／AUTOSTRUM_DATA 指定，"
+            messagebox.showinfo("KaraStrum", "曲庫位置目前由環境變數 KARASTRUM_LIBRARY／KARASTRUM_DATA 指定，"
                                 "請改那個設定。", parent=root)
             return
         d = filedialog.askdirectory(parent=root, title="選擇曲庫資料夾", initialdir=str(paths.library_dir()),
@@ -503,7 +503,7 @@ def run_gui(args) -> int:
             probe.write_text("ok", encoding="utf-8")
             probe.unlink()
         except OSError:
-            messagebox.showerror("AutoStrum", "無法寫入這個資料夾，請選別的位置。", parent=root)
+            messagebox.showerror("KaraStrum", "無法寫入這個資料夾，請選別的位置。", parent=root)
             return
         SETUP.save_settings(library=str(p))
         restart(f"曲庫改為：{p}（原本的歌曲不會自動搬移）")
@@ -542,8 +542,8 @@ def run_gui(args) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="AutoStrum launcher")
-    ap.add_argument("--stop", action="store_true", help="stop a running AutoStrum and exit")
+    ap = argparse.ArgumentParser(description="KaraStrum launcher")
+    ap.add_argument("--stop", action="store_true", help="stop a running KaraStrum and exit")
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
     ap.add_argument("--hidden", action="store_true", help="no window (tests)")
     args = ap.parse_args(argv)

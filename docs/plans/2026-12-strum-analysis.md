@@ -1,4 +1,4 @@
-# AutoStrum 規劃：三刷 bug 修正 + 刷法自動分析
+# KaraStrum 規劃：三刷 bug 修正 + 刷法自動分析
 
 > 規劃／調查文件（2026-12-02），保留決策脈絡用；實際狀態以 [PROGRESS.md](../../PROGRESS.md) 為準。
 

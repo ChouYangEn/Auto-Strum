@@ -1,8 +1,8 @@
-"""Lyrics languages: which ones AutoStrum aligns, with which model (and its license), and how the language of
+"""Lyrics languages: which ones KaraStrum aligns, with which model (and its license), and how the language of
 a lyrics text is guessed. Standard library only (server.py, lyrics_prep.py and align.py all use it).
 
 Alignment needs a wav2vec2 CTC model per language. WhisperX ships a default for many languages, but some of
-those weights are licensed for non-commercial use only (CC BY-NC) or carry no license at all. AutoStrum's own
+those weights are licensed for non-commercial use only (CC BY-NC) or carry no license at all. KaraStrum's own
 license is non-commercial too, but the author keeps the option of commercial licenses (docs/licensing.md), so
 only models under permissive licenses are used: where WhisperX's default is not, ALIGN_MODELS names a
 permissive replacement, and a language with no permissively licensed model is not offered. The table is the
@@ -46,7 +46,7 @@ ALIGN_MODELS: dict[str, tuple[str, str | None, str]] = {
     "tr": ("Türkçe", "mpoyraz/wav2vec2-xls-r-300m-cv7-turkish", "CC BY 4.0 (attribution)"),
 }
 
-# Languages the text detector can name but AutoStrum does not align (no permissively licensed model checked):
+# Languages the text detector can name but KaraStrum does not align (no permissively licensed model checked):
 # why, for the error message.
 NOT_ALIGNED = {
     "vi": "WhisperX 的越南語對齊模型（nguyenvulebinh/wav2vec2-base-vi-vlsp2020）是 CC BY-NC 4.0，只限非商業使用",
@@ -102,7 +102,7 @@ _VIET = re.compile(r"[ăđơưĂĐƠƯạ-ỹẠ-Ỹ]")
 
 
 def valid(code: str) -> bool:
-    """A language AutoStrum aligns ("auto" is handled by the callers)."""
+    """A language KaraStrum aligns ("auto" is handled by the callers)."""
     return code in ALIGN_MODELS
 
 

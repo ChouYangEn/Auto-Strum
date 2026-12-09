@@ -50,11 +50,11 @@
 | `POST /api/setup/install {"components"[,"variant","asr","english","strum"]}` → `{"job"}` | `components` 是 `base`／`analysis`／`models` 的清單（有 `analysis` 會自動加 `base`）；`variant`：`cpu`／`cu126`（預設依硬體；沒有可用的 NVIDIA 卡選 `cu126` 回 400）；`asr`：`medium`／`large-v3`；`english`：是否加英文對齊模型；`strum`：是否加吉他刷法分析用的 htdemucs_6s（選用，預設 `false`；沒裝時第一次 `/api/analyze` 帶 `strum: true` 會自動下載，`models_ok` 不算它）。其他欄位回 400。只限安裝版（開發版 409）；已有安裝或更新工作在跑 409；磁碟空間不足 507（訊息含需要與剩餘的 GB）。工作 `kind: "setup"`，執行中 `result` 是 `{"step","index","count","total","steps"}`，完成後是 `{"steps":[{"id","label","state"}],"check":{"ok","count","device"},"warnings","ready","base_ready"}`；失敗時 `error` 是給使用者看的訊息（例如缺少 VC++ 執行階段、自我檢查沒通過的項目），`result.steps` 標出哪一步 `error` |
 | `POST /api/setup/check {}` → `{"job"}` | 只跑自我檢查（`tools/selfcheck.py`），開發版也可以；結果寫進 `status` 的 `check`，工作 `result` 是 `{"ready","base_ready","check":{"ok","count"}}`。已有安裝工作在跑 409 |
 | `POST /api/setup/update-ytdlp {}` → `{"job"}` | `pip install -U yt-dlp`（取最新版，不經雜湊鎖定）；`kind: "ytdlp"`，`result` 是 `{"before","after","changed","restart"}`。只限安裝版（409），同時只能有一個安裝工作（409） |
-| `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\AutoStrum`）；其他值 400 → `{"ok":true}` |
+| `POST /api/setup/open {"what"}` | 在檔案總管開固定的資料夾：`library`（目前的曲庫）、`logs`、`models`、`data`（`%LOCALAPPDATA%\KaraStrum`）；其他值 400 → `{"ok":true}` |
 | `GET /api/about` | `version`、`installed`、`python`、`license {"name","notice","url"}`、`repo`、`has_notices`、`packages[]`（目前環境裝的每個套件 `name`／`version`／`license`）、`models[]`（`label`、`license`、`present`、`source`）、`notes[]`（`title`、`text`） |
 | `GET /api/about/license`、`GET /api/about/notices` | `LICENSE.md`、安裝目錄的 `THIRD-PARTY-NOTICES.txt`（`text/plain`）；開發版沒有授權彙整檔，notices 回 404 |
 | `POST /api/about/check-update {}` | 查 GitHub 最新 release → `{"current","latest","newer","url"}`；還沒有 release 時 `latest` 是 `null`；連不上 502 |
-| `POST /api/quit {}` | 啟動器用：要帶 `X-AutoStrum-Control: <token>`（啟動器以環境變數 `AUTOSTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
+| `POST /api/quit {}` | 啟動器用：要帶 `X-KaraStrum-Control: <token>`（啟動器以環境變數 `KARASTRUM_CONTROL_TOKEN` 交給伺服器的隨機值）。沒有或不符 403；伺服器沒有 token（開發版、不是由啟動器啟動）時 404。成功回 `{"ok":true}`，接著用 PID 結束所有工作的子行程與安裝指令，再關閉伺服器 |
 
 安裝工作與 yt-dlp 更新可用 `POST /api/jobs/<id>/cancel` 取消（已下載的部分保留，下次接著下載）。
 

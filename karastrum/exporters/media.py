@@ -83,7 +83,7 @@ def _stems_build(song, opts, ctx):
     out = ctx.temp(".mp3")
     run_ffmpeg(ctx, ["-i", str(src), "-map", "0:a:0", "-vn", *pick_encoder("mp3"), "-b:a", "192k",
                      "-id3v2_version", "3", "-metadata", f"title={song.title[:150]} ({word})",
-                     "-metadata", "comment=AutoStrum", str(out)],
+                     "-metadata", "comment=KaraStrum", str(out)],
                duration=dur, lo=0.05, hi=0.98, timeout=600)
     if not out.is_file() or out.stat().st_size < 1000:
         raise ExportError("MP3 沒有產生出來")
@@ -289,7 +289,7 @@ def _mp4_build(song, opts, ctx):
                      *pick_encoder("h264"), "-pix_fmt", "yuv420p", "-r", str(FPS),
                      *pick_encoder("aac"), "-b:a", "192k", "-ac", "2",
                      "-t", f"{dur:.3f}", "-movflags", "+faststart",
-                     "-metadata", f"title={song.title[:150]}", "-metadata", "comment=AutoStrum", str(out)],
+                     "-metadata", f"title={song.title[:150]}", "-metadata", "comment=KaraStrum", str(out)],
                duration=dur, lo=0.05, hi=0.98, cwd=ass.parent, timeout=300 + 4 * dur)
     if not out.is_file() or out.stat().st_size < 1000:
         raise ExportError("影片沒有產生出來")

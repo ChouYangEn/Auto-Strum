@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn0401/Auto-Strum)
+Required Notice: Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn/KaraStrum)
 
 # PolyForm Noncommercial License 1.0.0
 

@@ -2,7 +2,7 @@
 
 > 回到 [README](../README.md#技術文件)
 
-給不想裝 Python 的使用者（教會同工）用的 `AutoStrum-Setup-<版本>.exe`。安裝檔只含 AutoStrum 本身、`vendor/` 與一份可攜式 CPython 3.11（安裝檔約 16 MB；建置時超過 80 MB 就失敗）；PyTorch、分析套件與模型都在**第一次啟動時**由設定頁（`setup.html`）從原始來源下載。
+給不想裝 Python 的使用者（教會同工）用的 `KaraStrum-Setup-<版本>.exe`。安裝檔只含 KaraStrum 本身、`vendor/` 與一份可攜式 CPython 3.11（安裝檔約 16 MB；建置時超過 80 MB 就失敗）；PyTorch、分析套件與模型都在**第一次啟動時**由設定頁（`setup.html`）從原始來源下載。
 相關程式：`packaging/`（建置）、`launcher.pyw`（啟動器）、`karastrum/setup_api.py`（首次設定）、`tools/fetch_models.py`（模型）、`tools/selfcheck.py`（自我檢查）。API 見 [api.md](api.md#安裝版設定與關於)。
 
 ## 建置安裝檔
@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 4. 用 `ISCC.exe` 編譯 `packaging/karastrum.iss`（先轉成 UTF-8 BOM＋CRLF 的副本；繁中介面訊息檔 `ChineseTraditional.isl` 同樣固定版本與雜湊）。
 5. 寫出 `<安裝檔>.sha256`，檢查大小上限。
 
-**產物**：`packaging\dist\AutoStrum-Setup-<版本>.exe` 與 `.exe.sha256`；中間檔在 `packaging\_build\`。兩者都在 `packaging/.gitignore` 裡。
+**產物**：`packaging\dist\KaraStrum-Setup-<版本>.exe` 與 `.exe.sha256`；中間檔在 `packaging\_build\`。兩者都在 `packaging/.gitignore` 裡。
 
 ## 安裝後的資料夾
 
@@ -44,31 +44,31 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 
 | 位置 | 內容 |
 |---|---|
-| `%LOCALAPPDATA%\Programs\AutoStrum\` | 程式：`python\`（CPython）、`app\`（AutoStrum＋`packaging\` 的 requirements／`components.json`／`licenses.json`＋`vendor\`）、`LICENSE.md`、`THIRD-PARTY-NOTICES.txt`、`unins000.exe`。升級時 `app\`、`python\` 整個換掉 |
-| `%LOCALAPPDATA%\AutoStrum\env\` | 首次設定建的 venv（以內附的 CPython 為基底）；程式資料夾搬家時啟動器會改寫 `pyvenv.cfg` 的 `home` |
-| `…\AutoStrum\models\` | 模型：`huggingface\`（`HF_HOME`）、`torch\`（`TORCH_HOME`，見下） |
-| `…\AutoStrum\cache\` | `XDG_CACHE_HOME`；安裝時的 pip 快取 `cache\pip\`（中斷後接著下載用，安裝成功就刪） |
-| `…\AutoStrum\logs\` | `launcher.log`、`server.log`（超過 2 MB 改名 `server.prev.log`）、`setup.log` |
-| `…\AutoStrum\run\launcher.json` | 執行中的埠、PID 與結束用的 token（解除安裝與 `launcher.pyw --stop` 用） |
-| `…\AutoStrum\settings.json` | `{"variant": "cpu"\|"cu126", "asr_model": "medium"\|"large-v3", "library": …}` |
-| `…\AutoStrum\selfcheck.json` | 上一次自我檢查的結果 |
-| `文件\AutoStrum\library\` | 曲庫（用 Windows 的「文件」已知資料夾，搬到 OneDrive 或 D: 也跟著走）；啟動器的「變更曲庫位置…」寫進 `settings.json` |
+| `%LOCALAPPDATA%\Programs\KaraStrum\` | 程式：`python\`（CPython）、`app\`（KaraStrum＋`packaging\` 的 requirements／`components.json`／`licenses.json`＋`vendor\`）、`LICENSE.md`、`THIRD-PARTY-NOTICES.txt`、`unins000.exe`。升級時 `app\`、`python\` 整個換掉 |
+| `%LOCALAPPDATA%\KaraStrum\env\` | 首次設定建的 venv（以內附的 CPython 為基底）；程式資料夾搬家時啟動器會改寫 `pyvenv.cfg` 的 `home` |
+| `…\KaraStrum\models\` | 模型：`huggingface\`（`HF_HOME`）、`torch\`（`TORCH_HOME`，見下） |
+| `…\KaraStrum\cache\` | `XDG_CACHE_HOME`；安裝時的 pip 快取 `cache\pip\`（中斷後接著下載用，安裝成功就刪） |
+| `…\KaraStrum\logs\` | `launcher.log`、`server.log`（超過 2 MB 改名 `server.prev.log`）、`setup.log` |
+| `…\KaraStrum\run\launcher.json` | 執行中的埠、PID 與結束用的 token（解除安裝與 `launcher.pyw --stop` 用） |
+| `…\KaraStrum\settings.json` | `{"variant": "cpu"\|"cu126", "asr_model": "medium"\|"large-v3", "library": …}` |
+| `…\KaraStrum\selfcheck.json` | 上一次自我檢查的結果 |
+| `文件\KaraStrum\library\` | 曲庫（用 Windows 的「文件」已知資料夾，搬到 OneDrive 或 D: 也跟著走）；啟動器的「變更曲庫位置…」寫進 `settings.json` |
 
-**使用者名稱有中文時**：`torch.jit.load` 把路徑交給 C 執行階段的 `fopen`，非 ASCII 路徑會失敗，所以 torch hub 的檔案（beat_this、英文對齊模型）改放 `%ProgramData%\AutoStrum\<12 碼>\torch`（12 碼是 `%LOCALAPPDATA%\AutoStrum` 路徑的 SHA-1 前 12 碼；`%ProgramData%` 也不是 ASCII 時改用 `%PUBLIC%`）。位置記在 `%LOCALAPPDATA%\AutoStrum\models-location.txt`，之前已下載在 `models\torch` 的檔案會自動搬過去。Hugging Face 模型不受影響，仍在 `models\huggingface`。
+**使用者名稱有中文時**：`torch.jit.load` 把路徑交給 C 執行階段的 `fopen`，非 ASCII 路徑會失敗，所以 torch hub 的檔案（beat_this、英文對齊模型）改放 `%ProgramData%\KaraStrum\<12 碼>\torch`（12 碼是 `%LOCALAPPDATA%\KaraStrum` 路徑的 SHA-1 前 12 碼；`%ProgramData%` 也不是 ASCII 時改用 `%PUBLIC%`）。位置記在 `%LOCALAPPDATA%\KaraStrum\models-location.txt`，之前已下載在 `models\torch` 的檔案會自動搬過去。Hugging Face 模型不受影響，仍在 `models\huggingface`。
 
-**可覆寫的環境變數**（`karastrum/paths.py`，安裝與解除安裝程式也認得）：`AUTOSTRUM_LOCAL`（取代 `%LOCALAPPDATA%\AutoStrum`）、`AUTOSTRUM_DATA`（曲庫在其下的 `library`）、`AUTOSTRUM_LIBRARY`（曲庫本身）、`AUTOSTRUM_ASCII_DIR`（取代 `%ProgramData%`）。
+**可覆寫的環境變數**（`karastrum/paths.py`，安裝與解除安裝程式也認得）：`KARASTRUM_LOCAL`（取代 `%LOCALAPPDATA%\KaraStrum`）、`KARASTRUM_DATA`（曲庫在其下的 `library`）、`KARASTRUM_LIBRARY`（曲庫本身）、`KARASTRUM_ASCII_DIR`（取代 `%ProgramData%`）。
 
-**解除安裝**：先請執行中的 AutoStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\AutoStrum` 只刪 AutoStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`、`selfcheck.json`），而且資料夾名稱必須是 `AutoStrum`；ASCII 的 torch 資料夾只刪符合 `…\AutoStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
+**解除安裝**：先請執行中的 KaraStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\KaraStrum` 只刪 KaraStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`、`selfcheck.json`），而且資料夾名稱必須是 `KaraStrum`；ASCII 的 torch 資料夾只刪符合 `…\KaraStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
 
 ## 啟動器（launcher.pyw）
 
-開始功能表的 **AutoStrum** 以 `pythonw.exe launcher.pyw` 啟動一個小視窗：
+開始功能表的 **KaraStrum** 以 `pythonw.exe launcher.pyw` 啟動一個小視窗：
 
-- 第一次啟動先用內附的 CPython 建 `env`（約 10–30 秒），再用 env 的 Python 以安裝版模式（`AUTOSTRUM_MODE=installed`）執行 `server.py`：只綁 127.0.0.1、從 8765 起找第一個空的埠（8765–8799 都被占用時由系統指定），並給它一組隨機 token（`AUTOSTRUM_CONTROL_TOKEN`，伺服器讀完就從環境變數移除），供 `POST /api/quit` 使用。
+- 第一次啟動先用內附的 CPython 建 `env`（約 10–30 秒），再用 env 的 Python 以安裝版模式（`KARASTRUM_MODE=installed`）執行 `server.py`：只綁 127.0.0.1、從 8765 起找第一個空的埠（8765–8799 都被占用時由系統指定），並給它一組隨機 token（`KARASTRUM_CONTROL_TOKEN`，伺服器讀完就從環境變數移除），供 `POST /api/quit` 使用。
 - 同一個資料夾只會有一份（具名 mutex）；再按一次捷徑只會打開瀏覽器。
 - 第一次啟動時元件還沒裝好（`/api/setup/status` 的 `ready` 不是 true）就直接開設定頁，否則開首頁。
-- 按鈕：開啟 AutoStrum、開啟曲庫資料夾、設定與元件、更新 YouTube 下載元件（yt-dlp）、變更曲庫位置、開啟記錄檔（`server.log`）、關於與授權、結束。關閉視窗＝結束 AutoStrum（有下載、分析或安裝在跑時先確認）。伺服器意外停止時視窗會顯示 `server.log` 最後一行錯誤並提供「重新啟動」。
-- `python.exe launcher.pyw --stop`：照 `run\launcher.json` 請伺服器結束；超時才用 PID 結束，而且只結束執行檔確實是 AutoStrum 自己的 Python 的行程（防 PID 重用）。安裝與解除安裝程式用這個。
+- 按鈕：開啟 KaraStrum、開啟曲庫資料夾、設定與元件、更新 YouTube 下載元件（yt-dlp）、變更曲庫位置、開啟記錄檔（`server.log`）、關於與授權、結束。關閉視窗＝結束 KaraStrum（有下載、分析或安裝在跑時先確認）。伺服器意外停止時視窗會顯示 `server.log` 最後一行錯誤並提供「重新啟動」。
+- `python.exe launcher.pyw --stop`：照 `run\launcher.json` 請伺服器結束；超時才用 PID 結束，而且只結束執行檔確實是 KaraStrum 自己的 Python 的行程（防 PID 重用）。安裝與解除安裝程式用這個。
 
 ## 首次設定與自我檢查
 
@@ -94,7 +94,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 |---|---|
 | VC++ 執行階段 | 載入 `msvcp140.dll`、`msvcp140_1.dll`（只在裝了分析元件時檢查） |
 | 檔案 | `app\vendor\` 的 Signalsmith Stretch、OpenSheetMusicDisplay 都在，sha256 和各自 `VERSION.txt` 列的相同 |
-| import | 逐一 import：yt-dlp、imageio-ffmpeg、python-pptx、Pillow；裝了分析元件時另加 NumPy、SciPy、PyTorch 三件、soundfile、librosa、Demucs、beat_this、CTranslate2、ONNX Runtime、faster-whisper、transformers、WhisperX（含對齊模組）、OpenCC、pypinyin、SwiftF0 與 AutoStrum 的分析、主旋律（`melody`）、樂譜（`score`、`exporters.score`）模組；選用的 torchfcpe 有裝才 import，沒裝列為「略過」，不算失敗 |
+| import | 逐一 import：yt-dlp、imageio-ffmpeg、python-pptx、Pillow；裝了分析元件時另加 NumPy、SciPy、PyTorch 三件、soundfile、librosa、Demucs、beat_this、CTranslate2、ONNX Runtime、faster-whisper、transformers、WhisperX（含對齊模組）、OpenCC、pypinyin、SwiftF0 與 KaraStrum 的分析、主旋律（`melody`）、樂譜（`score`、`exporters.score`）模組；選用的 torchfcpe 有裝才 import，沒裝列為「略過」，不算失敗 |
 | 原生元件 | ffmpeg 能執行；寫讀 wav、用 ffmpeg 轉 mp3 再讀回；PyTorch 能計算；torch／torchaudio／torchvision 是同一種版本（不混 +cpu／+cu126）；有顯示卡時 CUDA 能計算；ONNX Runtime 跑 faster-whisper 內建的 VAD；CTranslate2 能載入；SwiftF0 把 1 秒 220 Hz 正弦波認成 220 Hz（誤差半音以內） |
 | 模型 | 離線（`HF_HUB_OFFLINE=1`）用分析時同一個載入方式載入並跑幾秒合成音訊：htdemucs、beat_this、選定的 Whisper、中文對齊（＋已下載時的英文對齊、htdemucs_6s）；該有卻沒下載的模型算失敗，選用的沒下載就不檢查 |
 
@@ -116,7 +116,7 @@ PyTorch、CTranslate2、ONNX Runtime 等需要 `msvcp140.dll`／`msvcp140_1.dll`
 
 - 缺少：設定頁顯示微軟官方安裝程式連結 <https://aka.ms/vs/17/release/vc_redist.x64.exe>；要裝分析元件時**在下載任何東西之前**就停下並說明。基本元件（YouTube 下載、轉檔）照常可裝。
 - 版本低於 14.40：設定頁標示「較舊」並附同一個連結、安裝記錄也提醒更新，但不擋安裝。
-- 測試用：`AUTOSTRUM_FAKE_VCRT=missing|old` 模擬（`AUTOSTRUM_FAKE_GPU=none` 或 `名稱|驅動版本|顯示記憶體MB` 模擬顯示卡）。
+- 測試用：`KARASTRUM_FAKE_VCRT=missing|old` 模擬（`KARASTRUM_FAKE_GPU=none` 或 `名稱|驅動版本|顯示記憶體MB` 模擬顯示卡）。
 
 ## 會連到哪些網址
 
@@ -128,7 +128,7 @@ PyTorch、CTranslate2、ONNX Runtime 等需要 `msvcp140.dll`／`msvcp140_1.dll`
 | 第一次開「吉他刷法分析」（首次設定沒勾時） | huggingface.co（adefossez/HTDemucs-6s；Hugging Face 失敗時 demucs 會改試 dl.fbaipublicfiles.com） | htdemucs_6s（約 52 MB） |
 | 第一次分析中、英以外的語言 | huggingface.co | 該語言的對齊模型（清單在 `karastrum/languages.py`） |
 | 更新 YouTube 下載元件 | pypi.org | 最新版 yt-dlp |
-| 關於頁「檢查更新」（按了才連） | api.github.com/repos/ChouYangEn0401/Auto-Strum/releases/latest | 最新版本號，不送出任何使用者資料 |
+| 關於頁「檢查更新」（按了才連） | api.github.com/repos/ChouYangEn/KaraStrum/releases/latest | 最新版本號，不送出任何使用者資料 |
 | 平常使用 | YouTube（yt-dlp）、i.ytimg.com（縮圖）；設定了金鑰才用 AcoustID | 下載與找原曲，見 [security.md](security.md) |
 
 **沒有網路也能分析**：模型都下載好之後，分析與整理歌詞完全不連 Hugging Face。huggingface_hub 平常每次載入都會先向 Hub 確認版本，沒有網路時每個檔案要重試約 25 秒才改用快取（教會筆電離線分析一首歌會多好幾分鐘）；`analyze.py`／`tools/prepare_lyrics.py` 的 `--offline auto`（預設，伺服器不另外傳）在這次要用的模型（htdemucs、beat_this、設定的 Whisper、歌詞語言的對齊模型、開刷法時的 htdemucs_6s）都在 `models\` 時設 `HF_HUB_OFFLINE=1` 直接讀快取，缺一個就照舊連線下載（例如第一次開刷法、第一次分析中英以外的語言）。細節見 [architecture.md](architecture.md#模型下載第一次執行自動下載)。
@@ -142,18 +142,18 @@ powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1               
 powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Full -SongMp3 library\test_song\test_song.mp3
 ```
 
-靜默安裝到 `-WorkDir`（預設 `%TEMP%\karastrum-smoke`）下**含中文與空格**的資料夾（程式、`AUTOSTRUM_LOCAL`、`AUTOSTRUM_DATA`、`AUTOSTRUM_ASCII_DIR` 都在裡面，不碰真正的「文件」與 `%LOCALAPPDATA%`，`/NOICONS` 不建捷徑）→ 啟動器（隱藏視窗、不開瀏覽器）→ API 與頁面檢查（含 `/api/quit` 沒有或錯的 token 回 403、跨站安裝回 403）→ 首次設定 → 逐項列出自我檢查 → 用 `tests/setup_e2e.py --url` 在瀏覽器檢查頁面 → `launcher.pyw --stop` → 靜默解除安裝，確認程式資料夾、本機資料、ASCII 模型資料夾、登錄與開始功能表捷徑都清掉、曲庫還在。
+靜默安裝到 `-WorkDir`（預設 `%TEMP%\karastrum-smoke`）下**含中文與空格**的資料夾（程式、`KARASTRUM_LOCAL`、`KARASTRUM_DATA`、`KARASTRUM_ASCII_DIR` 都在裡面，不碰真正的「文件」與 `%LOCALAPPDATA%`，`/NOICONS` 不建捷徑）→ 啟動器（隱藏視窗、不開瀏覽器）→ API 與頁面檢查（含 `/api/quit` 沒有或錯的 token 回 403、跨站安裝回 403）→ 首次設定 → 逐項列出自我檢查 → 用 `tests/setup_e2e.py --url` 在瀏覽器檢查頁面 → `launcher.pyw --stop` → 靜默解除安裝，確認程式資料夾、本機資料、ASCII 模型資料夾、登錄與開始功能表捷徑都清掉、曲庫還在。
 
 | 參數 | 說明 |
 |---|---|
-| `-Installer` | 預設 `packaging\dist` 裡最新的 `AutoStrum-Setup-*.exe` |
+| `-Installer` | 預設 `packaging\dist` 裡最新的 `KaraStrum-Setup-*.exe` |
 | `-Full` | 另裝分析元件與模型（CPU 約 4 GB；不含選用的 htdemucs_6s），跑 `tests/deps_check.py --align zh`、透過 API 分析合成測試歌並確認分析時沒有再下載任何東西、沒用到沒選的 Whisper、用 `tests/evaluate.py` 評分；再開刷法開關分析一次（記錄要有「第一次需要下載吉他分軌模型」、timeline 要有 `strum_analysis`、之後 htdemucs_6s 算已下載，重新檢查會載入它），最後用系統的 Edge／Chrome 匯出主旋律譜 PDF 與 MusicXML |
 | `-SongMp3` | `-Full` 用的測試歌（預設 `library\test_song\test_song.mp3`） |
 | `-RealGpu` | 不假裝沒有顯示卡，改裝設定頁對這台電腦的建議（NVIDIA 約 7 GB） |
 | `-Keep` | 測完不解除安裝 |
 | `-Python` | 跑瀏覽器檢查的 Python（預設 repo 的 `.venv`，需要 selenium＋Chrome） |
 
-這台電腦真的裝了 AutoStrum 時會拒絕執行（安裝與解除安裝用的是同一個 AppId）。結束碼＝失敗項目數，全過印 `ALL PASS`。不需要安裝檔的部分由 `tests/packaging_test.py`、`tests/setup_e2e.py` 涵蓋（見 [testing.md](testing.md)）。
+這台電腦真的裝了 KaraStrum 時會拒絕執行（安裝與解除安裝用的是同一個 AppId）。結束碼＝失敗項目數，全過印 `ALL PASS`。不需要安裝檔的部分由 `tests/packaging_test.py`、`tests/setup_e2e.py` 涵蓋（見 [testing.md](testing.md)）。
 
 ## 已知限制
 

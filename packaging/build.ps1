@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the AutoStrum Windows installer (AutoStrum-Setup-<version>.exe) with Inno Setup.
+  Builds the KaraStrum Windows installer (KaraStrum-Setup-<version>.exe) with Inno Setup.
 
 .DESCRIPTION
   1. Downloads the relocatable CPython 3.11 (python-build-standalone, install_only) and checks its SHA-256.
@@ -177,9 +177,9 @@ $text = [IO.File]::ReadAllText((Join-Path $Pack "karastrum.iss"), [Text.Encoding
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
 # ---- 5. result
-$setup = Join-Path $OutDir "AutoStrum-Setup-$Version.exe"
+$setup = Join-Path $OutDir "KaraStrum-Setup-$Version.exe"
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText("$setup.sha256", "$sha *AutoStrum-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$setup.sha256", "$sha *KaraStrum-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
 $mb = (Get-Item $setup).Length / 1MB
 Write-Host ("installer: {0}  ({1:N1} MB)" -f $setup, $mb) -ForegroundColor Green
 Write-Host "SHA-256:   $sha"

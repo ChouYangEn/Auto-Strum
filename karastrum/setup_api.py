@@ -1,13 +1,13 @@
 """First-run setup of the installed version (setup.html, about.html, launcher.pyw). Standard library only.
 
 The installer ships a relocatable CPython 3.11 + the program; everything heavy is installed here,
-on the user's request, into %LOCALAPPDATA%\\AutoStrum (karastrum/paths.py local_dir()):
+on the user's request, into %LOCALAPPDATA%\\KaraStrum (karastrum/paths.py local_dir()):
 
     env\\             a venv of the bundled Python; the launcher runs server.py with it
     models\\          HF_HOME = models\\huggingface, TORCH_HOME = models\\torch (configure_environment);
                      torch hub files go to an ASCII folder when this path is not ASCII (torch_home())
     cache\\pip\\      pip's download cache during an install (a retry resumes from it; removed when done);
-                     cache\\ is also XDG_CACHE_HOME, so stray library caches stay inside AutoStrum's folder
+                     cache\\ is also XDG_CACHE_HOME, so stray library caches stay inside KaraStrum's folder
     logs\\setup.log   full pip / download output and the self-check's tracebacks
     selfcheck.json   the last self-check (tools/selfcheck.py): every import, ffmpeg, PyTorch, each model
                      loaded and run once; status()["ready"] needs it to pass for the current environment
@@ -24,7 +24,7 @@ generated from requirements.lock.txt by packaging/make_requirements.py when the 
     check     tools/selfcheck.py in the env: the end of every install job (and POST /api/setup/check);
               a failed check fails the job, with the reason of each failed item on setup.html
 
-Only the installed version (AUTOSTRUM_MODE=installed, with packaging/components.json) installs
+Only the installed version (KARASTRUM_MODE=installed, with packaging/components.json) installs
 anything; a development checkout only reports what its own environment has.
 Every command is fixed (no user text reaches a command line); pip runs with --require-hashes,
 --only-binary :all: and --isolated, so only the exact files we tested are installed. The one
@@ -59,7 +59,7 @@ VARIANTS = ("cpu", "cu126")
 ASR_MODELS = ("medium", "large-v3")
 MIN_DRIVER = (528, 33)        # oldest NVIDIA Windows driver that runs CUDA 12.x builds (minor-version compatibility)
 LARGE_V3_VRAM_MB = 7000       # Whisper large-v3 float16 + alignment peaks at ~6 GB
-REPO = "ChouYangEn0401/Auto-Strum"
+REPO = "ChouYangEn/KaraStrum"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # Disk space after installing (measured on Windows 11, 2026-12: CPU env 4.4 GB of which torch 3.0 GB;
@@ -90,7 +90,7 @@ def torch_home() -> Path:
     ONNX VAD) hands the UTF-8 path to the C runtime's fopen, which fails with "Illegal byte sequence"
     for a Chinese user name (Hugging Face models, ctranslate2 and torch.load are fine). So the torch
     hub files (beat_this, the English alignment model) go to an ASCII folder,
-    %ProgramData%\\AutoStrum\\<id>\\torch; the uninstaller finds it through local_dir()\\models-location.txt."""
+    %ProgramData%\\KaraStrum\\<id>\\torch; the uninstaller finds it through local_dir()\\models-location.txt."""
     p = paths.models_dir() / "torch"
     if os.name != "nt" or str(p).isascii():
         return p
@@ -155,7 +155,7 @@ def running_in_env() -> bool:
 
 
 def ensure_env(log=print) -> Path:
-    """Create %LOCALAPPDATA%\\AutoStrum\\env (venv of the bundled Python, with pip) or, when the program
+    """Create %LOCALAPPDATA%\\KaraStrum\\env (venv of the bundled Python, with pip) or, when the program
     moved (pyvenv.cfg 'home' points elsewhere), repoint it. Returns the env's python.exe."""
     env, py, base = paths.env_dir(), env_python(), base_python()
     cfg = env / "pyvenv.cfg"
@@ -367,7 +367,7 @@ def _driver_tuple(s: str) -> tuple:
 
 
 def _nvidia_smi() -> list[dict]:
-    """GPUs reported by nvidia-smi ([] without an NVIDIA driver). AUTOSTRUM_FAKE_GPU=none or
+    """GPUs reported by nvidia-smi ([] without an NVIDIA driver). KARASTRUM_FAKE_GPU=none or
     'NAME|DRIVER|VRAM_MB' replaces the real query (tests, and to check the CPU-only flow)."""
     fake = os.environ.get("KARASTRUM_FAKE_GPU")
     if fake is not None:
@@ -452,7 +452,7 @@ def _file_version(p: Path) -> tuple | None:
 
 
 def vc_runtime() -> dict:
-    """{"ok", "old", "version", "missing", "url"} of the Visual C++ runtime in System32 (AUTOSTRUM_FAKE_VCRT=missing
+    """{"ok", "old", "version", "missing", "url"} of the Visual C++ runtime in System32 (KARASTRUM_FAKE_VCRT=missing
     or old simulates a PC without / with an outdated one)."""
     if os.name != "nt":
         return {"ok": True, "old": False, "version": None, "missing": [], "url": VCRT_URL}
@@ -1039,14 +1039,14 @@ def packages() -> list[dict]:
 NOTES = [
     {"title": "ffmpeg（影音轉檔）",
      "text": "由 imageio-ffmpeg 套件從 PyPI 下載到你的電腦，執行檔來自 gyan.dev 的組建，授權為 GPLv3。"
-             "AutoStrum 以獨立程式（子行程）呼叫它，安裝包本身不含 ffmpeg。"},
+             "KaraStrum 以獨立程式（子行程）呼叫它，安裝包本身不含 ffmpeg。"},
     {"title": "NVIDIA CUDA 執行庫",
      "text": "只有選「NVIDIA 顯示卡版」時，PyTorch 的 cu126 套件會一併下載 NVIDIA CUDA 執行庫，依 NVIDIA 的授權條款使用。"},
     {"title": "模型",
      "text": "模型在第一次設定時從 Hugging Face、PyTorch、JKU 等原始來源下載，依各自的授權使用（下表）；"
              "中、英文以外的歌詞語言，對齊模型在第一次分析該語言時才從 Hugging Face 下載（都是寬鬆授權）。"},
     {"title": "安裝包內容",
-     "text": "安裝包只含 AutoStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT；匯出五線譜用的 "
+     "text": "安裝包只含 KaraStrum 本身（含播放器與歌譜頁音檔變調用的 Signalsmith Stretch，MIT；匯出五線譜用的 "
              "OpenSheetMusicDisplay，BSD-3-Clause，內含 VexFlow 等 MIT 元件；都未修改）與 CPython 3.11"
              "（python-build-standalone 組建，PSF 授權，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等），完整條文見下方"
              "「安裝包第三方授權」。其餘套件都在首次設定時從 PyPI／PyTorch 下載，"
@@ -1061,7 +1061,7 @@ def about() -> dict:
         "version": __version__, "installed": paths.is_installed(),
         "python": sys.version.split()[0],
         "license": {"name": "PolyForm Noncommercial 1.0.0",
-                    "notice": "Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn0401/Auto-Strum)",
+                    "notice": "Copyright 2026 ChouYangEn0401 (https://github.com/ChouYangEn/KaraStrum)",
                     "url": "https://polyformproject.org/licenses/noncommercial/1.0.0"},
         "repo": f"https://github.com/{REPO}",
         "has_notices": notices.is_file(),
@@ -1092,7 +1092,7 @@ def _vkey(v: str) -> tuple:
 def check_update(timeout: float = 10) -> dict:
     """Latest GitHub release (only when the user presses the button; nothing about the user is sent)."""
     url = f"https://api.github.com/repos/{REPO}/releases/latest"
-    req = urllib.request.Request(url, headers={"User-Agent": "AutoStrum-update-check",
+    req = urllib.request.Request(url, headers={"User-Agent": "KaraStrum-update-check",
                                                "Accept": "application/vnd.github+json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

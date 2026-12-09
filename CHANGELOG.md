@@ -3,7 +3,7 @@
 本專案所有值得記錄的變更都寫在這裡。
 
 格式依循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依循 [語意化版本](https://semver.org/lang/zh-TW/)。
-版本號的唯一來源是 `autostrum/__init__.py` 的 `__version__`，每次發版另打 annotated tag `vX.Y.Z`。
+版本號的唯一來源是 `karastrum/__init__.py` 的 `__version__`，每次發版另打 annotated tag `vX.Y.Z`。
 
 ## [Unreleased]
 

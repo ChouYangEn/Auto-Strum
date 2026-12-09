@@ -26,13 +26,13 @@ Windows 安裝包（[packaging.md](packaging.md)）多了啟動器、首次設�
 
 | 項目 | 防護 |
 |---|---|
-| 結束伺服器（`POST /api/quit`） | 需要 `X-AutoStrum-Control` 標頭帶啟動器給的隨機 token（每次啟動不同、以常數時間比對；伺服器讀完就從環境變數移除）；沒有 token 的伺服器（開發版）這個端點不存在。`launcher.pyw --stop` 以 PID 結束行程前，先確認執行檔是 AutoStrum 自己的 Python，避免 PID 被重用時誤殺別的程式 |
+| 結束伺服器（`POST /api/quit`） | 需要 `X-KaraStrum-Control` 標頭帶啟動器給的隨機 token（每次啟動不同、以常數時間比對；伺服器讀完就從環境變數移除）；沒有 token 的伺服器（開發版）這個端點不存在。`launcher.pyw --stop` 以 PID 結束行程前，先確認執行檔是 KaraStrum 自己的 Python，避免 PID 被重用時誤殺別的程式 |
 | 開資料夾（`POST /api/setup/open`） | 只接受 `library`／`logs`／`models`／`data` 四個名稱，對應固定的資料夾；不接受路徑 |
 | 設定／關於的讀取（`GET /api/setup/*`、`/api/about*`） | 只回應同站請求（同匯出 API），不含絕對路徑；授權全文是純文字 |
 | 首次設定下載的套件 | 每個指令都是固定的參數列表（不含使用者輸入、不經 shell）；pip 以 `--isolated --require-hashes --only-binary :all:` 只裝建置時鎖定、SHA-256 相符的 wheel（PyPI，PyTorch 只從 download.pytorch.org）。例外是使用者按「更新 YouTube 下載元件」時取 PyPI 上最新的 yt-dlp |
 | 模型 | 只從固定來源（Hugging Face 的固定 repo、JKU、download.pytorch.org）下載，大檔核對 `tools/fetch_models.py` 裡記錄的 SHA-256；不符就刪掉並失敗、不重試 |
-| 權限 | 安裝與執行都不需要系統管理員：程式在 `%LOCALAPPDATA%\Programs`，資料在 `%LOCALAPPDATA%\AutoStrum` 與「文件」，除了 Windows 一般的解除安裝登錄（HKCU）不改任何登錄。缺 VC++ 執行階段時只提供微軟官方連結，由使用者自己安裝 |
-| 解除安裝 | 只刪 AutoStrum 自己建立的檔案與資料夾（`AUTOSTRUM_LOCAL` 指到名稱不是 `AutoStrum` 的資料夾就不動）；曲庫預設保留 |
+| 權限 | 安裝與執行都不需要系統管理員：程式在 `%LOCALAPPDATA%\Programs`，資料在 `%LOCALAPPDATA%\KaraStrum` 與「文件」，除了 Windows 一般的解除安裝登錄（HKCU）不改任何登錄。缺 VC++ 執行階段時只提供微軟官方連結，由使用者自己安裝 |
+| 解除安裝 | 只刪 KaraStrum 自己建立的檔案與資料夾（`KARASTRUM_LOCAL` 指到名稱不是 `KaraStrum` 的資料夾就不動）；曲庫預設保留 |
 
 ## 能不能架成網站？
 

@@ -1,14 +1,14 @@
-; AutoStrum Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages the files:
+; KaraStrum Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages the files:
 ;   {#StageDir}\python\                  CPython 3.11 (python-build-standalone, unmodified; *.pdb, include\, libs\ removed)
 ;   {#StageDir}\app\                     server.py, analyze.py, launcher.pyw, pages, karastrum\, tools\,
 ;                                        packaging\ (hash-locked requirements, components.json, karastrum.ico), LICENSE.md,
 ;                                        vendor\ (third-party files the pages and the score export load - Signalsmith
 ;                                        Stretch, OpenSheetMusicDisplay - unmodified, with their LICENSE.txt)
 ;   {#StageDir}\LICENSE.md, THIRD-PARTY-NOTICES.txt
-; Per-user install without administrator rights ({localappdata}\Programs\AutoStrum by default).
-; Uninstalling removes the program and %LOCALAPPDATA%\AutoStrum (Python packages, models, logs, settings);
-; the song library (Documents\AutoStrum\library) is kept unless the user says otherwise.
-; AUTOSTRUM_LOCAL / AUTOSTRUM_DATA / AUTOSTRUM_LIBRARY (karastrum\paths.py) are honoured here too, so the
+; Per-user install without administrator rights ({localappdata}\Programs\KaraStrum by default).
+; Uninstalling removes the program and %LOCALAPPDATA%\KaraStrum (Python packages, models, logs, settings);
+; the song library (Documents\KaraStrum\library) is kept unless the user says otherwise.
+; KARASTRUM_LOCAL / KARASTRUM_DATA / KARASTRUM_LIBRARY (karastrum\paths.py) are honoured here too, so the
 ; smoke test (packaging\smoke_test.ps1) never touches the real folders.
 
 #ifndef AppVersion
@@ -29,18 +29,18 @@
 
 [Setup]
 AppId={{8C1B3E52-6F4A-4C1E-9B7A-2D5E7A1F0C43}
-AppName=AutoStrum
+AppName=KaraStrum
 AppVersion={#AppVersion}
-AppVerName=AutoStrum {#AppVersion}
+AppVerName=KaraStrum {#AppVersion}
 AppPublisher=ChouYangEn0401
-AppPublisherURL=https://github.com/ChouYangEn0401/Auto-Strum
-AppSupportURL=https://github.com/ChouYangEn0401/Auto-Strum/issues
-AppUpdatesURL=https://github.com/ChouYangEn0401/Auto-Strum/releases
+AppPublisherURL=https://github.com/ChouYangEn/KaraStrum
+AppSupportURL=https://github.com/ChouYangEn/KaraStrum/issues
+AppUpdatesURL=https://github.com/ChouYangEn/KaraStrum/releases
 AppCopyright=Copyright 2026 ChouYangEn0401
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription=AutoStrum 安裝程式
-DefaultDirName={autopf}\AutoStrum
-DefaultGroupName=AutoStrum
+VersionInfoDescription=KaraStrum 安裝程式
+DefaultDirName={autopf}\KaraStrum
+DefaultGroupName=KaraStrum
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 PrivilegesRequired=lowest
@@ -49,10 +49,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 LicenseFile={#StageDir}\LICENSE.md
 OutputDir={#OutDir}
-OutputBaseFilename=AutoStrum-Setup-{#AppVersion}
+OutputBaseFilename=KaraStrum-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\app\packaging\karastrum.ico
-UninstallDisplayName=AutoStrum {#AppVersion}
+UninstallDisplayName=KaraStrum {#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
@@ -70,11 +70,11 @@ Name: "zhtw"; MessagesFile: "{#IslDir}\ChineseTraditional.isl"
 zhtw.RetryCancelSelectAction=選擇要怎麼做
 zhtw.RetryCancelRetry=重試(&T)
 zhtw.RetryCancelCancel=取消
-zhtw.FinishedLabel=AutoStrum 已安裝完成。%n%n第一次啟動時，請在「設定」頁下載分析需要的元件與模型（沒有 NVIDIA 顯示卡約 4 GB，NVIDIA 顯示卡版約 7 GB，只要做一次）。
+zhtw.FinishedLabel=KaraStrum 已安裝完成。%n%n第一次啟動時，請在「設定」頁下載分析需要的元件與模型（沒有 NVIDIA 顯示卡約 4 GB，NVIDIA 顯示卡版約 7 GB，只要做一次）。
 
 [CustomMessages]
-zhtw.LaunchAutoStrum=啟動 AutoStrum
-zhtw.ShortcutComment=AutoStrum：YouTube 歌曲的和弦、拍點與逐字歌詞分析
+zhtw.LaunchKaraStrum=啟動 KaraStrum
+zhtw.ShortcutComment=KaraStrum：YouTube 歌曲的和弦、拍點與逐字歌詞分析
 zhtw.AskDeleteLibrary=要一併刪除曲庫（下載的歌曲與分析結果）嗎？%n%n%1%n%n建議選「否」保留，日後重新安裝可以直接使用。
 zhtw.LibraryKept=你的歌曲仍保留在：%n%1
 
@@ -96,14 +96,14 @@ Source: "{#StageDir}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\AutoStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
+Name: "{autoprograms}\KaraStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
   WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\karastrum.ico"; Comment: "{cm:ShortcutComment}"
-Name: "{autodesktop}\AutoStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
+Name: "{autodesktop}\KaraStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
   WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\karastrum.ico"; Comment: "{cm:ShortcutComment}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; WorkingDir: "{app}\app"; \
-  Description: "{cm:LaunchAutoStrum}"; Flags: postinstall nowait skipifsilent
+  Description: "{cm:LaunchKaraStrum}"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; files Python writes at run time (__pycache__ ...)
@@ -155,8 +155,8 @@ begin
   end;
 end;
 
-{ Ask a running AutoStrum (launcher.pyw writes its port, token and PIDs into LocalDir\run) to quit. }
-procedure StopAutoStrum(AppDir: String);
+{ Ask a running KaraStrum (launcher.pyw writes its port, token and PIDs into LocalDir\run) to quit. }
+procedure StopKaraStrum(AppDir: String);
 var
   Py, Launcher: String;
   Code: Integer;
@@ -172,13 +172,13 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  StopAutoStrum(ExpandConstant('{app}'));
+  StopKaraStrum(ExpandConstant('{app}'));
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
-  StopAutoStrum(ExpandConstant('{app}'));
+  StopKaraStrum(ExpandConstant('{app}'));
 end;
 
 { Remove a folder tree also when paths in it are longer than MAX_PATH (deep site-packages under a long
@@ -195,7 +195,7 @@ begin
 end;
 
 { With a non-ASCII user folder the torch hub files live in an ASCII folder such as
-  C:\ProgramData\AutoStrum\<12 hex digits> (karastrum\setup_api.py torch_home()); models-location.txt
+  C:\ProgramData\KaraStrum\<12 hex digits> (karastrum\setup_api.py torch_home()); models-location.txt
   names it. Only a folder of exactly that shape is removed. }
 procedure DeleteAsciiModels(D: String);
 var
@@ -218,13 +218,13 @@ var
   D: String;
 begin
   D := LocalDir();
-  { AUTOSTRUM_LOCAL pointing at some other folder (e.g. D:\): leave it alone }
+  { KARASTRUM_LOCAL pointing at some other folder (e.g. D:\): leave it alone }
   if not IsAppFolderName(D) then begin
     Log('not removing ' + D + ': the folder is not named KaraStrum (or the legacy AutoStrum)');
     exit;
   end;
   DeleteAsciiModels(D);
-  { only what AutoStrum itself creates there - never the whole folder blindly }
+  { only what KaraStrum itself creates there - never the whole folder blindly }
   RemoveTree(D + '\env');
   RemoveTree(D + '\models');
   RemoveTree(D + '\cache');

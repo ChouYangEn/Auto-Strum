@@ -9,7 +9,7 @@ attaches to the user's open browser, and is killed (whole process tree, by PID) 
     screenshot(exe, html_file, out_png, width=794, height=4000, scale=2, run=ctx.run)
     dump_dom(exe, html_file, run=ctx.run)        # the DOM after the page's scripts ran (staff notation)
 
-``AUTOSTRUM_BROWSER`` overrides the search: a path to msedge.exe / chrome.exe; a path that does not
+``KARASTRUM_BROWSER`` overrides the search: a path to msedge.exe / chrome.exe; a path that does not
 exist (or "none") means "no browser on this computer" (used by the tests of the fallback).
 Standard library only.
 """
@@ -81,7 +81,7 @@ def _candidates() -> list[Path]:
 
 
 def find_browser() -> Path | None:
-    """Edge (preferred) or Chrome / Chromium; None when there is none (or AUTOSTRUM_BROWSER says so)."""
+    """Edge (preferred) or Chrome / Chromium; None when there is none (or KARASTRUM_BROWSER says so)."""
     env = getenv(ENV_BROWSER)
     if env is not None and env.strip():
         v = env.strip().strip('"')

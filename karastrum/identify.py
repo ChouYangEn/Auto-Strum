@@ -4,9 +4,9 @@ simply analysed as it is.
 
 Where the song name comes from, in order:
   1. AcoustID (optional, off by default): an audio *fingerprint* (not the audio) computed by Chromaprint's
-     `fpcalc` is looked up at api.acoustid.org. Only used when the user set AUTOSTRUM_ACOUSTID_KEY (their own
+     `fpcalc` is looked up at api.acoustid.org. Only used when the user set KARASTRUM_ACOUSTID_KEY (their own
      free key from acoustid.org; the service is free for non-commercial use) and fpcalc is installed
-     (PATH or AUTOSTRUM_FPCALC). See docs/licensing.md for why Shazam is not used.
+     (PATH or KARASTRUM_FPCALC). See docs/licensing.md for why Shazam is not used.
   2. The file's own tags (title / artist).
   3. The file name ("Artist - Title (Official MV).mp4" is cleaned up).
 
@@ -98,7 +98,7 @@ def acoustid_lookup(path: Path, key: str, fpcalc: str, timeout: float = 20, open
     dur, fp = fingerprint(path, fpcalc)
     data = urllib.parse.urlencode({"client": key, "duration": dur, "fingerprint": fp, "meta": "recordings",
                                    "format": "json"}).encode()
-    req = urllib.request.Request(ACOUSTID_URL, data=data, headers={"User-Agent": "AutoStrum"})
+    req = urllib.request.Request(ACOUSTID_URL, data=data, headers={"User-Agent": "KaraStrum"})
     with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
         return parse_acoustid(json.loads(r.read(1 << 20).decode("utf-8", "replace")))
 

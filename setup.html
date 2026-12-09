@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>AutoStrum 設定與元件</title>
+<title>KaraStrum 設定與元件</title>
 <style>
 :root{
   --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
@@ -143,17 +143,17 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
 
 <main>
   <div class="banner" id="noServer" hidden>
-    <b>AutoStrum 沒有在執行</b>：這個頁面需要本機伺服器。
+    <b>KaraStrum 沒有在執行</b>：這個頁面需要本機伺服器。
     <ol>
-      <li>安裝版：從開始功能表或桌面的 <b>AutoStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</li>
-      <li>開發版：到 AutoStrum 資料夾雙擊 <code>start.bat</code>。</li>
+      <li>安裝版：從開始功能表或桌面的 <b>KaraStrum</b> 捷徑啟動（會出現一個小視窗，使用期間請不要關）。</li>
+      <li>開發版：到 KaraStrum 資料夾雙擊 <code>start.bat</code>。</li>
     </ol>
     <div class="note" style="color:#e9b7b7" id="noServerWhy"></div>
   </div>
 
   <section class="panel hero">
     <h1>設定與元件</h1>
-    <p class="lead">分析歌曲需要再下載一些元件與模型，只要做一次。這些檔案放在這台電腦的 <code>%LOCALAPPDATA%\AutoStrum</code>，解除安裝時會一併刪除；你的曲庫放在「文件\AutoStrum\library」，解除安裝時會保留。</p>
+    <p class="lead">分析歌曲需要再下載一些元件與模型，只要做一次。這些檔案放在這台電腦的 <code>%LOCALAPPDATA%\KaraStrum</code>，解除安裝時會一併刪除；你的曲庫放在「文件\KaraStrum\library」，解除安裝時會保留。</p>
     <div class="chips" id="chips"></div>
     <div class="ready" id="ready" hidden><span><b>都裝好了！</b>可以開始下載與分析歌曲。</span><a class="btn go" href="index.html">回首頁開始使用</a></div>
   </section>
@@ -251,8 +251,8 @@ details.logd > summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top
       <button data-open="models">開啟模型資料夾</button>
     </div>
     <div class="err" id="folderErr"></div>
-    <div class="note">要變更曲庫位置：在 AutoStrum 的小視窗按「變更曲庫位置…」。原本的歌曲不會自動搬移，可以自己把資料夾複製過去。</div>
-    <div class="note"><a href="about.html">關於 AutoStrum、授權與第三方元件 →</a></div>
+    <div class="note">要變更曲庫位置：在 KaraStrum 的小視窗按「變更曲庫位置…」。原本的歌曲不會自動搬移，可以自己把資料夾複製過去。</div>
+    <div class="note"><a href="about.html">關於 KaraStrum、授權與第三方元件 →</a></div>
   </section>
 </main>
 
@@ -432,7 +432,7 @@ function poll(id, onTick, onEnd){
       onTick(v);
       if(["done", "error", "cancelled"].includes(v.status)){ stop = true; onEnd(v); return; }
     }catch(e){
-      if(++fails > 30){ stop = true; onEnd({status:"error", error:"和伺服器的連線中斷（AutoStrum 被關掉了？）"}); return; }
+      if(++fails > 30){ stop = true; onEnd({status:"error", error:"和伺服器的連線中斷（KaraStrum 被關掉了？）"}); return; }
     }
     setTimeout(tick, 800);
   };
@@ -496,7 +496,7 @@ $("#ytBtn").onclick = async () => {
       if(v.status === "done"){
         const x = v.result || {};
         $("#ytOk").textContent = !x.changed ? `已經是最新版（${x.after}）。` :
-          `已更新：${x.before || "未安裝"} → ${x.after}。` + (x.restart ? "請在 AutoStrum 小視窗按「結束」後重新開啟，新版本才會生效。" : "");
+          `已更新：${x.before || "未安裝"} → ${x.after}。` + (x.restart ? "請在 KaraStrum 小視窗按「結束」後重新開啟，新版本才會生效。" : "");
       } else $("#ytErr").textContent = v.error || "更新失敗";
       await refresh();
     });

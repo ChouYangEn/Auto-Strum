@@ -1,4 +1,4 @@
-# AutoStrum：安裝程式打包 + 匯出功能 + 匯出頁面 —— 開發規劃
+# KaraStrum：安裝程式打包 + 匯出功能 + 匯出頁面 —— 開發規劃
 
 > 規劃／調查文件（2026-12-02），保留決策脈絡用；實際狀態以 [PROGRESS.md](../../PROGRESS.md) 為準。
 
@@ -8,7 +8,7 @@
 
 ## 0. 產品邊界（使用者已決定，本規劃遵守）
 
-- AutoStrum 只做「**分析 + 樂手練習**」。不加動態背景、多螢幕、排歌單等放映功能；`show.html` 放映模式維持現狀、不擴充。
+- KaraStrum 只做「**分析 + 樂手練習**」。不加動態背景、多螢幕、排歌單等放映功能；`show.html` 放映模式維持現狀、不擴充。
 - 匯出頁與匯出功能**不含任何放映類功能**；歌詞匯出的定位是「把分析結果交給教會既有的放映軟體（OpenLP / FreeShow / ProPresenter / PowerPoint）」。
 - 不直接產出專有格式（ProPresenter `.pro`、EasyWorship、FreeShow `.show`）。
 - 文件工作新增 `docs/scope.md` 寫下這條邊界（列在 core 軌道）。
@@ -51,7 +51,7 @@
 **安裝包內容（估 30–50 MB）**
 
 ```
-{app}\                         預設 %LOCALAPPDATA%\Programs\AutoStrum（不需系統管理員；可選擇「為所有使用者安裝」）
+{app}\                         預設 %LOCALAPPDATA%\Programs\KaraStrum（不需系統管理員；可選擇「為所有使用者安裝」）
   python\                      python-build-standalone 3.11 install_only（含 pip、tkinter）
   app\                         server.py、analyze.py、karastrum\、tools\、*.html、launcher.pyw、karastrum.ico
   packaging\requirements-*.txt 鎖定檔（含 --hash）
@@ -63,12 +63,12 @@
 
 | 內容 | 位置 | 解除安裝時 |
 |---|---|---|
-| 曲庫（mp3、歌詞、分析結果、匯出快取） | `文件\AutoStrum\library`（可在設定頁改） | **預設保留**，詢問是否刪除 |
-| Python 套件環境（torch 等） | `%LOCALAPPDATA%\AutoStrum\env` | 刪除 |
-| 模型 | `%LOCALAPPDATA%\AutoStrum\models`（以 `HF_HOME`、`TORCH_HOME` 指過去，不用使用者全域快取，才刪得乾淨） | 詢問（顯示佔用大小） |
-| 記錄、設定 | `%LOCALAPPDATA%\AutoStrum\logs`、`settings.json` | 刪除 |
+| 曲庫（mp3、歌詞、分析結果、匯出快取） | `文件\KaraStrum\library`（可在設定頁改） | **預設保留**，詢問是否刪除 |
+| Python 套件環境（torch 等） | `%LOCALAPPDATA%\KaraStrum\env` | 刪除 |
+| 模型 | `%LOCALAPPDATA%\KaraStrum\models`（以 `HF_HOME`、`TORCH_HOME` 指過去，不用使用者全域快取，才刪得乾淨） | 詢問（顯示佔用大小） |
+| 記錄、設定 | `%LOCALAPPDATA%\KaraStrum\logs`、`settings.json` | 刪除 |
 
-**啟動器 `launcher.pyw`**：tkinter 小視窗（「AutoStrum 執行中」「開啟 AutoStrum」「結束」「開啟記錄資料夾」），設定環境變數（`PYTHONUTF8`、`HF_HOME`、`TORCH_HOME`、`HF_HUB_DISABLE_SYMLINKS_WARNING`）、挑可用的埠、啟動 `server.py` 子行程、開預設瀏覽器。已在執行就只開瀏覽器（沿用 `already_running`）。只綁 127.0.0.1，不會跳防火牆詢問。
+**啟動器 `launcher.pyw`**：tkinter 小視窗（「KaraStrum 執行中」「開啟 KaraStrum」「結束」「開啟記錄資料夾」），設定環境變數（`PYTHONUTF8`、`HF_HOME`、`TORCH_HOME`、`HF_HUB_DISABLE_SYMLINKS_WARNING`）、挑可用的埠、啟動 `server.py` 子行程、開預設瀏覽器。已在執行就只開瀏覽器（沿用 `already_running`）。只綁 127.0.0.1，不會跳防火牆詢問。
 
 **首次設定（網頁 `setup.html`，沿用 job 進度條與 log 面板）**，分三個可獨立安裝的元件：
 
@@ -88,7 +88,7 @@
 - 簽章：Azure Artifact Signing 個人身分目前只開放美、加（Microsoft Q&A，2026-06）；SignPath Foundation 免費簽章要求專案不含非開源成分，PolyForm NC 多半不符；傳統 OV 憑證每年約數千元台幣起且需硬體權杖。**建議先不簽**，Release 頁附 SHA-256 與「SmartScreen 出現時按『其他資訊 → 仍要執行』」的圖文說明（待決 Q3）。
 - 離線版（選配、後續）：已安裝好的資料夾可重新定位，之後可另做「隨身碟版」；屆時我們會成為 ffmpeg（GPLv3）、NVIDIA DLL、模型的轉散布者，須附完整授權與原始碼取得方式，或改用 LGPL 的 ffmpeg 組建（BtbN lgpl 版不含 libx264，要改用 `h264_mf`）。
 
-**授權整理（推薦方案下我們實際轉散布的東西）**：CPython（PSF-2.0，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等）＋ AutoStrum 自己。`THIRD-PARTY-NOTICES.txt` 由建置腳本產生；應用程式內另有「授權資訊」頁，執行期用 `importlib.metadata` 列出使用者電腦上實際安裝的套件與授權，並固定說明：ffmpeg 執行檔為 GPLv3（來源 gyan.dev，經 imageio-ffmpeg 自 PyPI 取得）、NVIDIA CUDA 執行庫依 NVIDIA EULA、各模型授權。PyInstaller 不使用，故無 bootloader 議題。`docs/licensing.md` 的「本專案不轉散布任何第三方程式碼」要改寫成「安裝包只含 CPython」。
+**授權整理（推薦方案下我們實際轉散布的東西）**：CPython（PSF-2.0，內含 OpenSSL、Tcl/Tk、SQLite、zlib 等）＋ KaraStrum 自己。`THIRD-PARTY-NOTICES.txt` 由建置腳本產生；應用程式內另有「授權資訊」頁，執行期用 `importlib.metadata` 列出使用者電腦上實際安裝的套件與授權，並固定說明：ffmpeg 執行檔為 GPLv3（來源 gyan.dev，經 imageio-ffmpeg 自 PyPI 取得）、NVIDIA CUDA 執行庫依 NVIDIA EULA、各模型授權。PyInstaller 不使用，故無 bootloader 議題。`docs/licensing.md` 的「本專案不轉散布任何第三方程式碼」要改寫成「安裝包只含 CPython」。
 
 ### 1.4 匯出格式研究
 
@@ -163,7 +163,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ AutoStrum   [首頁] [播放器] [歌譜／放映] [匯出]●                                      │ header（sticky）
+│ KaraStrum   [首頁] [播放器] [歌譜／放映] [匯出]●                                      │ header（sticky）
 ├──────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌─ 歌曲 ───────────────────────────────────────────────────────────────────────────┐ │
 │ │ [▼ 主我神（選歌下拉，來自 /api/library）        ]   3:42  已分析 ✓  有歌詞 ✓      │ │
@@ -234,7 +234,7 @@
 | SRT | 影片字幕（行級時間） | 每句延長秒數 | 文字框 |
 | LRC | 音樂播放器歌詞 | 逐字時間開關 | 文字框 |
 | ASS | 卡拉OK字幕（逐字變色） | 無 | 文字框 |
-| timeline.json（收在「進階」摺疊內） | AutoStrum 分析結果 | 無 | 無 |
+| timeline.json（收在「進階」摺疊內） | KaraStrum 分析結果 | 無 | 無 |
 
 調與 Capo 的控制依 (b) 軌結果定名（見第 7 節）；API 參數固定為 `transpose`（相對原調的半音數）、`capo`（0–9）、`chords=shape|actual`，不隨 UI 改名而變。
 
@@ -296,7 +296,7 @@
 
 **Core `feat/export-core`**
 
-- 新增 `karastrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `AUTOSTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
+- 新增 `karastrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `KARASTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
 - 新增 `karastrum/sheet.py`：`place_chords(tl)`（自 `build_mst` 抽出的和弦放置，回傳每行 token 與和弦）、`transpose_chord`／`transpose_key`（JS 版的 Python 移植）、段落分組。
 - 修改 `karastrum/export.py`：`build_mst` 改呼叫 `place_chords`，**輸出必須逐位元組不變**（`player_e2e.py`、`show_e2e.py` 都拿它當標準答案）。
 - 新增 `karastrum/exporters/__init__.py`：格式登錄（自動掃描套件內模組的 `EXPORTERS`，平行軌新增檔案即可，不改共用檔）、參數白名單驗證、檔名產生、快取、歌曲載入。
@@ -358,7 +358,7 @@
 
 ### 4.5 T4 打包
 
-- `packaging/build.ps1` 在乾淨的 checkout 產出 `AutoStrum-Setup-<版本>.exe`，大小 ≤ 80 MB，下載的 Python 套件以 SHA-256 驗證。
+- `packaging/build.ps1` 在乾淨的 checkout 產出 `KaraStrum-Setup-<版本>.exe`，大小 ≤ 80 MB，下載的 Python 套件以 SHA-256 驗證。
 - 靜默安裝到**含中文與空白**的路徑、資料夾也在含中文的使用者設定檔下：啟動器啟動後 `/api/library` 回 200；設定頁能裝完「基本」元件；`/api/about` 列出授權。
 - 在該安裝環境裝「分析（CPU）」與模型後，分析合成測試歌，`evaluate.py` 達到 `docs/testing.md` 的水準（此項下載約 6 GB，發版前人工跑一次，並記錄實際磁碟用量回填文件）。
 - 模型下載中途中斷（人為斷網）後重按，可從中斷處繼續。
@@ -441,7 +441,7 @@ T1–T4 互不相依，可同時進行；T4 的鎖定檔要在 T2（python-pptx�
 | Q1 | 打包方式：小安裝包 + 首次啟動下載元件（方案 C），還是完全離線的大安裝包？ | **方案 C**。安裝包約 30–50 MB；之後有需要再另做隨身碟離線版 |
 | Q2 | 沒有 NVIDIA 顯卡的電腦，語音辨識模型預設用 large-v3 還是 medium？ | **CPU 預設 medium**（下載少約 1.5 GB、較快；辨識只用來找句子位置）；有顯卡維持 large-v3 |
 | Q3 | 要不要買程式碼簽章憑證？ | **先不買**，附 SHA-256 與 SmartScreen 圖文說明；若多間教會反映被擋再評估 OV 憑證 |
-| Q4 | 曲庫預設放哪裡？ | **`文件\AutoStrum\library`**，解除安裝預設保留；設定頁可改 |
+| Q4 | 曲庫預設放哪裡？ | **`文件\KaraStrum\library`**，解除安裝預設保留；設定頁可改 |
 | Q5 | MP4 指的是「原影片下載」還是「音樂 + 卡拉OK字幕影片」？ | **先做字幕影片（純色背景，練唱用）**，原影片下載列為同軌第二順位；若使用者認為字幕影片越過「不做放映」的邊界，就只做原影片 |
 | Q6 | 樂譜 PDF／PNG 用系統 Edge／Chrome 在背景產生（零新依賴），可以嗎？ | **可以**，失敗時退回瀏覽器列印。替代方案是加 reportlab（BSD）自己排版，工作量大且要再維護一套版面 |
 | Q7 | PPTX 預設每頁幾行、要不要可含和弦？ | **每頁 2 行、黑底白字、不含和弦**（樂手看 PDF 歌譜）；含和弦版不做 |

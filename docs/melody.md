@@ -57,7 +57,7 @@ python -m karastrum.melody library/<slug> --force         # 不用 f0 與 melody
 | 欄位 | 內容 |
 |---|---|
 | `version` | 1 |
-| `generator` | `AutoStrum <版本>` |
+| `generator` | `KaraStrum <版本>` |
 | `tracker` | `{"name": "swiftf0"\|"pyin", "version", "fallback": 沒用 SwiftF0 時 true, "cross_check": "pyin"\|null}` |
 | `input` | `{"key": 快取鍵（sha1）, "vocals": "大小:mtime_ns"}` |
 | `params` | `{"tracker", "cross_check"}`（呼叫時的選項） |

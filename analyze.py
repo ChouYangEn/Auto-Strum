@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""AutoStrum analysis (stage A).
+"""KaraStrum analysis (stage A).
 
     python analyze.py song.mp3 lyrics.txt [--out-dir DIR] [--device cuda|cpu] [--strum-analysis on|off]
                       [--arrange auto|on|off] [--offline auto|on|off]
@@ -312,7 +312,7 @@ def main(argv=None):
         if _parse(lyrics_text):
             print(f"error: {e}", file=sys.stderr, flush=True)
             return 2
-    log(f"AutoStrum {__version__} | device={device} | {audio.name}")
+    log(f"KaraStrum {__version__} | device={device} | {audio.name}")
     # before anything imports huggingface_hub (A1 demucs): the models this run loads, for this language
     from karastrum.setup_api import hub_offline
 
@@ -474,7 +474,7 @@ def main(argv=None):
         "strum": args.strum,
         "language": lang,
         "analysis": {"beat_backend": beat_backend, "chord_backend": chord_backend, **chord_src,
-                     "device": device, "generator": f"AutoStrum {__version__}",
+                     "device": device, "generator": f"KaraStrum {__version__}",
                      "seconds": {k: round(v, 1) for k, v in timings.items()}},
         "sections": sections,
         "bars": bars,

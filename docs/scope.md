@@ -1,4 +1,4 @@
-# 產品邊界：AutoStrum 做什麼、不做什麼
+# 產品邊界：KaraStrum 做什麼、不做什麼
 
 > 回到 [README](../README.md#技術文件)
 
@@ -6,7 +6,7 @@
 
 ## 一句話
 
-**AutoStrum 只做「分析」和「樂手練習」；投影放映交給教會已經在用的放映軟體，AutoStrum 只負責把分析結果輸出成它們讀得懂的檔案。**
+**KaraStrum 只做「分析」和「樂手練習」；投影放映交給教會已經在用的放映軟體，KaraStrum 只負責把分析結果輸出成它們讀得懂的檔案。**
 
 ## 做
 
@@ -32,11 +32,11 @@
 ## 理由
 
 - 教會多半已經有放映軟體（ProPresenter、EasyWorship、OpenLP、FreeShow，或 PowerPoint／Keynote）且同工熟悉；再做一套會和它們重疊、維護成本高，也很難做得比它們完整。
-- 這些軟體都有匯入格式：OpenLyrics（OpenLP 原生、FreeShow 可匯入）、ChordPro（OpenLP／FreeShow）、空行分頁的純文字（ProPresenter、FreeShow）、PPTX（PowerPoint 派）。把 AutoStrum 的歌詞順序、段落、和弦輸出成這些格式，就能接上各教會的現有流程。
-- 調查時沒有找到任何工具能「從音檔＋歌詞自動產生逐字時間並匯入放映軟體」：時間軸是 AutoStrum 的強項，以 LRC／SRT／ASS／`timeline.json` 等側車檔輸出即可，不必自己變成放映軟體。
+- 這些軟體都有匯入格式：OpenLyrics（OpenLP 原生、FreeShow 可匯入）、ChordPro（OpenLP／FreeShow）、空行分頁的純文字（ProPresenter、FreeShow）、PPTX（PowerPoint 派）。把 KaraStrum 的歌詞順序、段落、和弦輸出成這些格式，就能接上各教會的現有流程。
+- 調查時沒有找到任何工具能「從音檔＋歌詞自動產生逐字時間並匯入放映軟體」：時間軸是 KaraStrum 的強項，以 LRC／SRT／ASS／`timeline.json` 等側車檔輸出即可，不必自己變成放映軟體。
 
 調查依據（軟體、匯入格式對照、自動換頁、版權）：[docs/research/worship-presentation.md](research/worship-presentation.md)。
 
 ## 版權
 
-匯出的歌詞、歌譜與音檔仍屬原著作權人。AutoStrum 不散布任何歌曲；使用者自備音檔與歌詞，在聚會中投影或印製請確認教會的 CCLI 等授權（匯出頁上也有同樣的提醒）。
+匯出的歌詞、歌譜與音檔仍屬原著作權人。KaraStrum 不散布任何歌曲；使用者自備音檔與歌詞，在聚會中投影或印製請確認教會的 CCLI 等授權（匯出頁上也有同樣的提醒）。

@@ -269,8 +269,8 @@ def build_pptx(song, opts) -> bytes:
     now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
     cp.title = clean_text(song.title, 200)
     cp.subject = "歌詞投影片"
-    cp.author = cp.last_modified_by = "AutoStrum"
-    cp.comments = f"AutoStrum {__version__} 產生；{len(made)} 頁"
+    cp.author = cp.last_modified_by = "KaraStrum"
+    cp.comments = f"KaraStrum {__version__} 產生；{len(made)} 頁"
     cp.keywords = ""
     cp.revision = 1
     cp.created = cp.modified = now

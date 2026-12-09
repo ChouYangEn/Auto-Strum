@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>AutoStrum Player</title>
+<title>KaraStrum Player</title>
 <style>
 :root{
   --bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2c3138;--fg:#ece8e1;--dim:#8b919b;--faint:#5a6069;
@@ -1422,7 +1422,7 @@ const stemName = () => jsonName.replace(/\.timeline\.json$|\.json$/i, "");
 const KEYS_PAGE = {lock: true, audience: false};   // lock: without the pitch shifter the audio key stays at the original key
 /* ==== keys ==== audio key / shape key / capo + the audio pitch shifter (same code in show.html, docs/transpose-capo.md) */
 const KEY_MAX = 6, CAPO_HIGH = 8, REC_MAJ = [0, 7, 2, 9, 4], REC_MIN = [9, 4, 2];   // open-chord keys: C G D A E / Am Em Dm
-const KEY_MSG = {file: "直接開啟檔案（file://）時無法變調，請透過 AutoStrum 伺服器開啟。",
+const KEY_MSG = {file: "直接開啟檔案（file://）時無法變調，請透過 KaraStrum 伺服器開啟。",
   insecure: "這個網址不是 HTTPS（例如內網 IP），瀏覽器不提供即時變調，音檔 Key 固定為原調；指型與 Capo 仍可使用。",
   browser: "這個瀏覽器不支援即時變調，音檔 Key 固定為原調；指型與 Capo 仍可使用。"};
 const STRETCH_URL = "vendor/signalsmith-stretch/SignalsmithStretch.mjs", STRETCH_TIMEOUT = 8000, FADE = 0.025;

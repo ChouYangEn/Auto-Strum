@@ -26,7 +26,7 @@ from ..sheet import is_chord, lyric_blocks, parse_chord, place_chords, transpose
 from . import Exporter, Option, chord_timeline, clean_text, key_options, voicing_for
 
 NS = "http://openlyrics.info/namespace/2009/song"
-APP = f"AutoStrum {__version__}"
+APP = f"KaraStrum {__version__}"
 
 # ------------------------------------------------------------------ helpers
 _BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
