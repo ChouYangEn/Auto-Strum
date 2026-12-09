@@ -36,6 +36,7 @@
   自我檢查加 import swift_f0、主旋律／樂譜模組、SwiftF0 正弦波實跑、vendor 完整性（torchfcpe 沒裝列「略過」）；冒煙測試 `-Full` 另跑開刷法的分析與主旋律譜 PDF／MusicXML 匯出
 - `tools/prepare_lyrics.py --asr-model large-v3|medium`（預設不變）；安裝版「整理歌詞」與「分析」都用設定頁選的 Whisper 大小，無顯卡機器不再多抓 large-v3
 - 曲庫卡片、工作區標題列與歌譜頁曲庫清單顯示 YouTube 縮圖（下載時存 `library/<slug>/thumb.jpg`，同一首歌的不同版本一眼能分；舊歌在工作區點 ♪ 補抓）；`/api/library`、`/api/song` 的 `thumb`；`tests/thumb_test.py`
+- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/autostrum-intro.html`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；
   目前和弦、下一個、和弦圖、和弦譜、小節資訊、合成吉他與 `.mst` 匯出都用簡化後的和弦（不改原本的 timeline，匯出 timeline.json 不受影響）；開啟時鎖住「編輯和弦」
 - 用本機檔案新增歌曲：工作區步驟 1「📁 使用本機檔案」選 mp3、mp4（或 m4a、wav、flac、mov…），上傳到本機伺服器、用內建 ffmpeg 轉成 mp3（mp3 不重新壓縮）放進曲庫；
