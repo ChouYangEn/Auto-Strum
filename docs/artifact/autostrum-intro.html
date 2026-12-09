@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoStrum 專案介紹</title>
+<meta name="claude:search" content="AutoStrum 的介紹頁。AutoStrum 是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、七個使用步驟，並說明匯出格式、不做的事與版權。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
+<style>
+/* 版面：頂欄 → 左文右圖的 hero（右邊是播放器示意圖）→ 一段一個主題往下讀。
+   顏色取自播放器本身：琥珀＝現在唱到／刷到的、藍＝游標、綠＝你改過的和弦。
+   刷法格（上緣加粗的圓角方塊）是整頁唯一的裝飾語彙：品牌標誌和步驟編號都用它。 */
+:root {
+  --bg:          #F3F3F0;
+  --surface:     #FFFFFF;
+  --sunk:        #EAEAE5;
+  --line:        #DDDCD5;
+  --line-2:      #C3C1B8;
+  --ink:         #15171B;
+  --muted:       #4A4E56;
+  --faint:       #6F737C;
+  --accent:      #955200;  --accent-fill: #FFB547;  --on-fill: #1A1205;  --accent-soft: #FFEDCC;  /* 現在唱到、刷到的 */
+  --cool:        #1565A6;  --cool-soft:   #DCECF9;                                               /* 游標 */
+  --ok:          #197A48;  --ok-soft:     #DBF2E4;                                               /* 你改過的 */
+  --shadow:      0 1px 2px rgba(21,23,27,.05), 0 10px 28px -14px rgba(21,23,27,.2);
+  --shadow-lg:   0 2px 4px rgba(21,23,27,.05), 0 32px 64px -30px rgba(21,23,27,.4);
+  --body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111316; --surface: #191C21; --sunk: #14171B; --line: #2C3138; --line-2: #3E454F;
+    --ink: #ECE8E1; --muted: #A7ACB5; --faint: #808791;
+    --accent: #FFB547; --accent-fill: #FFB547; --on-fill: #1A1205; --accent-soft: #3A2A0E;
+    --cool: #7CC7FF; --cool-soft: #12293A;
+    --ok: #62D394; --ok-soft: #12301F;
+    --shadow: 0 1px 2px rgba(0,0,0,.45), 0 14px 36px -16px rgba(0,0,0,.75);
+    --shadow-lg: 0 2px 4px rgba(0,0,0,.4), 0 32px 70px -28px rgba(0,0,0,.9);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111316; --surface: #191C21; --sunk: #14171B; --line: #2C3138; --line-2: #3E454F;
+  --ink: #ECE8E1; --muted: #A7ACB5; --faint: #808791;
+  --accent: #FFB547; --accent-fill: #FFB547; --on-fill: #1A1205; --accent-soft: #3A2A0E;
+  --cool: #7CC7FF; --cool-soft: #12293A;
+  --ok: #62D394; --ok-soft: #12301F;
+  --shadow: 0 1px 2px rgba(0,0,0,.45), 0 14px 36px -16px rgba(0,0,0,.75);
+  --shadow-lg: 0 2px 4px rgba(0,0,0,.4), 0 32px 70px -28px rgba(0,0,0,.9);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body);
+  font-size: 16px; line-height: 1.75; padding-inline: 16px; -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1160px; margin-inline: auto; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: clamp(26px, 4vw, 38px); }
+h3 { font-size: 19px; font-weight: 700; letter-spacing: 0; }
+p { margin: 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+code { font-family: var(--mono); font-size: .9em; background: var(--sunk); border: 1px solid var(--line); padding: 0 5px; border-radius: 5px; overflow-wrap: anywhere; }
+kbd {
+  font-family: var(--mono); font-size: .8em; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; white-space: nowrap;
+}
+.ico { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+svg text { font-family: var(--body); }
+svg text.mono { font-family: var(--mono); }
+
+.sec { padding-block: 0 84px; }
+.head { max-width: 760px; margin-bottom: 36px; }
+.eyebrow { font-family: var(--mono); font-size: 12.5px; font-weight: 700; letter-spacing: .14em; color: var(--accent); margin-bottom: 12px; }
+.sub { color: var(--muted); font-size: 17px; margin-top: 14px; max-width: 40em; }
+.note { font-size: 13.5px; color: var(--faint); }
+
+/* ---------------------------------------------------------------- 刷法格：品牌標誌 */
+.slot-mark {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px; color: var(--on-fill);
+  background: var(--accent-fill); border-radius: 11px; box-shadow: var(--shadow);
+}
+.slot-mark svg { width: 20px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------------------------------------------------------------- 頂欄 */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding-block: 20px; }
+.logo { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
+.logo b { font-size: 21px; font-weight: 800; letter-spacing: .02em; }
+.logo b em { font-style: normal; color: var(--accent); }
+.nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.nav a { color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 500; padding: 6px 12px; border-radius: 999px; }
+.nav a:hover { color: var(--ink); background: var(--surface); }
+@media (max-width: 940px) { .nav { display: none; } }
+.top-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- hero */
+.hero { position: relative; padding-block: 36px 60px; display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 48px; align-items: center; }
+@media (max-width: 1000px) { .hero { grid-template-columns: minmax(0, 1fr); gap: 34px; padding-block: 24px 48px; } }
+.hero-copy { min-width: 0; }
+.hero-tag { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-size: clamp(15px, 1.8vw, 17px); font-weight: 700; letter-spacing: .1em; color: var(--muted); }
+.hero-tag::before { content: ""; flex: none; width: 28px; height: 3px; border-radius: 2px; background: var(--accent-fill); }
+.hero h1 { font-size: clamp(34px, 4.6vw, 52px); line-height: 1.16; letter-spacing: -.02em; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero h1 span { display: block; }
+.lede { font-size: 18px; color: var(--muted); margin-top: 22px; max-width: 30em; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 28px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font-weight: 700; font-size: 15.5px; min-height: 48px;
+  padding: 10px 22px; border-radius: 12px; border: 1px solid var(--line-2); border-bottom-width: 3px; color: var(--ink); background: var(--surface);
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-fill); }
+.btn.primary:hover { filter: brightness(1.05); }
+.badges { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 22px; font-size: 13.5px; color: var(--muted); }
+.badges span { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---------------------------------------------------------------- 視窗框與示意圖 */
+.window { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line-2); background: var(--surface); box-shadow: var(--shadow-lg); min-width: 0; }
+.window .bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: var(--sunk); border-bottom: 1px solid var(--line); }
+.window .bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line-2); }
+.window .bar span { margin-left: 10px; font-size: 12.5px; color: var(--faint); }
+.window .bar span b { font-family: var(--mono); font-weight: 700; color: var(--muted); }
+.window figcaption, .fig figcaption { padding: 12px 18px 14px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); line-height: 1.65; }
+.mock { display: block; width: 100%; height: auto; }
+.mock .hit { opacity: 0; }
+.mock .hit.now { opacity: 1; }
+.mock .cur { transform: translateX(143px); }
+@media (prefers-reduced-motion: no-preference) {
+  .mock .hit { animation: hit 4s steps(1, end) infinite; animation-delay: calc(var(--i) * .5s - 4s); }
+  .mock .cur { animation: cur 4s linear infinite; }
+}
+@keyframes hit { 0% { opacity: 1; } 12.5%, 100% { opacity: 0; } }
+@keyframes cur { from { transform: translateX(0); } to { transform: translateX(356px); } }
+
+.fig { margin: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; min-width: 0; }
+.fig-scroll { overflow-x: auto; padding: 22px 18px; }
+.dia { display: block; width: 100%; height: auto; }
+.dia.wide { min-width: 920px; }
+.dia.mid { min-width: 520px; }
+.d-box   { fill: var(--surface); stroke: var(--line-2); stroke-width: 1.2; }
+.d-key   { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.d-group { fill: var(--sunk); stroke: var(--line); }
+.d-t     { fill: var(--ink); font-size: 13.5px; font-weight: 700; }
+.d-s     { fill: var(--muted); font-size: 12px; }
+.d-lab   { fill: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: .04em; }
+.d-al    { fill: var(--muted); font-size: 11.5px; }
+.d-arrow { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.d-head  { fill: var(--muted); }
+.s-slot  { fill: var(--sunk); stroke: var(--line-2); stroke-width: 1.2; }
+.s-beat  { stroke: var(--accent); stroke-width: 1.6; }
+.s-hit   { fill: var(--accent-fill); stroke: var(--accent-fill); }
+.s-glyph { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.s-glyph.s-on { stroke: var(--on-fill); }
+.s-rest  { fill: var(--faint); }
+.s-fixed { fill: none; stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.s-drift { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.s-tick  { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.s-bar   { stroke: var(--line-2); stroke-width: 1.4; stroke-dasharray: 6 4; }
+.s-num   { fill: var(--accent); font-size: 13px; font-weight: 700; }
+.s-cur   { stroke: var(--cool); stroke-width: 3; stroke-linecap: round; }
+
+/* ---------------------------------------------------------------- 畫面上的顏色 */
+.colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.colors > div { padding: 16px 18px; border-left: 1px solid var(--line); min-width: 0; }
+.colors > div:first-child { border-left: 0; }
+.colors b { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--c, var(--ink)); }
+.colors b i { width: 12px; height: 12px; border-radius: 4px; background: var(--cf, var(--c)); flex: none; }
+.colors b i.dotted { background: none; border-radius: 0; width: 22px; height: 0; border-bottom: 2px dotted var(--faint); }
+.colors span { display: block; font-size: 13px; color: var(--muted); line-height: 1.55; margin-top: 2px; }
+@media (max-width: 860px) {
+  .colors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .colors > div { border-left: 0; border-top: 1px solid var(--line); }
+  .colors > div:nth-child(even) { border-left: 1px solid var(--line); }
+  .colors > div:nth-child(-n+2) { border-top: 0; }
+}
+@media (max-width: 440px) {
+  .colors { grid-template-columns: minmax(0, 1fr); }
+  .colors > div:nth-child(even) { border-left: 0; }
+  .colors > div:nth-child(2) { border-top: 1px solid var(--line); }
+}
+.colors-wrap { padding-bottom: 84px; }
+.colors-note { margin-top: 12px; text-align: center; }
+
+/* ---------------------------------------------------------------- 功能卡片 */
+.feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 940px) { .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .feats { grid-template-columns: minmax(0, 1fr); } }
+.feat { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px 22px 22px; min-width: 0; }
+.feat .icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: var(--c, var(--accent)); background: var(--cs, var(--accent-soft)); }
+.feat h3 { font-size: 18px; margin-top: 16px; }
+.feat p { font-size: 14.5px; color: var(--muted); margin-top: 6px; line-height: 1.7; }
+.c-cool { --c: var(--cool); --cs: var(--cool-soft); }
+.c-ok { --c: var(--ok); --cs: var(--ok-soft); }
+
+/* ---------------------------------------------------------------- 本機執行 */
+.trust { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+@media (max-width: 980px) { .trust { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .trust { grid-template-columns: minmax(0, 1fr); } }
+.trust > div { min-width: 0; padding: 4px 0 0 18px; border-left: 2px solid var(--line-2); }
+.trust .ico { width: 26px; height: 26px; color: var(--accent); }
+.trust h3 { font-size: 17.5px; margin-top: 10px; }
+.trust p { font-size: 14.5px; color: var(--muted); margin-top: 4px; line-height: 1.7; }
+
+/* ---------------------------------------------------------------- 刷法 */
+.split { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 40px; align-items: start; }
+@media (max-width: 940px) { .split { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+.split-text { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.split-text p { color: var(--muted); font-size: 15.5px; }
+.split-text p b { color: var(--ink); }
+.syms { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.syms li { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--line-2); border-radius: 10px; padding: 8px 4px 9px; text-align: center; min-width: 0; }
+.syms b { display: block; font-family: var(--mono); font-size: 20px; line-height: 1.3; }
+.syms span { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+@media (max-width: 420px) { .syms { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------------------------------------------------------------- 使用步驟 */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.steps > li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px 24px; min-width: 0; }
+.steps > li::before {
+  content: counter(s); display: grid; place-items: center; width: 36px; height: 40px; font-family: var(--mono); font-weight: 700; font-size: 16px;
+  color: var(--accent); background: var(--bg); border: 1px solid var(--line-2); border-top: 3px solid var(--accent); border-radius: 10px;
+}
+.steps > li:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-items: start; }
+.steps > li:last-child::before { grid-row: 1 / span 2; }
+.steps > li:last-child h3 { margin-top: 5px; }
+.steps > li:last-child p { max-width: 52em; }
+.steps h3 { font-size: 18px; margin-top: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.steps p { font-size: 14.5px; color: var(--muted); margin-top: 6px; line-height: 1.7; }
+.steps p b { color: var(--ink); }
+.steps pre { margin: 10px 0 0; font-family: var(--mono); font-size: 13px; line-height: 1.6; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; }
+.tag { font-size: 12px; font-weight: 700; color: var(--accent); border: 1px dashed var(--accent); border-radius: 999px; padding: 0 10px; white-space: nowrap; line-height: 1.7; }
+details.more { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 2px 20px; }
+details.more summary { cursor: pointer; font-weight: 500; padding: 12px 0; min-height: 46px; }
+details.more ul { margin: 0 0 16px; padding-left: 1.2em; color: var(--muted); font-size: 14.5px; display: grid; gap: 8px; }
+details.more b { color: var(--ink); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 匯出 */
+.map-box { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; min-width: 0; }
+table.map { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+table.map th { text-align: left; font-size: 12.5px; font-weight: 700; color: var(--faint); padding: 11px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.map td { text-align: left; padding: 12px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+table.map tbody tr:first-child td { border-top: 0; }
+table.map td:first-child { white-space: nowrap; font-weight: 700; }
+table.map td:nth-child(2) { min-width: 15em; }
+table.map td:last-child { color: var(--muted); min-width: 15em; }
+.after { margin-top: 14px; color: var(--muted); font-size: 14.5px; max-width: 50em; }
+
+/* ---------------------------------------------------------------- 做與不做 */
+.scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 800px) { .scope { grid-template-columns: minmax(0, 1fr); } }
+.scope > div { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px 24px; min-width: 0; }
+.scope h3 { display: flex; align-items: center; gap: 10px; }
+.scope .yes h3 { color: var(--ok); }
+.scope .no h3 { color: var(--muted); }
+.scope ul { margin: 12px 0 0; padding-left: 1.2em; display: grid; gap: 8px; font-size: 14.5px; color: var(--muted); }
+.scope ul b { color: var(--ink); font-weight: 700; }
+.rights { margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 800px) { .rights { grid-template-columns: minmax(0, 1fr); } }
+.rights > div { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 18px; padding: 20px 24px 22px; min-width: 0; }
+.rights h3 { font-size: 17.5px; }
+.rights p { margin-top: 6px; font-size: 14.5px; line-height: 1.75; }
+.rights > div.plain { border-color: var(--line); background: var(--surface); }
+.rights > div.plain p { color: var(--muted); }
+
+footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13.5px; color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <a class="logo" href="#top-of-page" aria-label="AutoStrum，回到頁首">
+    <span class="slot-mark" aria-hidden="true"><svg viewBox="0 0 20 24"><path d="M10 3v17M4 14l6 6 6-6"/></svg></span>
+    <b>Auto<em>Strum</em></b>
+  </a>
+  <nav class="nav" aria-label="頁面段落">
+    <a href="#features">功能</a>
+    <a href="#how">怎麼運作</a>
+    <a href="#strum">刷法</a>
+    <a href="#steps">使用步驟</a>
+    <a href="#export">匯出</a>
+    <a href="#scope">不做的事</a>
+  </nav>
+  <div class="top-r">
+    <span class="pill"><i class="dot" style="background:var(--ok)"></i>在你的電腦上執行</span>
+    <span class="pill">非商業用途免費</span>
+  </div>
+</header>
+
+<section class="hero" id="top-of-page">
+  <div class="hero-copy">
+    <p class="hero-tag">卡拉OK字幕、吉他和弦、刷法</p>
+    <h1><span>貼上連結和歌詞，</span><span><em>跟著原曲刷</em>。</span></h1>
+    <p class="lede">AutoStrum 從一首歌的音檔和歌詞文字，自動找出拍點、和弦與逐字歌詞時間。之後在播放器裡看著逐字變色的歌詞、和弦圖和刷法，跟著原曲練。</p>
+    <div class="cta">
+      <a class="btn primary" href="#steps">看使用步驟</a>
+      <a class="btn" href="#how">看它怎麼運作</a>
+    </div>
+    <div class="badges">
+      <span><i class="dot" style="background:var(--ok)"></i>免費（非商業用途）</span>
+      <span><i class="dot" style="background:var(--ok)"></i>0 AI token 費用</span>
+      <span><i class="dot" style="background:var(--ok)"></i>歌曲不上傳</span>
+      <span><i class="dot" style="background:var(--ok)"></i>不需要 API key</span>
+    </div>
+  </div>
+  <figure class="window">
+    <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span><b>player.html</b>　練習播放器</span></div>
+    <svg class="mock" viewBox="0 0 640 468" role="img" aria-label="AutoStrum 播放器示意圖：上方是逐字變色的歌詞，左邊是刷法列與控制列，右邊是目前和弦 G 的和弦圖與下一個和弦 D"><rect width="640" height="468" fill="#111316"/><text x="18" y="28" font-size="15" font-weight="800" fill="#ece8e1">Auto<tspan fill="#ffb547">Strum</tspan></text><text x="124" y="28" font-size="12" fill="#8b919b">範例歌曲</text><rect x="434" y="11" width="46" height="24" rx="7" fill="#20242a" stroke="#2c3138"/><text x="457" y="27.5" font-size="11.5" text-anchor="middle" fill="#ece8e1">首頁</text><rect x="486" y="11" width="86" height="24" rx="7" fill="#20242a" stroke="#2c3138"/><text x="529" y="27.5" font-size="11.5" text-anchor="middle" fill="#ece8e1">歌譜／放映</text><rect x="578" y="11" width="46" height="24" rx="7" fill="#20242a" stroke="#2c3138"/><text x="601" y="27.5" font-size="11.5" text-anchor="middle" fill="#ece8e1">匯出</text><line x1="0" y1="45" x2="640" y2="45" stroke="#2c3138"/><rect x="14" y="57" width="612" height="135" rx="12" fill="#191c21" stroke="#2c3138"/><text x="320" y="83" font-size="11.5" letter-spacing="1.5" text-anchor="middle" fill="#8b919b">CHORUS</text><text x="320" y="130" font-size="31" font-weight="700" text-anchor="middle"><tspan fill="#ffb547">這是範例歌</tspan><tspan fill="#ece8e1">詞的第一行</tspan></text><line x1="415" y1="141" x2="473" y2="141" stroke="#8b919b" stroke-width="2" stroke-dasharray="0.1 5" stroke-linecap="round"/><text x="320" y="172" font-size="16" text-anchor="middle" fill="#7d848e">這是範例歌詞的第二行</text><rect x="14" y="204" width="388" height="122" rx="12" fill="#191c21" stroke="#2c3138"/><text x="30" y="228" font-size="12" fill="#8b919b">刷法</text><text class="mono" x="60" y="228" font-size="12" fill="#ece8e1">D-DU-UDU</text><text x="386" y="228" font-size="12" text-anchor="end" fill="#8b919b">第 12 小節 · 4/4</text><rect x="30" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><line x1="37" y1="241.5" x2="62" y2="241.5" stroke="#5a6069" stroke-width="3" stroke-linecap="round"/><path d="M49.5 251V270M43.5 264L49.5 270L55.5 264" fill="none" stroke="#c9cdd3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="49.5" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">1</text><rect x="75.3" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><circle cx="94.8" cy="262" r="2.2" fill="#4b515a"/><text x="94.8" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">&amp;</text><rect x="120.6" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><line x1="127.6" y1="241.5" x2="152.6" y2="241.5" stroke="#5a6069" stroke-width="3" stroke-linecap="round"/><path d="M140.1 251V270M134.1 264L140.1 270L146.1 264" fill="none" stroke="#c9cdd3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="140.1" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">2</text><rect x="165.9" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><path d="M185.4 271V252M179.4 258L185.4 252L191.4 258" fill="none" stroke="#9fb6c9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="185.4" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">&amp;</text><rect x="211.2" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><line x1="218.2" y1="241.5" x2="243.2" y2="241.5" stroke="#5a6069" stroke-width="3" stroke-linecap="round"/><circle cx="230.7" cy="262" r="2.2" fill="#4b515a"/><text x="230.7" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">3</text><rect x="256.5" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><path d="M276 271V252M270 258L276 252L282 258" fill="none" stroke="#9fb6c9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="276" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">&amp;</text><rect x="301.8" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><line x1="308.8" y1="241.5" x2="333.8" y2="241.5" stroke="#5a6069" stroke-width="3" stroke-linecap="round"/><path d="M321.3 251V270M315.3 264L321.3 270L327.3 264" fill="none" stroke="#c9cdd3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="321.3" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">4</text><rect x="347.1" y="240" width="39" height="50" rx="9" fill="#20242a" stroke="#2c3138"/><path d="M366.6 271V252M360.6 258L366.6 252L372.6 258" fill="none" stroke="#9fb6c9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="366.6" y="285" font-size="9.5" text-anchor="middle" fill="#6b727c">&amp;</text><g class="hit" style="--i:0"><rect x="28.8" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M49.5 251V270M43.5 264L49.5 270L55.5 264" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="49.5" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">1</text></g><g class="hit" style="--i:2"><rect x="119.4" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M140.1 251V270M134.1 264L140.1 270L146.1 264" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="140.1" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">2</text></g><g class="hit now" style="--i:3"><rect x="164.7" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M185.4 271V252M179.4 258L185.4 252L191.4 258" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="185.4" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">&amp;</text></g><g class="hit" style="--i:5"><rect x="255.3" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M276 271V252M270 258L276 252L282 258" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="276" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">&amp;</text></g><g class="hit" style="--i:6"><rect x="300.6" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M321.3 251V270M315.3 264L321.3 270L327.3 264" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="321.3" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">4</text></g><g class="hit" style="--i:7"><rect x="345.9" y="238.5" width="41.4" height="53" rx="9.5" fill="#ffb547"/><path d="M366.6 271V252M360.6 258L366.6 252L372.6 258" fill="none" stroke="#1a1205" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="366.6" y="285" font-size="9.5" text-anchor="middle" fill="#4a3510">&amp;</text></g><g class="cur"><line x1="30" y1="234" x2="30" y2="296" stroke="#7cc7ff" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/><line x1="30" y1="234" x2="30" y2="296" stroke="#7cc7ff" stroke-width="3" stroke-linecap="round"/></g><text x="30" y="314" font-size="11" fill="#8b919b">和弦：G</text><rect x="14" y="338" width="388" height="116" rx="12" fill="#191c21" stroke="#2c3138"/><rect x="30" y="353" width="46" height="34" rx="8" fill="#ffb547"/><path d="M48 362.5L60 370L48 377.5z" fill="#1a1205"/><line x1="90" y1="370" x2="300" y2="370" stroke="#2c3138" stroke-width="5" stroke-linecap="round"/><line x1="90" y1="370" x2="158" y2="370" stroke="#ffb547" stroke-width="5" stroke-linecap="round"/><circle cx="158" cy="370" r="7" fill="#ffb547"/><text x="386" y="374" font-size="11.5" text-anchor="end" fill="#8b919b">1:12 / 3:42</text><rect x="30" y="406" width="92" height="28" rx="8" fill="#20242a" stroke="#2c3138"/><text x="41" y="424.5" font-size="11.5" fill="#8b919b">速度<tspan dx="7" fill="#ece8e1">0.75×</tspan></text><rect x="130" y="406" width="150" height="28" rx="8" fill="#20242a" stroke="#2c3138"/><text x="141" y="424.5" font-size="11.5" fill="#8b919b">循環<tspan dx="7" fill="#ece8e1">Verse → Chorus</tspan></text><rect x="288" y="406" width="98" height="28" rx="8" fill="#20242a" stroke="#2c3138"/><text x="299" y="424.5" font-size="11.5" fill="#8b919b">Capo<tspan dx="7" fill="#ece8e1">2</tspan></text><rect x="414" y="204" width="212" height="250" rx="12" fill="#191c21" stroke="#2c3138"/><text x="432" y="264" font-size="58" font-weight="800" fill="#ffb547">G</text><text x="486" y="243" font-size="11.5" fill="#8b919b">Capo 2 指型</text><text x="486" y="260" font-size="11.5" fill="#8b919b">實際：A</text><line x1="437.4" y1="312" x2="510.6" y2="312" stroke="#ece8e1" stroke-width="3"/><line x1="438" y1="335" x2="510" y2="335" stroke="#8b919b" stroke-width="1.2"/><line x1="438" y1="358" x2="510" y2="358" stroke="#8b919b" stroke-width="1.2"/><line x1="438" y1="381" x2="510" y2="381" stroke="#8b919b" stroke-width="1.2"/><line x1="438" y1="404" x2="510" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="438" y1="312" x2="438" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="452.4" y1="312" x2="452.4" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="466.8" y1="312" x2="466.8" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="481.2" y1="312" x2="481.2" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="495.6" y1="312" x2="495.6" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="510" y1="312" x2="510" y2="404" stroke="#8b919b" stroke-width="1.2"/><circle cx="438" cy="369.5" r="5.4" fill="#ece8e1"/><circle cx="452.4" cy="346.5" r="5.4" fill="#ece8e1"/><circle cx="466.8" cy="301.7" r="3.3" fill="none" stroke="#8b919b" stroke-width="1.3"/><circle cx="481.2" cy="301.7" r="3.3" fill="none" stroke="#8b919b" stroke-width="1.3"/><circle cx="495.6" cy="301.7" r="3.3" fill="none" stroke="#8b919b" stroke-width="1.3"/><circle cx="510" cy="369.5" r="5.4" fill="#ece8e1"/><line x1="528" y1="286" x2="528" y2="438" stroke="#2c3138"/><text x="577" y="300" font-size="11.5" text-anchor="middle" fill="#8b919b">下一個</text><text x="577" y="330" font-size="25" font-weight="700" text-anchor="middle" fill="#ece8e1">D</text><text x="577" y="348" font-size="11.5" text-anchor="middle" fill="#8b919b">2 拍後</text><g opacity=".78"><line x1="551.4" y1="374" x2="602.6" y2="374" stroke="#ece8e1" stroke-width="3"/><line x1="552" y1="389" x2="602" y2="389" stroke="#8b919b" stroke-width="1.2"/><line x1="552" y1="404" x2="602" y2="404" stroke="#8b919b" stroke-width="1.2"/><line x1="552" y1="419" x2="602" y2="419" stroke="#8b919b" stroke-width="1.2"/><line x1="552" y1="434" x2="602" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="552" y1="374" x2="552" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="562" y1="374" x2="562" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="572" y1="374" x2="572" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="582" y1="374" x2="582" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="592" y1="374" x2="592" y2="434" stroke="#8b919b" stroke-width="1.2"/><line x1="602" y1="374" x2="602" y2="434" stroke="#8b919b" stroke-width="1.2"/><path d="M549.3 363.9L554.7 369.3M554.7 363.9L549.3 369.3" stroke="#8b919b" stroke-width="1.3" fill="none"/><path d="M559.3 363.9L564.7 369.3M564.7 363.9L559.3 369.3" stroke="#8b919b" stroke-width="1.3" fill="none"/><circle cx="572" cy="366.6" r="2.4" fill="none" stroke="#8b919b" stroke-width="1.3"/><circle cx="582" cy="396.5" r="3.9" fill="#ece8e1"/><circle cx="592" cy="411.5" r="3.9" fill="#ece8e1"/><circle cx="602" cy="396.5" r="3.9" fill="#ece8e1"/></g></svg>
+    <figcaption>示意圖，照播放器的版面畫：上面是逐字變色的歌詞，左邊是刷法列和控制列，右邊是目前和弦與下一個和弦。歌詞是範例文字。</figcaption>
+  </figure>
+</section>
+
+<section class="colors-wrap" aria-label="播放器上的顏色">
+  <div class="colors">
+    <div style="--c:var(--accent);--cf:var(--accent-fill)"><b><i></i>琥珀：現在</b><span>正在唱的字、目前的和弦、亮起的刷法格。</span></div>
+    <div style="--c:var(--cool)"><b><i></i>藍：游標</b><span>在刷法列上照真實拍點移動。</span></div>
+    <div style="--c:var(--ok)"><b><i></i>綠：你改過的</b><span>和弦譜上修改過和弦的小節。</span></div>
+    <div><b><i class="dotted"></i>虛線底線：推估的</b><span>時間是推估出來的字，這裡可能不準。</span></div>
+  </div>
+  <p class="note colors-note">播放器畫面上各種顏色的意思。</p>
+</section>
+
+<section class="sec" id="features">
+  <div class="head">
+    <p class="eyebrow">功能</p>
+    <h2>分析一次，之後照著練。</h2>
+    <p class="sub">給它一個 mp3 或 wav，加上正確的歌詞文字。它算出每個字、每個和弦、每一拍在錄音裡的時間，播放器照這份時間表顯示。</p>
+  </div>
+  <div class="feats">
+    <div class="feat">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/></svg></div>
+      <h3>逐字變色的歌詞</h3>
+      <p>歌詞逐字對齊到歌聲上。當前行放大、照時間刷色，下面預告下一行。</p>
+    </div>
+    <div class="feat">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M12 4v16M17 4v16M7 9h10M7 14h10"/><circle cx="12" cy="11.5" r="1.7" fill="currentColor" stroke="none"/></svg></div>
+      <h3>和弦與和弦圖</h3>
+      <p>自動偵測和弦，解析到半小節。畫面顯示目前和弦、和弦圖、下一個和弦，還有「幾拍後」換。</p>
+    </div>
+    <div class="feat c-cool">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v14M4.5 14.5 8 18l3.5-3.5M16 20V6M12.5 9.5 16 6l3.5 3.5"/></svg></div>
+      <h3>跟著真實拍點的刷法</h3>
+      <p>刷法列的箭頭在錄音裡偵測到的拍點上亮起，游標照真實拍點移動，不是固定 BPM。</p>
+    </div>
+    <div class="feat c-cool">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg></div>
+      <h3>慢速、循環、移調、Capo</h3>
+      <p>速度 0.5–1.0×，放慢不變調。照段名做 A→B 循環。移調和 Capo 只改顯示的和弦名與指型。</p>
+    </div>
+    <div class="feat c-ok">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></div>
+      <h3>和弦錯了自己改</h3>
+      <p>點大字和弦，或開「編輯和弦」後點小節。輸入 <code>G</code> 是整小節，<code>G D</code> 是前後半小節。改完存回曲庫或匯出。</p>
+    </div>
+    <div class="feat c-ok">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg></div>
+      <h3>歌譜總覽與列印</h3>
+      <p>整首歌依段落排好，和弦標在實際換和弦的那個字上方。可調字級、兩欄、列印。</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="how">
+  <div class="head">
+    <p class="eyebrow">怎麼運作</p>
+    <h2>分析和播放分開，中間只隔一個 timeline.json。</h2>
+    <p class="sub">分析用 Python 跑一次。之後練習只需要播放器、音檔和這份 <code>timeline.json</code>，處理都在瀏覽器裡。</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-scroll"><svg class="dia wide" viewBox="0 0 1100 404" role="img" aria-label="流程圖：音檔和歌詞文字進入階段 A 的本機分析（分軌、拍點、和弦、刷法、歌詞對齊），結果寫成 timeline.json，再由階段 B 的播放器、歌譜和匯出頁讀取"><defs><marker id="ah-pipe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="d-head" d="M0 0L10 5L0 10z"/></marker></defs><rect class="d-group" x="214" y="34" width="470" height="344" rx="16"/><text class="d-lab" x="234" y="62">階段 A　分析（Python，在你的電腦上跑）</text><rect class="d-group" x="926" y="34" width="160" height="344" rx="16"/><text class="d-lab" x="940" y="62">階段 B　瀏覽器</text><rect class="d-box" x="16" y="96" width="150" height="64" rx="10"/><text class="d-t" x="91" y="124" text-anchor="middle">音檔</text><text class="d-s" x="91" y="143" text-anchor="middle">mp3、wav</text><rect class="d-box" x="16" y="297" width="150" height="64" rx="10"/><text class="d-t" x="91" y="325" text-anchor="middle">歌詞文字</text><text class="d-s" x="91" y="344" text-anchor="middle">一句一行</text><rect class="d-box" x="234" y="96" width="130" height="64" rx="10"/><text class="d-t" x="299" y="124" text-anchor="middle">分軌</text><text class="d-s mono" x="299" y="143" text-anchor="middle">Demucs</text><path class="d-arrow" d="M166 128H232" marker-end="url(#ah-pipe)"/><path class="d-arrow" d="M364 128H400M400 113V301"/><rect class="d-box" x="470" y="84" width="194" height="58" rx="10"/><text class="d-t" x="484" y="109">A2　拍點與小節</text><text class="d-s mono" x="484" y="128">beat_this</text><path class="d-arrow" d="M400 113H468" marker-end="url(#ah-pipe)"/><text class="d-al" x="435" y="107" text-anchor="middle">伴奏</text><rect class="d-box" x="470" y="150" width="194" height="58" rx="10"/><text class="d-t" x="484" y="175">A3　和弦</text><text class="d-s" x="484" y="194">內建辨識：訊號處理 + Viterbi</text><path class="d-arrow" d="M400 179H468" marker-end="url(#ah-pipe)"/><text class="d-al" x="435" y="173" text-anchor="middle">伴奏分軌</text><rect class="d-box" x="470" y="216" width="194" height="58" rx="10"/><text class="d-t" x="484" y="241">A5　刷法</text><text class="d-s" x="484" y="260">每個段落的代表刷法</text><path class="d-arrow" d="M400 245H468" marker-end="url(#ah-pipe)"/><text class="d-al" x="435" y="239" text-anchor="middle">吉他軌</text><rect class="d-box" x="470" y="286" width="194" height="58" rx="10"/><text class="d-t" x="484" y="311">A4　歌詞整理＋逐字對齊</text><text class="d-s mono" x="484" y="330">Whisper + wav2vec2</text><path class="d-arrow" d="M400 301H468" marker-end="url(#ah-pipe)"/><text class="d-al" x="435" y="295" text-anchor="middle">人聲</text><path class="d-arrow" d="M166 329H468" marker-end="url(#ah-pipe)"/><text class="d-al" x="300" y="323" text-anchor="middle">歌詞</text><path class="d-arrow" d="M664 113H710M664 179H710M664 245H710M664 315H710M710 113V315"/><path class="d-arrow" d="M710 214H742" marker-end="url(#ah-pipe)"/><rect class="d-key" x="744" y="112" width="150" height="204" rx="10"/><text class="d-t mono" x="819" y="142" text-anchor="middle">timeline.json</text><text class="d-s" x="819" y="172" text-anchor="middle">小節與每拍時間</text><text class="d-s" x="819" y="198" text-anchor="middle">和弦</text><text class="d-s" x="819" y="224" text-anchor="middle">逐字歌詞時間</text><text class="d-s" x="819" y="250" text-anchor="middle">段落</text><text class="d-s" x="819" y="276" text-anchor="middle">刷法</text><path class="d-arrow" d="M894 214H910M910 113V315"/><rect class="d-box" x="940" y="84" width="132" height="58" rx="10"/><text class="d-t mono" x="1006" y="109" text-anchor="middle">player.html</text><text class="d-s" x="1006" y="128" text-anchor="middle">練習播放器</text><path class="d-arrow" d="M910 113H938" marker-end="url(#ah-pipe)"/><rect class="d-box" x="940" y="185" width="132" height="58" rx="10"/><text class="d-t mono" x="1006" y="210" text-anchor="middle">show.html</text><text class="d-s" x="1006" y="229" text-anchor="middle">歌譜總覽、列印</text><path class="d-arrow" d="M910 214H938" marker-end="url(#ah-pipe)"/><rect class="d-box" x="940" y="286" width="132" height="58" rx="10"/><text class="d-t mono" x="1006" y="311" text-anchor="middle">export.html</text><text class="d-s" x="1006" y="330" text-anchor="middle">匯出檔案</text><path class="d-arrow" d="M910 315H938" marker-end="url(#ah-pipe)"/></svg></div>
+    <figcaption>音檔先分軌：伴奏拿去找拍點與和弦，吉他軌拿去找刷法，人聲和歌詞文字對齊出逐字時間。結果寫成一份 <code>timeline.json</code>，播放器、歌譜和匯出頁都讀它。</figcaption>
+  </figure>
+  <div class="trust">
+    <div>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      <h3>不呼叫雲端 AI</h3>
+      <p>整條分析流程在本機執行。不需要 API key，也不會產生用量費用。</p>
+    </div>
+    <div>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <h3>歌曲不上傳</h3>
+      <p>播放器和歌譜是純前端，在瀏覽器內處理。本機伺服器只綁在 <code>127.0.0.1</code>。</p>
+    </div>
+    <div>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>
+      <h3>什麼時候會連網</h3>
+      <p>第一次執行下載約 4.5 GB 模型（之後可離線）、下載 YouTube、用歌名搜尋 YouTube 原曲、安裝套件。</p>
+    </div>
+    <div>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+      <h3>分析要多久</h3>
+      <p>實測一首 3 分 42 秒的歌：RTX 4070 約 33 秒，只有 CPU 約 2.6 分鐘。不含第一次的模型下載。</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="strum">
+  <div class="head">
+    <p class="eyebrow">刷法</p>
+    <h2>箭頭照錄音的拍點亮，不照節拍器。</h2>
+  </div>
+  <div class="split">
+    <div class="split-text">
+      <p>刷法寫成一串符號，<b>一拍兩格</b>。預設是 <code>D-DU-UDU</code>（民謠標準），也可以選其他預設，或自己寫。</p>
+      <ul class="syms" aria-label="刷法符號">
+        <li><b>D</b><span>下刷</span></li>
+        <li><b>U</b><span>上刷</span></li>
+        <li><b>X</b><span>悶音</span></li>
+        <li><b>B</b><span>低音</span></li>
+        <li><b>-</b><span>不刷</span></li>
+      </ul>
+      <p>分析時會另外分出吉他軌，替每個段落找一種代表刷法。吉他不明顯的歌，段落退回歌曲的預設刷法。</p>
+      <p>想聽刷點的位置，可以開合成吉他（預設關），它在每個刷點用原調和弦發聲。</p>
+    </div>
+    <figure class="fig">
+      <div class="fig-scroll"><svg class="dia mid" viewBox="0 0 640 262" role="img" aria-label="刷法圖解：上排的八個刷法格放在偵測到的拍點和前後兩拍的中點，間距不等；下排是固定 BPM 的等寬格子，兩排之間的虛線顯示位置差"><defs><marker id="ah-strum" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="d-head" d="M0 0L10 5L0 10z"/></marker></defs><text class="d-t" x="16" y="22">AutoStrum：格子放在偵測到的拍點上</text><text class="s-num" x="80" y="46" text-anchor="middle">1</text><line class="s-tick" x1="80" y1="52" x2="80" y2="62"/><text class="s-num" x="215" y="46" text-anchor="middle">2</text><line class="s-tick" x1="215" y1="52" x2="215" y2="62"/><text class="s-num" x="330" y="46" text-anchor="middle">3</text><line class="s-tick" x1="330" y1="52" x2="330" y2="62"/><text class="s-num" x="470" y="46" text-anchor="middle">4</text><line class="s-tick" x1="470" y1="52" x2="470" y2="62"/><line class="s-bar" x1="580" y1="36" x2="580" y2="206"/><text class="d-al" x="588" y="46">下一小節</text><line class="s-drift" x1="80" y1="112" x2="80" y2="172"/><line class="s-drift" x1="147.5" y1="112" x2="142.5" y2="172"/><line class="s-drift" x1="215" y1="112" x2="205" y2="172"/><line class="s-drift" x1="272.5" y1="112" x2="267.5" y2="172"/><line class="s-drift" x1="330" y1="112" x2="330" y2="172"/><line class="s-drift" x1="400" y1="112" x2="392.5" y2="172"/><line class="s-drift" x1="470" y1="112" x2="455" y2="172"/><line class="s-drift" x1="525" y1="112" x2="517.5" y2="172"/><rect class="s-slot s-beat" x="61" y="66" width="38" height="46" rx="9"/><path class="s-glyph" d="M80 79V98M74 92L80 98L86 92"/><rect class="s-slot" x="128.5" y="66" width="38" height="46" rx="9"/><circle class="s-rest" cx="147.5" cy="89" r="2.4"/><rect class="s-slot s-beat" x="196" y="66" width="38" height="46" rx="9"/><path class="s-glyph" d="M215 79V98M209 92L215 98L221 92"/><rect class="s-slot s-hit" x="253.5" y="66" width="38" height="46" rx="9"/><path class="s-glyph s-on" d="M272.5 99V80M266.5 86L272.5 80L278.5 86"/><rect class="s-slot s-beat" x="311" y="66" width="38" height="46" rx="9"/><circle class="s-rest" cx="330" cy="89" r="2.4"/><rect class="s-slot" x="381" y="66" width="38" height="46" rx="9"/><path class="s-glyph" d="M400 99V80M394 86L400 80L406 86"/><rect class="s-slot s-beat" x="451" y="66" width="38" height="46" rx="9"/><path class="s-glyph" d="M470 79V98M464 92L470 98L476 92"/><rect class="s-slot" x="506" y="66" width="38" height="46" rx="9"/><path class="s-glyph" d="M525 99V80M519 86L525 80L531 86"/><line class="s-cur" x1="259.5" y1="58" x2="259.5" y2="120"/><text class="d-al" x="16" y="224">固定 BPM：每格一樣寬</text><rect class="s-fixed" x="61" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="123.5" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="186" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="248.5" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="311" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="373.5" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="436" y="172" width="38" height="28" rx="7"/><rect class="s-fixed" x="498.5" y="172" width="38" height="28" rx="7"/><path class="d-arrow" d="M16 242H622" marker-end="url(#ah-strum)"/><text class="d-al" x="624" y="258" text-anchor="end">時間</text></svg></div>
+      <figcaption>一小節的 <code>D-DU-UDU</code>。正拍的格子（外框是琥珀色）用偵測到的拍點時間，反拍的格子放在前後兩拍的中點。真人演奏的拍子不等長，所以格子的間距和固定 BPM 的等寬格子不同。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="steps">
+  <div class="head">
+    <p class="eyebrow">使用步驟</p>
+    <h2>從 start.bat 到匯出，七步。</h2>
+    <p class="sub">第一次使用前要先建好 Python 環境，做法在本段最下面。之後每次都從第 1 步開始。</p>
+  </div>
+  <ol class="steps">
+    <li>
+      <h3>雙擊 <code>start.bat</code></h3>
+      <p>會開一個黑色視窗，那是伺服器，使用期間不要關，要結束按 <kbd>Ctrl</kbd> + <kbd>C</kbd>。瀏覽器會自動打開首頁 <code>127.0.0.1:8765</code>。</p>
+    </li>
+    <li>
+      <h3>新增歌曲</h3>
+      <p>按「<b>＋ 新增歌曲</b>」開啟工作區。貼上 YouTube 單一影片網址，按「下載 mp3」；或按「使用本機檔案」選 mp3、mp4 等檔案。不支援播放清單。</p>
+    </li>
+    <li>
+      <h3>準備歌詞</h3>
+      <p>按「從影片說明帶入」，或貼上整段原文，分析時會自動挑出歌詞、排成演唱順序。也可以自己排：照演唱順序一行一句，加上段名行。</p>
+<pre>[Verse]
+範例歌詞第一行
+範例歌詞第二行
+[Chorus]
+範例副歌一行</pre>
+    </li>
+    <li>
+      <h3>按「分析」</h3>
+      <p>背景依序做人聲分離、拍點、歌詞對齊、和弦，進度和記錄即時顯示。4 分鐘的歌，GPU 約 35 秒，只有 CPU 約 2.5 分鐘。第一次會先下載約 4.5 GB 模型。</p>
+    </li>
+    <li>
+      <h3>開啟播放器</h3>
+      <p>按「開啟播放器」跟著原曲練。<kbd>空白</kbd> 播放／暫停，<kbd>←</kbd> <kbd>→</kbd> 前後 5 秒，<kbd>[</kbd> <kbd>]</kbd> 上／下一小節。和弦不對就點它修改。</p>
+    </li>
+    <li>
+      <h3>對答案 <span class="tag">選用</span></h3>
+      <p>手邊有這首歌的參考和弦時，貼到工作區的「參考解答」，按「儲存解答並比對」。報告主要看大小調正確率。解答只是參考，本身也可能有錯。</p>
+    </li>
+    <li>
+      <h3>匯出</h3>
+      <p>按「匯出」，左邊分樂譜、音樂／影片、歌詞三類選格式與選項，右邊即時預覽。要一次帶走幾種檔案，按「＋ 加入打包清單」再下載 ZIP。</p>
+    </li>
+  </ol>
+  <details class="more">
+    <summary>第一次使用前：安裝</summary>
+    <ul>
+      <li>需要 <b>Python 3.10–3.13</b>。不需要另外裝 ffmpeg，也不需要 C 編譯器。</li>
+      <li>建立 <code>.venv</code>，先裝 PyTorch（NVIDIA GPU 版或只有 CPU 版擇一），再執行 <code>pip install -r requirements.txt</code>。完整指令在專案 README 的「安裝」。</li>
+      <li><code>start.bat</code> 找不到環境時，也會顯示安裝指令。</li>
+      <li>第一次分析會自動下載約 4.5 GB 模型，之後可以離線分析。</li>
+    </ul>
+  </details>
+</section>
+
+<section class="sec" id="export">
+  <div class="head">
+    <p class="eyebrow">匯出</p>
+    <h2>輸出成別的軟體讀得懂的檔案。</h2>
+    <p class="sub">所有檔案都照目前的分析結果和你選的選項即時產生。</p>
+  </div>
+  <div class="map-box">
+    <table class="map">
+      <thead><tr><th>類別</th><th>格式</th><th>用途與選項</th></tr></thead>
+      <tbody>
+        <tr><td>樂譜</td><td>PDF、PNG、HTML、ChordPro、<code>.mst</code></td><td>可選調、Capo、指型或實際音、字級、欄數、紙張。有 Capo 時和弦預設寫指型。</td></tr>
+        <tr><td>歌詞</td><td>OpenLyrics XML、純文字 TXT、PowerPoint PPTX、SRT、LRC、ASS</td><td>給教會已經在用的放映軟體匯入：OpenLP、FreeShow、ProPresenter、PowerPoint。PPTX 是靜態文字頁。</td></tr>
+        <tr><td>音樂／影片</td><td>MP3 原曲、伴奏、人聲；練唱用的字幕影片</td><td>匯出的音軌不會變調。</td></tr>
+        <tr><td>資料</td><td><code>timeline.json</code></td><td>分析結果本身。在播放器改過的和弦可以存回曲庫，匯出就用修正後的版本。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="after">還沒分析的歌只能匯出 MP3 原曲，以及有歌詞檔時的純文字歌詞。</p>
+</section>
+
+<section class="sec" id="scope">
+  <div class="head">
+    <p class="eyebrow">做與不做</p>
+    <h2>只做分析和樂手練習，放映交給放映軟體。</h2>
+    <p class="sub">教會多半已經有熟悉的放映軟體。AutoStrum 負責把分析結果輸出成它們讀得懂的檔案，不再做一套。</p>
+  </div>
+  <div class="scope">
+    <div class="yes">
+      <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>做</h3>
+      <ul>
+        <li><b>分析</b>：YouTube 下載、歌詞整理、拍點與小節、和弦、逐字歌詞時間、刷法。</li>
+        <li><b>樂手練習</b>：播放器、歌譜總覽與列印。</li>
+        <li><b>修正</b>：在播放器改和弦，改完匯出或存回曲庫。</li>
+        <li><b>匯出</b>：樂譜、歌詞、音樂與 <code>timeline.json</code>，給別的軟體用。</li>
+      </ul>
+    </div>
+    <div class="no">
+      <h3><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>不做</h3>
+      <ul>
+        <li><b>放映排程</b>：歌單、節目流程、轉場、預告下一首。</li>
+        <li><b>放映設備功能</b>：動態背景、背景影片庫、多螢幕或舞台螢幕輸出、NDI、遠端遙控、聖經經文。</li>
+        <li><b>放映軟體的專有格式</b>：ProPresenter <code>.pro</code>、EasyWorship、FreeShow <code>.show</code>。</li>
+        <li><b>擴充內建的放映模式</b>：歌譜頁的放映模式維持現狀，定位是預覽與救急。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="rights">
+    <div>
+      <h3>版權</h3>
+      <p>匯出的歌詞、歌譜與音檔仍屬原著作權人。AutoStrum 不散布任何歌曲，音檔與歌詞由使用者自備。請只下載你有權使用的內容；在聚會中投影或印製前，請確認教會的 CCLI 等授權。</p>
+    </div>
+    <div class="plain">
+      <h3>已知限制與授權</h3>
+      <p>和弦辨識會有錯（合成測試約 8 成正確），請在播放器修正後匯出。刷法預設是為 4/4、3/4 設計。程式以 PolyForm Noncommercial 1.0.0 授權，原始碼公開：個人、教會、團契、學校等非商業用途免費，商業使用需另外取得授權。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>AutoStrum：卡拉OK字幕、吉他和弦自動偵測、跟著原曲刷的練習工具</span>
+  <span>本頁的圖都是示意圖，歌詞為範例文字。</span>
+</footer>
+
+</div>
+</body>
+</html>
