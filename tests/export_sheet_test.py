@@ -19,7 +19,7 @@ Checks:
     per labelled section (a song without labels has none); lyrics with [x] / {x} / #x stay lyrics
   - PDF (system Edge / Chrome): %PDF, A4 portrait / landscape, page count, 1 and 2 columns,
     selectable text; PNG: width = A4 width x scale, nothing cut off at the bottom, long song
-  - no browser (AUTOSTRUM_BROWSER = a missing file): clear error, fallback link to a printable page
+  - no browser (KARASTRUM_BROWSER = a missing file): clear error, fallback link to a printable page
     that the server accepts; cancel kills the browser and leaves no temp files
   - with a temporary server.py (random free ports): describe, downloads, preview, fallback page,
     PDF / PNG jobs, a server without a browser; Chrome (selenium, if installed) opens the HTML:
@@ -576,7 +576,7 @@ def sec_fallback(lib, tmp):
     keep = os.environ.get(headless.ENV_BROWSER)
     os.environ[headless.ENV_BROWSER] = str(tmp / "no-such-browser" / "msedge.exe")
     try:
-        check("AUTOSTRUM_BROWSER = a missing file -> no browser", headless.find_browser() is None)
+        check("KARASTRUM_BROWSER = a missing file -> no browser", headless.find_browser() is None)
         song = X.load_song(lib, "syn")
         opts = opts_for("pdf", song, transpose=2, capo=1, cols=2, paper="landscape", footer="CCLI 1")
         p = X.make_preview(X.get("pdf"), song, opts)
@@ -601,7 +601,7 @@ def sec_fallback(lib, tmp):
         pn = X.make_preview(X.get("png"), song, opts_for("png", song))
         check("no browser: png fallback 改用瀏覽器開啟", pn["fallback"]["label"] == "改用瀏覽器開啟" and "無法自動產生 PNG" in pn["info"])
         os.environ[headless.ENV_BROWSER] = "none"
-        check("AUTOSTRUM_BROWSER=none -> no browser", headless.find_browser() is None)
+        check("KARASTRUM_BROWSER=none -> no browser", headless.find_browser() is None)
     finally:
         if keep is None:
             os.environ.pop(headless.ENV_BROWSER, None)

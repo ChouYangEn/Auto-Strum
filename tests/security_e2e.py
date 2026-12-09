@@ -368,10 +368,10 @@ try:
         check(f"{page}: XFO / nosniff / Referrer-Policy / COOP",
               h.get("x-frame-options") == "SAMEORIGIN" and h.get("x-content-type-options") == "nosniff"
               and h.get("referrer-policy") == "no-referrer" and h.get("cross-origin-opener-policy") == "same-origin")
-        check(f"{page}: Server header without Python version", h.get("server") == "AutoStrum/1", h.get("server"))
+        check(f"{page}: Server header without Python version", h.get("server") == "KaraStrum/1", h.get("server"))
     st, h, body = req("GET", "/api/library")
     check("API: JSON + nosniff + locked-down CSP", st == 200 and h.get("x-content-type-options") == "nosniff"
-          and h.get("content-security-policy", "").startswith("default-src 'none'") and h.get("server") == "AutoStrum/1")
+          and h.get("content-security-policy", "").startswith("default-src 'none'") and h.get("server") == "KaraStrum/1")
     check("/api/library lists the songs", sorted(e["slug"] for e in json.loads(body)) == ["broken", "song1", "xss", "xssb"])
     thumbs = {e["slug"]: e.get("thumb") for e in json.loads(body)}
     check("/api/library thumb: same-origin library/<slug>/thumb.jpg only where the file exists (meta.json values ignored)",

@@ -70,7 +70,7 @@ def raises(fn, exc=Exception, match=None):
 
 # ------------------------------------------------------------------ test songs
 def timeline_from_truth(path: Path, title: str, language: str) -> dict:
-    """An AutoStrum timeline built from a synthetic song's ground truth (beats, chords, words)."""
+    """A KaraStrum timeline built from a synthetic song's ground truth (beats, chords, words)."""
     t = json.loads(path.read_text(encoding="utf-8"))
     beats, downs, dur = t["beats"], t["downbeats"], t["duration"]
     bars = []

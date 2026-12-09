@@ -9,7 +9,7 @@
     file's package list (a package added to the lock file, e.g. swift-f0, appears without code changes; a
     stale licenses.json fails the build)
   - karastrum/setup_api.py: component states, PyTorch variant, plan validation (english / strum), hardware rules
-    (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
+    (driver / VRAM, KARASTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
     (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare,
     every install ends with the self-check; the self-check itself (tools/selfcheck.py, base scope, in
     this interpreter): result kept in selfcheck.json, tracebacks only in setup.log, stale after a change;
@@ -45,9 +45,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 TMP = Path(tempfile.mkdtemp(prefix="karastrum_packaging_test 測試 "))
-for k in ("AUTOSTRUM_MODE", "AUTOSTRUM_LOCAL", "AUTOSTRUM_DATA", "AUTOSTRUM_LIBRARY", "AUTOSTRUM_FAKE_GPU"):
-    os.environ.pop(k, None)
-os.environ["AUTOSTRUM_LOCAL"] = str(TMP / "本機 資料" / "AutoStrum")  # never the real %LOCALAPPDATA%\AutoStrum
+for k in ("MODE", "LOCAL", "DATA", "LIBRARY", "FAKE_GPU", "ASCII_DIR"):  # also the legacy AUTOSTRUM_* (paths.getenv)
+    os.environ.pop("KARASTRUM_" + k, None)
+    os.environ.pop("AUTOSTRUM_" + k, None)
+os.environ["KARASTRUM_LOCAL"] = str(TMP / "本機 資料" / "KaraStrum")  # never the real %LOCALAPPDATA%\KaraStrum
 fails: list[str] = []
 
 
@@ -130,7 +131,7 @@ args = [str(pyd), str(out), "--version", "9.9.9", "--vendor", str(ROOT / "vendor
         "--packages", str(TMP / "licenses.json"), "--lock", str(lock2)]
 rc = MN.main(args)
 txt = out.read_text(encoding="utf-8") if out.is_file() else ""
-check("notices written", rc == 0 and txt.startswith("AutoStrum 9.9.9"))
+check("notices written", rc == 0 and txt.startswith("KaraStrum 9.9.9"))
 check("notices: vendor/signalsmith-stretch with its MIT license and VERSION.txt",
       "app\\vendor\\signalsmith-stretch - LICENSE.txt" in txt and "MIT License" in txt and "1.3.2" in txt)
 check("notices: vendor/opensheetmusicdisplay: OSMD (BSD-3-Clause) + VexFlow (MIT) + the bundle's own notice",
@@ -182,7 +183,7 @@ check("variant from torch", (S.torch_variant({"torch": "2.8.0+cu126"}), S.torch_
 
 
 def hw(fake):
-    os.environ["AUTOSTRUM_FAKE_GPU"] = fake
+    os.environ["KARASTRUM_FAKE_GPU"] = fake
     return S.hardware(refresh=True)
 
 
@@ -255,25 +256,25 @@ os.environ.pop("HF_HOME", None)
 os.environ.pop("TORCH_HOME", None)
 S.configure_environment()
 check("dev mode: model caches untouched", "HF_HOME" not in os.environ)
-os.environ["AUTOSTRUM_MODE"] = "installed"
+os.environ["KARASTRUM_MODE"] = "installed"
 ascii_base = Path(tempfile.mkdtemp(prefix="karastrum_ascii_"))
-os.environ["AUTOSTRUM_ASCII_DIR"] = str(ascii_base)
+os.environ["KARASTRUM_ASCII_DIR"] = str(ascii_base)
 old_torch = paths.models_dir() / "torch" / "hub" / "checkpoints"
 old_torch.mkdir(parents=True)
 (old_torch / "beat_this-final0.ckpt").write_bytes(b"x")
 S.configure_environment()
 th = Path(os.environ["TORCH_HOME"])
-check("installed: HF_HOME in AUTOSTRUM_LOCAL", os.environ["HF_HOME"] == str(paths.models_dir() / "huggingface"))
+check("installed: HF_HOME in KARASTRUM_LOCAL", os.environ["HF_HOME"] == str(paths.models_dir() / "huggingface"))
 check("installed + Chinese path: TORCH_HOME in an ASCII folder", str(th).isascii() and th.parent.parent ==
-      ascii_base / "AutoStrum" and len(th.parent.name) == 12, str(th))
+      ascii_base / "KaraStrum" and len(th.parent.name) == 12, str(th))
 check("torch files fetched earlier moved there", (th / "hub" / "checkpoints" / "beat_this-final0.ckpt").is_file()
       and not (paths.models_dir() / "torch").exists())
 check("models-location.txt for the uninstaller", (paths.local_dir() / S.LOCATION_FILE).read_text("utf-8") == str(th.parent))
 os.environ.pop("TORCH_HOME")
-os.environ["AUTOSTRUM_LOCAL"], saved_local = str(ascii_base / "plain local"), os.environ["AUTOSTRUM_LOCAL"]
+os.environ["KARASTRUM_LOCAL"], saved_local = str(ascii_base / "plain local"), os.environ["KARASTRUM_LOCAL"]
 check("ASCII local folder: TORCH_HOME stays in models", S.torch_home() == paths.models_dir() / "torch")
-os.environ["AUTOSTRUM_LOCAL"] = saved_local
-os.environ.pop("AUTOSTRUM_MODE")
+os.environ["KARASTRUM_LOCAL"] = saved_local
+os.environ.pop("KARASTRUM_MODE")
 shutil.rmtree(ascii_base, ignore_errors=True)
 check("version compare", S._vkey("0.10.0") > S._vkey("0.9.1") and not S._vkey("0.2.0") > S._vkey("0.2.0"))
 try:
@@ -284,12 +285,12 @@ except ValueError:
 
 vc = S.vc_runtime()
 check("VC++ runtime found on this PC (msvcp140.dll + version)", vc["ok"] and vc["version"], str(vc))
-os.environ["AUTOSTRUM_FAKE_VCRT"] = "missing"
+os.environ["KARASTRUM_FAKE_VCRT"] = "missing"
 check("VC++ runtime missing -> not ok, Microsoft's link", not S.vc_runtime()["ok"] and S.vc_runtime()["url"]
       == "https://aka.ms/vs/17/release/vc_redist.x64.exe")
-os.environ["AUTOSTRUM_FAKE_VCRT"] = "old"
+os.environ["KARASTRUM_FAKE_VCRT"] = "old"
 check("VC++ runtime 14.16 -> old", S.vc_runtime()["ok"] and S.vc_runtime()["old"])
-os.environ.pop("AUTOSTRUM_FAKE_VCRT")
+os.environ.pop("KARASTRUM_FAKE_VCRT")
 hw("none")
 steps = S._steps({"components": ["base", "analysis", "models"], "variant": "cpu", "asr": "medium", "english": False})
 check("every install ends with the self-check", steps[-1]["id"] == "check", str([s["id"] for s in steps]))
@@ -580,7 +581,7 @@ def lyrics_cmd():
 
 check("dev: analyze has no --asr-model", not any(a.startswith("--asr-model") for a in analyze_cmd()))
 check("dev: prepare_lyrics has no --asr-model", not any(a.startswith("--asr-model") for a in lyrics_cmd()))
-os.environ["AUTOSTRUM_MODE"] = "installed"
+os.environ["KARASTRUM_MODE"] = "installed"
 paths.settings_path().parent.mkdir(parents=True, exist_ok=True)
 paths.settings_path().write_text('{"asr_model": "medium"}', encoding="utf-8")
 check("installed: --asr-model=medium from settings.json", "--asr-model=medium" in analyze_cmd())
@@ -588,7 +589,7 @@ check("installed: prepare_lyrics gets the same --asr-model=medium", "--asr-model
 paths.settings_path().write_text('{"asr_model": "--evil"}', encoding="utf-8")
 check("installed: unknown asr setting ignored", not any(a.startswith("--asr-model") for a in analyze_cmd())
       and not any(a.startswith("--asr-model") for a in lyrics_cmd()))
-os.environ.pop("AUTOSTRUM_MODE")
+os.environ.pop("KARASTRUM_MODE")
 job = {"id": "y", "progress": 0.0, "log": __import__("collections").deque()}
 server.run_proc = lambda job, cmd, on_line: [on_line(s) for s in (
     "beat backend madmom unavailable: ModuleNotFoundError: No module named 'madmom'",
@@ -670,7 +671,7 @@ check("server: no --offline in the commands (the children's auto applies)",
 out = child_says(analyze_cmd())
 check("server's analyze command, dev (large-v3 not downloaded): online as before, the missing model named",
       "whisper-large-v3 not downloaded yet" in out and "offline mode" not in out, out[-600:])
-os.environ["AUTOSTRUM_MODE"] = "installed"
+os.environ["KARASTRUM_MODE"] = "installed"
 paths.settings_path().write_text('{"asr_model": "medium"}', encoding="utf-8")
 out = child_says(analyze_cmd())
 check("server's analyze command, installed (medium; zh lyrics; every model there): HF offline mode",
@@ -678,10 +679,10 @@ check("server's analyze command, installed (medium; zh lyrics; every model there
 out = child_says(lyrics_cmd())
 check("server's 整理歌詞 command (htdemucs + medium there): HF offline mode",
       "every model this run needs is downloaded: offline mode" in out, out[-600:])
-os.environ.pop("AUTOSTRUM_MODE")
+os.environ.pop("KARASTRUM_MODE")
 
 # ------------------------------------------------------------------ launcher.pyw --stop
-env = dict(os.environ, AUTOSTRUM_LOCAL=str(TMP / "launcher local"))
+env = dict(os.environ, KARASTRUM_LOCAL=str(TMP / "launcher local"))
 r = subprocess.run([sys.executable, str(ROOT / "launcher.pyw"), "--stop"], env=env, capture_output=True, timeout=60)
 check("launcher --stop without a run file: exit 0", r.returncode == 0, r.stderr.decode("utf-8", "replace")[-300:])
 victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -690,7 +691,7 @@ run.mkdir(parents=True, exist_ok=True)
 (run / "launcher.json").write_text(json.dumps({"port": 1, "token": "x", "server_pid": victim.pid,
                                                "launcher_pid": victim.pid}), encoding="utf-8")
 r = subprocess.run([sys.executable, str(ROOT / "launcher.pyw"), "--stop"], env=env, capture_output=True, timeout=90)
-check("launcher --stop never ends a process that is not AutoStrum's", victim.poll() is None and r.returncode == 0)
+check("launcher --stop never ends a process that is not KaraStrum's", victim.poll() is None and r.returncode == 0)
 check("launcher --stop removes the run file", not (run / "launcher.json").exists())
 victim.kill()
 

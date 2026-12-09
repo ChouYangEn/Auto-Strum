@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Compare an KaraStrum timeline with a cleaned reference answer.
+"""Compare a KaraStrum timeline with a cleaned reference answer.
 
     python tools/compare_reference.py song.timeline.json song.reference.json [-o report.json] [--rows 40]
 """

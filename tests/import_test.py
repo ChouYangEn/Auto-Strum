@@ -79,7 +79,7 @@ check("acoustid: best recording", ID.parse_acoustid({"status": "ok", "results": 
       == {"title": "Oceans", "artist": "Hillsong UNITED", "score": 0.93})
 check("acoustid: below threshold / error", ID.parse_acoustid({"status": "ok", "results": [{"score": 0.3, "recordings": [{"title": "x"}]}]})
       is None and ID.parse_acoustid({"status": "error"}) is None)
-os.environ.pop("AUTOSTRUM_ACOUSTID_KEY", None)
+os.environ.pop("KARASTRUM_ACOUSTID_KEY", None)
 check("acoustid: off unless configured", ID.acoustid_config() == (None, None))
 
 seen = []
@@ -158,7 +158,7 @@ import server
 sys.exit(server.main(sys.argv[1:]))
 """, encoding="utf-8")
 env = dict(os.environ, PYTHONIOENCODING="utf-8")
-env.pop("AUTOSTRUM_ACOUSTID_KEY", None)
+env.pop("KARASTRUM_ACOUSTID_KEY", None)
 srv = subprocess.Popen([sys.executable, str(runner), "--port", str(args.port), "--quiet", "--library", str(lib),
                         "--max-upload", "2", "--max-duration", "15"], cwd=str(ROOT), env=env)
 ORIGIN = f"http://127.0.0.1:{args.port}"

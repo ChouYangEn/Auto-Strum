@@ -816,7 +816,7 @@ def track_score():
     check("score: the vendored OSMD, melody.json and the engraving cache are not served", all(s == 404 for _, s in bad), bad)
 
     # ---- a server that finds no browser: the formats stay listed, the reason + fallback instead of an error
-    env3 = dict(env, AUTOSTRUM_BROWSER="none")
+    env3 = dict(env, KARASTRUM_BROWSER="none")
     P3 = P + 7  # clear of the other tests' default ports (8793-8798)
     srv3 = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(P3), "--quiet", "--library", str(lib)],
                             cwd=str(ROOT), env=env3, stdout=slog, stderr=slog)

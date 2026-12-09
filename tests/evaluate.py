@@ -1,4 +1,4 @@
-"""Compare an AutoStrum timeline.json against ground truth (acceptance criteria).
+"""Compare a KaraStrum timeline.json against ground truth (acceptance criteria).
 
     python tests/evaluate.py song.timeline.json truth.json lyrics.txt [--sample 20]
 

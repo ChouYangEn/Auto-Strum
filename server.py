@@ -2052,7 +2052,7 @@ class Server(ThreadingHTTPServer):
 
 
 def already_running(port: int) -> bool:
-    """True if an KaraStrum server answers on this port."""
+    """True if a KaraStrum server answers on this port."""
     import http.client
 
     try:

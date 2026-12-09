@@ -1,4 +1,4 @@
-"""Compare an KaraStrum timeline with a reference chord answer (see reference.py).
+"""Compare a KaraStrum timeline with a reference chord answer (see reference.py).
 
 References like Chordify give one chord per beat but no timestamps, so the two beat
 sequences are aligned by chord agreement: a global beat offset first, then local re-syncs

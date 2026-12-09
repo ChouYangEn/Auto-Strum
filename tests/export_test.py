@@ -237,8 +237,9 @@ def sec_build_mst_unchanged(dirs):
             # (a .mst from before the v2 format is the old layout: skipped)
             if f.exists() and abs(f.stat().st_mtime - p.stat().st_mtime) < 120 \
                     and (ext != ".mst" or f.read_text(encoding="utf-8-sig").startswith("mst: 2\n")):
+                # an .lrc written before the rename says [re:AutoStrum] (legacy name), otherwise identical
                 check(f"{ext} == file analyze.py wrote: {p.parent.name}/{f.name}",
-                      fn(tl) == f.read_text(encoding="utf-8-sig"))
+                      fn(tl) == f.read_text(encoding="utf-8-sig").replace("[re:AutoStrum]", "[re:KaraStrum]", 1))
     print(f"  {len(files)} real timelines")
     bad = [s for s in range(400) if v1_mst(random_timeline(s)) != legacy_build_mst(random_timeline(s))]
     check("chord placement == pre-refactor on 400 random timelines", not bad, f"seeds {bad[:5]}")
@@ -557,25 +558,60 @@ def sec_jobs(lib: Path):
 
 
 def sec_paths(tmp: Path):
-    keep = {k: os.environ.get(k) for k in (paths.ENV_MODE, paths.ENV_DATA, paths.ENV_LIBRARY, paths.ENV_LOCAL)}
+    names = (paths.ENV_MODE, paths.ENV_DATA, paths.ENV_LIBRARY, paths.ENV_LOCAL)
+    keep = {k: os.environ.get(k) for k in names + tuple(k.replace("KARASTRUM_", "AUTOSTRUM_") for k in names)}
     try:
         for k in keep:
             os.environ.pop(k, None)
         check("dev mode: library = <repo>/library", paths.library_dir() == ROOT / "library" and not paths.is_installed())
         os.environ[paths.ENV_MODE] = "installed"
         os.environ[paths.ENV_LOCAL] = str(tmp / "local")
-        check("installed: library = Documents\\AutoStrum\\library", paths.library_dir() == paths.documents_dir() / "AutoStrum" / "library")
+        check("installed: library = Documents\\KaraStrum\\library", paths.library_dir() == paths.app_folder(paths.documents_dir()) / "library"
+              and paths.app_folder(paths.documents_dir()).name in ("KaraStrum", "AutoStrum"))
         check("installed: env / models / settings under the local folder",
               paths.models_dir() == tmp / "local" / "models" and paths.settings_path() == tmp / "local" / "settings.json")
         (tmp / "local").mkdir()
         (tmp / "local" / "settings.json").write_text(json.dumps({"library": str(tmp / "mylib")}), encoding="utf-8")
         check("installed: settings.json library", paths.library_dir() == tmp / "mylib")
         os.environ[paths.ENV_DATA] = str(tmp / "data")
-        check("AUTOSTRUM_DATA wins over settings", paths.library_dir() == tmp / "data" / "library")
+        check("KARASTRUM_DATA wins over settings", paths.library_dir() == tmp / "data" / "library")
         os.environ[paths.ENV_LIBRARY] = str(tmp / "lib2")
-        check("AUTOSTRUM_LIBRARY wins", paths.library_dir() == tmp / "lib2")
+        check("KARASTRUM_LIBRARY wins", paths.library_dir() == tmp / "lib2")
         check("documents_dir exists", paths.documents_dir().is_dir(), str(paths.documents_dir()))
         check("export cache dir", paths.export_cache_dir(Path("L"), "s") == Path("L") / "s" / "s_export")
+        # renamed from AutoStrum: the legacy variables and folders keep working (nothing is orphaned)
+        for k in keep:
+            os.environ.pop(k, None)
+        os.environ["AUTOSTRUM_LIBRARY"] = str(tmp / "old lib")
+        check("legacy AUTOSTRUM_LIBRARY still read", paths.library_dir() == tmp / "old lib")
+        os.environ[paths.ENV_LIBRARY] = str(tmp / "new lib")
+        check("KARASTRUM_LIBRARY wins over the legacy variable", paths.library_dir() == tmp / "new lib")
+        os.environ.pop(paths.ENV_LIBRARY)
+        os.environ.pop("AUTOSTRUM_LIBRARY")
+        os.environ["AUTOSTRUM_MODE"] = "installed"
+        check("legacy AUTOSTRUM_MODE=installed still read", paths.is_installed())
+        os.environ["AUTOSTRUM_MODE"] = "  "
+        os.environ[paths.ENV_MODE] = "installed"
+        check("blank legacy variable ignored", paths.is_installed() and paths.getenv("MODE") == "installed")
+        base = tmp / "appdata"
+        base.mkdir()
+        check("app_folder: new name when nothing exists", paths.app_folder(base) == base / "KaraStrum")
+        (base / "AutoStrum" / "env").mkdir(parents=True)
+        check("app_folder: legacy AutoStrum folder kept when only it exists", paths.app_folder(base) == base / "AutoStrum")
+        (base / "KaraStrum").mkdir()
+        check("app_folder: KaraStrum once it exists", paths.app_folder(base) == base / "KaraStrum")
+        old_local = os.environ.get("LOCALAPPDATA")
+        try:
+            (base / "KaraStrum").rmdir()
+            os.environ["LOCALAPPDATA"] = str(base)
+            if os.name == "nt":
+                check("installed: env / models stay in the legacy %LOCALAPPDATA%/AutoStrum",
+                      paths.local_dir() == base / "AutoStrum" and paths.env_dir() == base / "AutoStrum" / "env")
+        finally:
+            if old_local is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = old_local
     finally:
         for k, v in keep.items():
             if v is None:
