@@ -48,7 +48,7 @@ if (-not $Installer) {
 }
 if (-not $Installer -or -not (Test-Path $Installer)) { throw "installer not found (build it with packaging\build.ps1)" }
 $Installer = (Resolve-Path $Installer).Path
-if (-not $WorkDir) { $WorkDir = Join-Path $env:TEMP "autostrum-smoke" }
+if (-not $WorkDir) { $WorkDir = Join-Path $env:TEMP "karastrum-smoke" }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 if (-not $Python) { $Python = Join-Path $Root ".venv\Scripts\python.exe" }
 

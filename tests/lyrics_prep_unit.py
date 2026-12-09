@@ -1,4 +1,4 @@
-"""Lyrics preparation (autostrum/lyrics_prep.py): cleaning real YouTube descriptions down to the lyric lines,
+"""Lyrics preparation (karastrum/lyrics_prep.py): cleaning real YouTube descriptions down to the lyric lines,
 locating every line in a (synthetic) ASR transcript and arranging them in sung order with repeats, naming
 sections, the ASR unit stream and the end-to-end arrange_lyrics(). No models, no network, about a second.
 
@@ -16,8 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from autostrum.align import CJK_RE, norm_unit, unit_similarity  # noqa: E402
-from autostrum.lyrics_prep import (_units, arrange_lines, arrange_lyrics, asr_unit_stream,  # noqa: E402
+from karastrum.align import CJK_RE, norm_unit, unit_similarity  # noqa: E402
+from karastrum.lyrics_prep import (_units, arrange_lines, arrange_lyrics, asr_unit_stream,  # noqa: E402
                                    build_lyrics_txt, clean_lyrics, extract_language, label_sections,
                                    name_sections)
 

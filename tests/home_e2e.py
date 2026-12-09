@@ -53,7 +53,7 @@ shots = Path(args.shots)
 shots.mkdir(parents=True, exist_ok=True)
 
 src = Path(args.library)
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_home_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_home_"))
 lib = tmp / "library"
 lib.mkdir()
 shutil.copytree(src / "test_song", lib / "test_song")

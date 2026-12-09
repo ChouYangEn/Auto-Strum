@@ -1,4 +1,4 @@
-"""Tests of the music / video export formats (autostrum/exporters/media.py, youtube_video.py).
+"""Tests of the music / video export formats (karastrum/exporters/media.py, youtube_video.py).
 
     python tests/export_media_test.py [--song DIR] [--no-server] [-v]
 
@@ -48,10 +48,10 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from autostrum import exporters as X  # noqa: E402
-from autostrum.exporters import _ffmpeg as F  # noqa: E402
-from autostrum.exporters import media as M  # noqa: E402
-from autostrum.exporters import youtube_video as YV  # noqa: E402
+from karastrum import exporters as X  # noqa: E402
+from karastrum.exporters import _ffmpeg as F  # noqa: E402
+from karastrum.exporters import media as M  # noqa: E402
+from karastrum.exporters import youtube_video as YV  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--song", help="an analysed song folder to time (copied; never modified)")
@@ -770,7 +770,7 @@ def sec_real(src: Path, tmp: Path):
 
 
 def main():
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_media_test_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_media_test_"))
     sections = [("registry", lambda: sec_registry(lib)), ("mp3_stems", lambda: sec_stems(lib)), ("mp4", lambda: sec_mp4(lib)),
                 ("cancel", lambda: sec_cancel(lib)), ("mp4_video (fake yt-dlp)", lambda: sec_video(lib, tmp))]
     if not args.no_server:

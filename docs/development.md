@@ -10,7 +10,7 @@
 
 **版本號**
 
-- 唯一來源：`autostrum/__init__.py` 的 `__version__`（[語意化版本](https://semver.org/lang/zh-TW/)）。
+- 唯一來源：`karastrum/__init__.py` 的 `__version__`（[語意化版本](https://semver.org/lang/zh-TW/)）。
 - 每次變更記在 [`CHANGELOG.md`](../CHANGELOG.md) 的 `[Unreleased]`；發版時改成 `[X.Y.Z] - 日期`。
 - 發版 commit 打 annotated tag：`git tag -a vX.Y.Z -m "AutoStrum vX.Y.Z"`。
 

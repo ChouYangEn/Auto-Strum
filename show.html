@@ -591,7 +591,7 @@ function sheetStrum(g){
 
 /* ==== unsure chords ==== chord confidence (docs/architecture.md): chord_changes[j].conf 0..1 (no conf = certain), one display
    level CHORD_LOW; the sheet and its print mark them (--unsure / grey + the dotted underline), the projection never does */
-const CHORD_LOW = 0.45;   // = autostrum/chords.py CHORD_LOW
+const CHORD_LOW = 0.45;   // = karastrum/chords.py CHORD_LOW
 const isUnsure = (c, f) => f != null && f < CHORD_LOW && !!parseChord(c);
 function checkChordConf(tl){   // untrusted input: an unusable conf / alt is dropped (= certain / no suggestion), never the timeline
   for(const b of tl.bars) if(isPlain(b) && Array.isArray(b.chord_changes)) for(const c of b.chord_changes){
@@ -604,7 +604,7 @@ function checkChordConf(tl){   // untrusted input: an unusable conf / alt is dro
 
 /* ============================================================ chord placement (port of export.py build_mst) */
 /* [t, chord, conf]: conf = the lowest conf of the chord changes the event stands for (a chord held over several bars is one
-   event), null when none has one (= autostrum.sheet.chord_events(with_conf=True)) */
+   event), null when none has one (= karastrum.sheet.chord_events(with_conf=True)) */
 function chordEvents(bars){
   const ev = []; let last = null;
   for(const b of bars){
@@ -660,7 +660,7 @@ const viewTL = () => S.simple && TL ? Object.assign({}, TL, {bars: curBars()}) :
 /* Returns {lines, groups}. groups mirror exactly where build_mst writes a heading:
    {kind:"inst", label, chords:[[c,t,conf]...]}  Intro / Interlude / Outro chord-only lines
    {kind:"lyr", name, header, label, rows:[{li, tokens:[{text,start,end,chords:[[c,t,conf]]}], tail:[[c,t,conf]], start, end}]}
-   (conf: see chordEvents; = autostrum.sheet.place_chords(tl, with_conf=True)) */
+   (conf: see chordEvents; = karastrum.sheet.place_chords(tl, with_conf=True)) */
 function buildSheet(tl){
   const ts = tl.time_signature || 4, beat = 60 / Math.max(30, Number(tl.tempo ?? 90)), tol = 0.6 * beat, barLen = beat * ts;
   const lines = (tl.lyrics || []).filter(l => l.words && l.words.length);
@@ -703,7 +703,7 @@ function buildSheet(tl){
   if(post.length) groups.push({kind:"inst", label: lines.length ? "Outro" : "Chords", mst: "Outro", chords: post});
   return {lines, groups};
 }
-/* ==== mst ==== .mst v2 text (MuSheefect): line-for-line port of autostrum/sheet.py mst_header / mst_body
+/* ==== mst ==== .mst v2 text (MuSheefect): line-for-line port of karastrum/sheet.py mst_header / mst_body
    (same code in player.html and show.html; the e2e tests compare it with Python build_mst; docs/export.md) */
 const MST_BARS_PER_LINE = 4;
 const mstSafe = t => String(t ?? "").replace(/[\[\]]/g, "").replace(/\|/g, "｜").replace(/(^|\s)#/g, "$1＃");
@@ -1014,7 +1014,7 @@ function rowHTML(r, withChords, mark = false){
 function renderHead(){
   if(!TL) return;
   $("#sTitle").textContent = TL.title || "（未命名）";
-  const k = curKey(), parts = [];   // same wording as autostrum/sheet.py Voicing.describe()
+  const k = curKey(), parts = [];   // same wording as karastrum/sheet.py Voicing.describe()
   parts.push(`調 <b>${esc(k)}</b>${S.transpose ? `（原調 ${esc(transposeKey(TL.key || "C", 0) || "?")}，${signed(S.transpose)}）` : ""}`);
   if(S.capo) parts.push(`Capo <b>${esc(S.capo)}</b>（指型 ${esc(shapeKey())}）`);
   else if(TL.capo) parts.push(`Capo <b>${esc(TL.capo)}</b>`);
@@ -1279,14 +1279,14 @@ function toggleBlank(){ P.blank = !P.blank; renderSlide(); pushState(); }
 function togglePlay(){ if(!haveAudio) return; if(audio.paused){ stretchGesture(); audio.play().catch(() => {}); } else audio.pause(); }
 
 /* ============================================================ operator ↔ audience window */
-const BC = ("BroadcastChannel" in window) ? new BroadcastChannel("autostrum-show") : null;
+const BC = ("BroadcastChannel" in window) ? new BroadcastChannel("karastrum-show") : null;
 const MSG_ORIGIN = /^https?:$/.test(location.protocol) ? location.origin : "*";  // file:// has no usable origin
 let audWin = null, lastSent = 0;
 function send(msg){
   try{ BC && BC.postMessage(msg); }catch(e){}
   try{
     const tgt = AUDIENCE ? window.opener : audWin;
-    if(tgt && !tgt.closed) tgt.postMessage(Object.assign({__autostrum:1}, msg), MSG_ORIGIN);
+    if(tgt && !tgt.closed) tgt.postMessage(Object.assign({__karastrum:1}, msg), MSG_ORIGIN);
   }catch(e){}
 }
 /* window messages: only from our own page (same origin) and only from the paired window */
@@ -1307,7 +1307,7 @@ function pushTL(){ if(!AUDIENCE && TL) send({type:"tl", tl: TL}); }
 function openAudience(){
   if(!TL){ toast("請先載入歌曲"); return; }
   const url = location.href.split(/[?#]/)[0] + "?audience=1";
-  audWin = window.open(url, "autostrum-audience", "popup,width=1280,height=720");
+  audWin = window.open(url, "karastrum-audience", "popup,width=1280,height=720");
   if(!audWin){ toast("瀏覽器擋住了彈出視窗，請允許此頁開新視窗"); return; }
   toast("已開啟觀眾視窗：拖到投影機螢幕後按「全螢幕」"); updateCtl();
 }
@@ -1331,7 +1331,7 @@ function onMsg(m){
   } else if(m.type === "hello"){ pushTL(); pushState(); pushTime(); }
 }
 if(BC) BC.onmessage = e => onMsg(e.data);
-window.addEventListener("message", e => { if(fromPeer(e) && e.data && e.data.__autostrum) onMsg(e.data); });
+window.addEventListener("message", e => { if(fromPeer(e) && e.data && e.data.__karastrum) onMsg(e.data); });
 
 /* ============================================================ main loop */
 let lastCT = -1, lastPerf = 0, lastKaraT = null;

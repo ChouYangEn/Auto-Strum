@@ -9,7 +9,7 @@ Pipeline
   4. Token end times extended by vocal activity; low-confidence lines are linearly
      interpolated from neighbouring lines and flagged ``uncertain``.
 Chinese / Japanese / Korean: one character (syllable) = one token. Other scripts (Latin, Cyrillic, Greek,
-Arabic ...): one word = one token. Languages and their alignment models: autostrum/languages.py.
+Arabic ...): one word = one token. Languages and their alignment models: karastrum/languages.py.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def parse_lyrics(text: str):
 
 
 def detect_language(lines) -> str:
-    """Language of the lyrics from their characters (autostrum.languages.detect)."""
+    """Language of the lyrics from their characters (karastrum.languages.detect)."""
     return languages.detect("\n".join(l["line"] for l in lines))
 
 

@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import grid as G  # noqa: E402
+from karastrum import grid as G  # noqa: E402
 
 PATTERN = "D-DU-UDU"  # tests/make_test_song.py
 TRUTH_SECTIONS = [("Intro", 0, 2), ("Verse", 2, 10), ("Chorus", 10, 18), ("Outro", 18, 20)]

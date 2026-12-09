@@ -1,8 +1,8 @@
 """Output files of an analysis: timeline.json, LRC (enhanced), ASS (\\kf karaoke) and MuSheefect .mst (v2).
 
 ``build_*`` return the text (the export page generates files on the fly from them, see
-autostrum/exporters/); ``write_*`` write the same text to a file (analyze.py). Chord placement
-lives in autostrum/sheet.py (``place_chords``), shared with the other chord formats.
+karastrum/exporters/); ``write_*`` write the same text to a file (analyze.py). Chord placement
+lives in karastrum/sheet.py (``place_chords``), shared with the other chord formats.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """Building blocks of the export framework: errors, Option, Exporter, Song, ExportContext, registry.
 
-Standard library only. Format modules import these from ``autostrum.exporters``.
+Standard library only. Format modules import these from ``karastrum.exporters``.
 """
 from __future__ import annotations
 

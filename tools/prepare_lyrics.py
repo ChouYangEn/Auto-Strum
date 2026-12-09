@@ -19,8 +19,8 @@ from pathlib import Path
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autostrum.lyrics_prep import prepare_lyrics  # noqa: E402
-from autostrum.setup_api import hub_offline  # noqa: E402
+from karastrum.lyrics_prep import prepare_lyrics  # noqa: E402
+from karastrum.setup_api import hub_offline  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("audio", type=Path)

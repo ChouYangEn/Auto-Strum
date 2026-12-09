@@ -1,9 +1,9 @@
-# 匯出架構（export.html + autostrum/exporters/）
+# 匯出架構（export.html + karastrum/exporters/）
 
 > 回到 [README](../README.md#技術文件)　產品邊界見 [scope.md](scope.md)
 
 匯出頁 `export.html` 是**通用渲染器**：它把 `GET /api/export/<slug>` 回傳的格式描述畫成分頁、格式清單與選項，
-自己不知道有哪些格式。每種格式是 `autostrum/exporters/` 裡的一個 `Exporter`；**新增格式＝新增一個模組**，
+自己不知道有哪些格式。每種格式是 `karastrum/exporters/` 裡的一個 `Exporter`；**新增格式＝新增一個模組**，
 `server.py` 與 `export.html` 都不用改。所有檔案都依目前的 `timeline.json` 與選項**即時產生**（分析時寫在歌曲資料夾的
 `.lrc`／`.ass`／`.mst` 不再拿來下載）。
 
@@ -14,34 +14,34 @@ export.html ──GET /api/export/<slug>─────────────�
             ──POST /api/export/<slug>/<fmt>─────────► job → export_to_file()：背景產生（job 格式，依選項快取）
             ──POST /api/export/<slug>/zip───────────► job → export_zip()：打包清單
             ──GET /api/jobs/<id>[/file]、POST /api/jobs/<id>/cancel
-server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/exporters/
+server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 karastrum/exporters/
 ```
 
 | 檔案 | 內容 |
 |---|---|
-| `autostrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
-| `autostrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則；`with_conf=True` 另帶每個和弦的信心）、和弦信心 `chord_conf`／`CHORD_LOW`、歌詞行與段落 `lyric_blocks` |
-| `autostrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 用 `place_chords` 放和弦、`sheet.mst_header`／`mst_body` 寫成 MuSheefect `.mst` v2（見下方「.mst 格式」） |
-| `autostrum/mst_import.py` | `.mst` 匯入：`parse_mst(text)` → 與 `reference.clean_reference` 相同的逐拍和弦＋歌詞、段落順序、速度、Capo；`clean_reference` 認得 `.mst` 就轉給它 |
-| `autostrum/exporters/__init__.py` | 對外介面（下面的名稱都從這裡 import） |
-| `autostrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
-| `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
-| `autostrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
-| `autostrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字；有和弦信心的歌另有「標示不確定的和弦」（見下方） |
-| `autostrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML。`dump_dom` 取回頁面跑完 script 後的 DOM（五線譜排版用，見下方「五線譜」） |
-| `autostrum/exporters/lyrics.py` | `openlyrics`（`with_chords=none\|openlp\|standard`：openlp＝`<chord name/>` 標 0.8，OpenLP 只讀這種；standard＝0.9 的 root/structure/bass；預設不含和弦，FreeShow 不解析和弦）、`srt`（`split=line\|phrase`、`hold`） |
-| `autostrum/exporters/pptx.py` | PowerPoint：16:9、`per_page` 1–4（預設 2）、`font_size`（0＝自動）、`theme=black\|white`、`title_slide`、`labels=none\|corner\|slide`、`blank`、`footer`；微軟正黑體、純靜態 |
-| `autostrum/exporters/_ffmpeg.py` | ffmpeg 執行檔（imageio-ffmpeg）、編碼器偵測（沒有 libx264 改用 h264_mf）、`probe`、`run_ffmpeg`（-progress 進度） |
-| `autostrum/exporters/media.py` | `mp3_stems`（伴奏／人聲，選項 `content=instrumental\|vocals`，缺哪一軌就停用那個值）、`mp4` 字幕影片（`size=1080\|720`、`bg=dark\|black\|light`、`audio=original\|instrumental`；預覽圖在 `<slug>_export/preview/`，保留最新 12 張） |
-| `autostrum/exporters/youtube_video.py` | `mp4_video` 原影片（`quality=720\|1080`，不放進 ZIP）；沿用 server 的 yt-dlp 安全設定與 LIMITS，只下載 meta.json 記錄的影片 id |
-| `autostrum/exporters/score.py`、`_score_render.py` | 五線譜（實驗）：主旋律譜與鋼琴譜的 PDF／PNG／HTML，進階的 MusicXML、MIDI；排版用 `vendor/opensheetmusicdisplay`（見下方「五線譜」） |
+| `karastrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
+| `karastrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則；`with_conf=True` 另帶每個和弦的信心）、和弦信心 `chord_conf`／`CHORD_LOW`、歌詞行與段落 `lyric_blocks` |
+| `karastrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 用 `place_chords` 放和弦、`sheet.mst_header`／`mst_body` 寫成 MuSheefect `.mst` v2（見下方「.mst 格式」） |
+| `karastrum/mst_import.py` | `.mst` 匯入：`parse_mst(text)` → 與 `reference.clean_reference` 相同的逐拍和弦＋歌詞、段落順序、速度、Capo；`clean_reference` 認得 `.mst` 就轉給它 |
+| `karastrum/exporters/__init__.py` | 對外介面（下面的名稱都從這裡 import） |
+| `karastrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
+| `karastrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
+| `karastrum/exporters/basic.py` | 核心格式：`.mst`、MP3 原曲、純文字 TXT、LRC、ASS、`timeline.json` |
+| `karastrum/exporters/sheet.py`、`_sheet_html.py` | 樂譜 `html`（自含單檔）／`pdf`／`png`（一張長圖）／`chordpro`；選項：調、Capo、指型／實際音（預設指型）、字級、欄數、紙張、和弦、和弦圖、段落名、頁尾文字；有和弦信心的歌另有「標示不確定的和弦」（見下方） |
+| `karastrum/headless.py` | 找系統 Edge／Chrome、headless 列印 PDF 與擷取 PNG（暫存 profile；取消與逾時以 PID 結束行程樹）。`AUTOSTRUM_BROWSER` 可指定瀏覽器（`none`＝當作沒有，測試用）；沒有瀏覽器時 PDF／PNG 仍可預覽，`fallback` 指向可直接 Ctrl+P 的 HTML。`dump_dom` 取回頁面跑完 script 後的 DOM（五線譜排版用，見下方「五線譜」） |
+| `karastrum/exporters/lyrics.py` | `openlyrics`（`with_chords=none\|openlp\|standard`：openlp＝`<chord name/>` 標 0.8，OpenLP 只讀這種；standard＝0.9 的 root/structure/bass；預設不含和弦，FreeShow 不解析和弦）、`srt`（`split=line\|phrase`、`hold`） |
+| `karastrum/exporters/pptx.py` | PowerPoint：16:9、`per_page` 1–4（預設 2）、`font_size`（0＝自動）、`theme=black\|white`、`title_slide`、`labels=none\|corner\|slide`、`blank`、`footer`；微軟正黑體、純靜態 |
+| `karastrum/exporters/_ffmpeg.py` | ffmpeg 執行檔（imageio-ffmpeg）、編碼器偵測（沒有 libx264 改用 h264_mf）、`probe`、`run_ffmpeg`（-progress 進度） |
+| `karastrum/exporters/media.py` | `mp3_stems`（伴奏／人聲，選項 `content=instrumental\|vocals`，缺哪一軌就停用那個值）、`mp4` 字幕影片（`size=1080\|720`、`bg=dark\|black\|light`、`audio=original\|instrumental`；預覽圖在 `<slug>_export/preview/`，保留最新 12 張） |
+| `karastrum/exporters/youtube_video.py` | `mp4_video` 原影片（`quality=720\|1080`，不放進 ZIP）；沿用 server 的 yt-dlp 安全設定與 LIMITS，只下載 meta.json 記錄的影片 id |
+| `karastrum/exporters/score.py`、`_score_render.py` | 五線譜（實驗）：主旋律譜與鋼琴譜的 PDF／PNG／HTML，進階的 MusicXML、MIDI；排版用 `vendor/opensheetmusicdisplay`（見下方「五線譜」） |
 
 ## 新增一種格式
 
-在 `autostrum/exporters/` 新增模組（檔名不以 `_` 開頭），定義 `EXPORTERS`：
+在 `karastrum/exporters/` 新增模組（檔名不以 `_` 開頭），定義 `EXPORTERS`：
 
 ```python
-from autostrum.exporters import Exporter, Option, chord_timeline, key_options, place_chords
+from karastrum.exporters import Exporter, Option, chord_timeline, key_options, place_chords
 
 def _build(song, opts, ctx):              # -> str（以 UTF-8 寫出）| bytes | Path
     tl = chord_timeline(song, opts)       # 使用者改過的歌名 + 移調／Capo 已套用
@@ -109,7 +109,7 @@ ChordPro 與 `.mst` 共用和弦放置，歌詞行相同，只有一點不同：
 ### 標示不確定的和弦（`mark_unsure`）
 
 分析時每個和弦可能帶信心 `bars[i].chord_changes[j].conf`（0–1，只有內建 `builtin` 和弦辨識有；沒有＝確定，見
-[architecture.md](architecture.md)）。`conf < CHORD_LOW`（0.45，`autostrum/sheet.py` 與 `chords.py` 同值）的和弦在樂譜上印成
+[architecture.md](architecture.md)）。`conf < CHORD_LOW`（0.45，`karastrum/sheet.py` 與 `chords.py` 同值）的和弦在樂譜上印成
 **灰色 `#6b6b6b`（白底對比 5.3:1）加點狀底線**，黑白列印也分得出來；不加文字、圖例。
 
 - 只有 `html`／`pdf`／`png` 有這個選項：`mark_unsure`「標示不確定的和弦」，`bool`、預設開、`section="進階"`、只在「和弦」開著時顯示。
@@ -167,7 +167,7 @@ ChordPro 與 `.mst` 共用和弦放置，歌詞行相同，只有一點不同：
 ## 快取與檔案位置
 
 - job 格式的結果放在 `<library>/<slug>/<slug>_export/`，檔名含「格式＋選項＋音檔／timeline／歌詞的修改時間＋歌名」的雜湊：任何輸入改變就會重新產生；每首歌保留最新 24 個檔，可整個資料夾刪除。
-- 曲庫位置見 `autostrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
+- 曲庫位置見 `karastrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
 
 ## .mst 格式（與 MuSheefect 雙向交換）
 
@@ -211,7 +211,7 @@ swing: 0.56
   讓它仍是和弦歌詞行而不是說明文字。同一個和弦中間隔著無和弦（N）又出現時寫 `[N.C.][C]`，讀回來的換和弦次數才會相同。
 - **整首寫出**：不使用 `>>` 段落引用或 `xN`。
 
-### 匯入（`autostrum/mst_import.py`）
+### 匯入（`karastrum/mst_import.py`）
 
 `parse_mst(text, beats_per_bar=None)` 回傳 `clean_reference` 的欄位（`source: "mst"`、`beats_per_bar`、`key`、`beats`、`bars`、`changes`），
 另加 `lyrics: [{section, text, chords: [(字元位置, 和弦)]}]`（演唱順序、反覆已展開）、`section_order`、`title`、`tempo`、`capo`、`time`、`meta`（其餘 header）。
@@ -232,8 +232,8 @@ swing: 0.56
 
 ## 五線譜：主旋律譜與鋼琴譜（實驗）
 
-`autostrum/exporters/score.py`。旋律來自分析時分離的人聲（[melody.md](melody.md)：`melody.ensure_melody`，第一次幾秒、之後讀
-`<slug>.melody.json`），譜由 `autostrum/score.py` 寫成 MusicXML；PDF／PNG／HTML 再用 OpenSheetMusicDisplay 排成五線譜。
+`karastrum/exporters/score.py`。旋律來自分析時分離的人聲（[melody.md](melody.md)：`melody.ensure_melody`，第一次幾秒、之後讀
+`<slug>.melody.json`），譜由 `karastrum/score.py` 寫成 MusicXML；PDF／PNG／HTML 再用 OpenSheetMusicDisplay 排成五線譜。
 都在「樂譜」分頁、排在 `.mst` 之後（分頁預設仍是 PDF 歌譜）。主列表只多「主旋律譜 PDF」「鋼琴譜 PDF」兩列（樂譜分頁主列表共 7 列），
 PNG、HTML、MusicXML、MIDI 收在「進階」（`advanced=True`）。`desc` 都以「實驗」開頭；預覽標題列（`info`）寫
 「依歌聲自動推測的草稿，不確定的音符是灰色；請用 MuseScore 開 MusicXML 修改」＋調＋頁數。全部是 `mode="job"`。

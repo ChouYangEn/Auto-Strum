@@ -8,7 +8,7 @@
     the bundle's own notice; a vendor file not matching its VERSION.txt sha256 fails the build), the lock
     file's package list (a package added to the lock file, e.g. swift-f0, appears without code changes; a
     stale licenses.json fails the build)
-  - autostrum/setup_api.py: component states, PyTorch variant, plan validation (english / strum), hardware rules
+  - karastrum/setup_api.py: component states, PyTorch variant, plan validation (english / strum), hardware rules
     (driver / VRAM, AUTOSTRUM_FAKE_GPU), pip progress parsing, requirement pins, venv relocation
     (pyvenv.cfg home), cancel kills the process tree, installed-mode environment, version compare,
     every install ends with the self-check; the self-check itself (tools/selfcheck.py, base scope, in
@@ -44,7 +44,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-TMP = Path(tempfile.mkdtemp(prefix="autostrum_packaging_test 測試 "))
+TMP = Path(tempfile.mkdtemp(prefix="karastrum_packaging_test 測試 "))
 for k in ("AUTOSTRUM_MODE", "AUTOSTRUM_LOCAL", "AUTOSTRUM_DATA", "AUTOSTRUM_LIBRARY", "AUTOSTRUM_FAKE_GPU"):
     os.environ.pop(k, None)
 os.environ["AUTOSTRUM_LOCAL"] = str(TMP / "本機 資料" / "AutoStrum")  # never the real %LOCALAPPDATA%\AutoStrum
@@ -168,8 +168,8 @@ except SystemExit as e:
     check("version changed in the lock file -> build fails", "swift-f0==0.4.0" in str(e), str(e))
 
 # ------------------------------------------------------------------ setup_api.py
-from autostrum import paths  # noqa: E402
-from autostrum import setup_api as S  # noqa: E402
+from karastrum import paths  # noqa: E402
+from karastrum import setup_api as S  # noqa: E402
 
 check("state ok", S.component_state({"a": "1.0", "b": "2"}, {"a": "1.0", "b": "2"}) == "ok")
 check("state missing", S.component_state({}, {"a": "1.0"}) == "missing")
@@ -256,7 +256,7 @@ os.environ.pop("TORCH_HOME", None)
 S.configure_environment()
 check("dev mode: model caches untouched", "HF_HOME" not in os.environ)
 os.environ["AUTOSTRUM_MODE"] = "installed"
-ascii_base = Path(tempfile.mkdtemp(prefix="autostrum_ascii_"))
+ascii_base = Path(tempfile.mkdtemp(prefix="karastrum_ascii_"))
 os.environ["AUTOSTRUM_ASCII_DIR"] = str(ascii_base)
 old_torch = paths.models_dir() / "torch" / "hub" / "checkpoints"
 old_torch.mkdir(parents=True)
@@ -310,7 +310,7 @@ check("self-check: vendor files (Signalsmith Stretch, OpenSheetMusicDisplay) mat
       and {c["id"]: c["ok"] for c in cs["checks"]}.get("files:vendor:signalsmith-stretch") is True, str(cs)[:300])
 SC = load("selfcheck_t", ROOT / "tools" / "selfcheck.py")
 check("self-check imports swift_f0 + the melody / score modules (analysis scope)",
-      {"swift_f0", "autostrum.melody", "autostrum.score", "autostrum.exporters.score"}
+      {"swift_f0", "karastrum.melody", "karastrum.score", "karastrum.exporters.score"}
       <= {m for m, _, scope in SC.IMPORTS if scope == "analysis"})
 check("self-check: torchfcpe optional (skipped when not installed, never a failure)",
       [m for m, _, _ in SC.OPTIONAL_IMPORTS] == ["torchfcpe"] and "torchfcpe" not in [m for m, _, _ in SC.IMPORTS])

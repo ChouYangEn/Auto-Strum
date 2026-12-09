@@ -1,5 +1,5 @@
 """Chord-sheet formats: HTML (one static file), PDF and PNG (the same HTML printed / captured by
-the system's Edge or Chrome, see autostrum/headless.py) and ChordPro.
+the system's Edge or Chrome, see karastrum/headless.py) and ChordPro.
 
 All four put every chord on the syllable ``place_chords`` gives (the .mst rules) and take the
 shared transpose / capo / chords options, so a PDF, the HTML, the ChordPro file and the .mst of the

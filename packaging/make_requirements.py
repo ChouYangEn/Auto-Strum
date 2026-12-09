@@ -53,7 +53,7 @@ BASE_ROOTS = ("yt-dlp", "imageio-ffmpeg", "python-pptx", "pillow")
 MARKER_ENV = {"sys_platform": "win32", "platform_system": "Windows", "os_name": "nt",
               "platform_machine": "AMD64", "python_version": "3.11", "python_full_version": "3.11.18",
               "implementation_name": "cpython", "platform_python_implementation": "CPython", "extra": ""}
-UA = {"User-Agent": "autostrum-build/1 (make_requirements.py)"}
+UA = {"User-Agent": "karastrum-build/1 (make_requirements.py)"}
 
 
 def norm(name: str) -> str:

@@ -3,7 +3,7 @@
 > 回到 [README](../README.md#技術文件)
 
 給不想裝 Python 的使用者（教會同工）用的 `AutoStrum-Setup-<版本>.exe`。安裝檔只含 AutoStrum 本身、`vendor/` 與一份可攜式 CPython 3.11（安裝檔約 16 MB；建置時超過 80 MB 就失敗）；PyTorch、分析套件與模型都在**第一次啟動時**由設定頁（`setup.html`）從原始來源下載。
-相關程式：`packaging/`（建置）、`launcher.pyw`（啟動器）、`autostrum/setup_api.py`（首次設定）、`tools/fetch_models.py`（模型）、`tools/selfcheck.py`（自我檢查）。API 見 [api.md](api.md#安裝版設定與關於)。
+相關程式：`packaging/`（建置）、`launcher.pyw`（啟動器）、`karastrum/setup_api.py`（首次設定）、`tools/fetch_models.py`（模型）、`tools/selfcheck.py`（自我檢查）。API 見 [api.md](api.md#安裝版設定與關於)。
 
 ## 建置安裝檔
 
@@ -16,7 +16,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 
 | 參數 | 預設 | 說明 |
 |---|---|---|
-| `-Version` | `autostrum/__init__.py` 的 `__version__` | 安裝檔版本 |
+| `-Version` | `karastrum/__init__.py` 的 `__version__` | 安裝檔版本 |
 | `-WorkDir` | `packaging\_build` | 下載、暫存（stage）、portable Inno Setup |
 | `-OutDir` | `packaging\dist` | 產物 |
 | `-Iscc` | 自動尋找 | 指定 `ISCC.exe` |
@@ -26,14 +26,14 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 **步驟**
 
 1. 下載 python-build-standalone 的 CPython 3.11（`install_only`），驗 SHA-256、解壓，刪掉 `*.pdb`、`include\`、`libs\` 與 CPython 自己的測試，確認 `tkinter`、`venv`、`ensurepip`、`ssl` 能 import。
-2. 複製程式：`server.py`、`analyze.py`、`launcher.pyw`、`LICENSE.md`、根目錄所有 `*.html`、`autostrum\` 與 `tools\` 的 `*.py`、整個 `vendor\`（播放器變調用的 Signalsmith Stretch、匯出五線譜用的 OpenSheetMusicDisplay；缺 `SignalsmithStretch.mjs` 或 `opensheetmusicdisplay.min.js` 就失敗）。工作目錄有未提交的修改時只警告，照樣打包。
+2. 複製程式：`server.py`、`analyze.py`、`launcher.pyw`、`LICENSE.md`、根目錄所有 `*.html`、`karastrum\` 與 `tools\` 的 `*.py`、整個 `vendor\`（播放器變調用的 Signalsmith Stretch、匯出五線譜用的 OpenSheetMusicDisplay；缺 `SignalsmithStretch.mjs` 或 `opensheetmusicdisplay.min.js` 就失敗）。工作目錄有未提交的修改時只警告，照樣打包。
 3. `packaging/make_requirements.py`（用剛下載的 CPython 執行）從 `requirements.lock.txt` 產生首次設定要用的檔案，放進 `app\packaging\`：
    - `requirements-base.txt`（yt-dlp、imageio-ffmpeg、python-pptx、Pillow 與其依賴）、`requirements-torch-cpu.txt`／`requirements-torch-cu126.txt`（torch／torchaudio／torchvision，PyTorch 官方索引）、`requirements-analysis.txt`（其餘全部，含主旋律用的 swift-f0）；每一行都帶 Windows x64／CPython 3.11 可能選到的每個檔案的 SHA-256（PyPI JSON API、PyTorch 索引的 `#sha256=`）。選用的 torchfcpe 不在 lock 檔，安裝版不會裝。
    - `components.json`：各元件下載量（設定頁顯示用）；`licenses.json`：lock 檔每個套件的版本、授權（PyPI metadata）與所屬元件。
    - 同時檢查 lock 檔是否完整：任何已鎖定套件需要、但 lock 檔沒有的依賴都會讓建置失敗（結束碼 2，列出要補的套件）。授權是 copyleft、非商業、專有或 PyPI 沒寫的套件會印成 `REVIEW license: …` 給人確認（見 [licensing.md](licensing.md#安裝包)）。
 
    接著 `packaging/make_notices.py` 產生 `THIRD-PARTY-NOTICES.txt`：`vendor\` 各自的 `LICENSE.txt`＋`VERSION.txt`（資料夾裡其他授權檔也跟著收，例如 OSMD bundle 自己的 `opensheetmusicdisplay.min.js.LICENSE.txt`；OSMD 的 `LICENSE.txt` 已含 VexFlow、JSZip 等內含元件的全文；`VERSION.txt` 列的 sha256 和檔案不符就失敗）、CPython 的 `LICENSE.txt`、編進 CPython 的 OpenSSL／SQLite／zlib／libffi／XZ／mpdecimal／Expat、Tcl/Tk、CPython 內附的 pip，最後一節列出 lock 檔全部套件的版本與授權。帶 `--lock` 時 `licenses.json` 必須和 lock 檔**一字不差**（每個套件都在、版本相同、沒有多的），否則建置失敗（`licenses.json does not match the lock file`）；`build.ps1` 每次都先重跑 `make_requirements.py`，所以只有單獨手動執行 `make_notices.py` 時才會遇到。最後 `compileall` 檢查所有要出貨的 `.py` 都能編譯。
-4. 用 `ISCC.exe` 編譯 `packaging/autostrum.iss`（先轉成 UTF-8 BOM＋CRLF 的副本；繁中介面訊息檔 `ChineseTraditional.isl` 同樣固定版本與雜湊）。
+4. 用 `ISCC.exe` 編譯 `packaging/karastrum.iss`（先轉成 UTF-8 BOM＋CRLF 的副本；繁中介面訊息檔 `ChineseTraditional.isl` 同樣固定版本與雜湊）。
 5. 寫出 `<安裝檔>.sha256`，檢查大小上限。
 
 **產物**：`packaging\dist\AutoStrum-Setup-<版本>.exe` 與 `.exe.sha256`；中間檔在 `packaging\_build\`。兩者都在 `packaging/.gitignore` 裡。
@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -WorkDir D:\tmp\as-
 
 **使用者名稱有中文時**：`torch.jit.load` 把路徑交給 C 執行階段的 `fopen`，非 ASCII 路徑會失敗，所以 torch hub 的檔案（beat_this、英文對齊模型）改放 `%ProgramData%\AutoStrum\<12 碼>\torch`（12 碼是 `%LOCALAPPDATA%\AutoStrum` 路徑的 SHA-1 前 12 碼；`%ProgramData%` 也不是 ASCII 時改用 `%PUBLIC%`）。位置記在 `%LOCALAPPDATA%\AutoStrum\models-location.txt`，之前已下載在 `models\torch` 的檔案會自動搬過去。Hugging Face 模型不受影響，仍在 `models\huggingface`。
 
-**可覆寫的環境變數**（`autostrum/paths.py`，安裝與解除安裝程式也認得）：`AUTOSTRUM_LOCAL`（取代 `%LOCALAPPDATA%\AutoStrum`）、`AUTOSTRUM_DATA`（曲庫在其下的 `library`）、`AUTOSTRUM_LIBRARY`（曲庫本身）、`AUTOSTRUM_ASCII_DIR`（取代 `%ProgramData%`）。
+**可覆寫的環境變數**（`karastrum/paths.py`，安裝與解除安裝程式也認得）：`AUTOSTRUM_LOCAL`（取代 `%LOCALAPPDATA%\AutoStrum`）、`AUTOSTRUM_DATA`（曲庫在其下的 `library`）、`AUTOSTRUM_LIBRARY`（曲庫本身）、`AUTOSTRUM_ASCII_DIR`（取代 `%ProgramData%`）。
 
 **解除安裝**：先請執行中的 AutoStrum 結束，刪掉程式資料夾；`%LOCALAPPDATA%\AutoStrum` 只刪 AutoStrum 自己建的東西（`env`、`models`、`cache`、`logs`、`run`、`settings.json`、`selfcheck.json`），而且資料夾名稱必須是 `AutoStrum`；ASCII 的 torch 資料夾只刪符合 `…\AutoStrum\<12 碼>` 形狀的那一個。曲庫會問要不要刪（預設「否」）；靜默解除安裝一律保留。
 
@@ -126,7 +126,7 @@ PyTorch、CTranslate2、ONNX Runtime 等需要 `msvcp140.dll`／`msvcp140_1.dll`
 | 首次設定：PyTorch | download.pytorch.org/whl/cpu、/whl/cu126 | torch／torchaudio／torchvision（cu126 含 NVIDIA CUDA 執行庫） |
 | 首次設定：模型 | huggingface.co（Systran/faster-whisper-medium 或 -large-v3、jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn、adefossez/HTDemucs；adefossez/HTDemucs-6s 有勾才下載）、cloud.cp.jku.at（beat_this）、download.pytorch.org/torchaudio/models（英文對齊，有勾才下載） | 模型檔 |
 | 第一次開「吉他刷法分析」（首次設定沒勾時） | huggingface.co（adefossez/HTDemucs-6s；Hugging Face 失敗時 demucs 會改試 dl.fbaipublicfiles.com） | htdemucs_6s（約 52 MB） |
-| 第一次分析中、英以外的語言 | huggingface.co | 該語言的對齊模型（清單在 `autostrum/languages.py`） |
+| 第一次分析中、英以外的語言 | huggingface.co | 該語言的對齊模型（清單在 `karastrum/languages.py`） |
 | 更新 YouTube 下載元件 | pypi.org | 最新版 yt-dlp |
 | 關於頁「檢查更新」（按了才連） | api.github.com/repos/ChouYangEn0401/Auto-Strum/releases/latest | 最新版本號，不送出任何使用者資料 |
 | 平常使用 | YouTube（yt-dlp）、i.ytimg.com（縮圖）；設定了金鑰才用 AcoustID | 下載與找原曲，見 [security.md](security.md) |
@@ -142,7 +142,7 @@ powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1               
 powershell -ExecutionPolicy Bypass -File packaging\smoke_test.ps1 -Full -SongMp3 library\test_song\test_song.mp3
 ```
 
-靜默安裝到 `-WorkDir`（預設 `%TEMP%\autostrum-smoke`）下**含中文與空格**的資料夾（程式、`AUTOSTRUM_LOCAL`、`AUTOSTRUM_DATA`、`AUTOSTRUM_ASCII_DIR` 都在裡面，不碰真正的「文件」與 `%LOCALAPPDATA%`，`/NOICONS` 不建捷徑）→ 啟動器（隱藏視窗、不開瀏覽器）→ API 與頁面檢查（含 `/api/quit` 沒有或錯的 token 回 403、跨站安裝回 403）→ 首次設定 → 逐項列出自我檢查 → 用 `tests/setup_e2e.py --url` 在瀏覽器檢查頁面 → `launcher.pyw --stop` → 靜默解除安裝，確認程式資料夾、本機資料、ASCII 模型資料夾、登錄與開始功能表捷徑都清掉、曲庫還在。
+靜默安裝到 `-WorkDir`（預設 `%TEMP%\karastrum-smoke`）下**含中文與空格**的資料夾（程式、`AUTOSTRUM_LOCAL`、`AUTOSTRUM_DATA`、`AUTOSTRUM_ASCII_DIR` 都在裡面，不碰真正的「文件」與 `%LOCALAPPDATA%`，`/NOICONS` 不建捷徑）→ 啟動器（隱藏視窗、不開瀏覽器）→ API 與頁面檢查（含 `/api/quit` 沒有或錯的 token 回 403、跨站安裝回 403）→ 首次設定 → 逐項列出自我檢查 → 用 `tests/setup_e2e.py --url` 在瀏覽器檢查頁面 → `launcher.pyw --stop` → 靜默解除安裝，確認程式資料夾、本機資料、ASCII 模型資料夾、登錄與開始功能表捷徑都清掉、曲庫還在。
 
 | 參數 | 說明 |
 |---|---|

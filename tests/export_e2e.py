@@ -43,8 +43,8 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import sheet  # noqa: E402
-from autostrum.export import build_mst  # noqa: E402
+from karastrum import sheet  # noqa: E402
+from karastrum.export import build_mst  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("library")
@@ -70,7 +70,7 @@ def check(name, cond, detail=""):
 
 # ------------------------------------------------------------------ fixtures
 src = Path(args.library)
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_export_e2e_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_export_e2e_"))
 lib = tmp / "library"
 lib.mkdir()
 d = lib / "test_song"
@@ -278,7 +278,7 @@ def sec_api():
     (d / "test_song_export" / "x.zip").write_bytes(b"x")
     shutil.copy2(tl_p, orig_p)
     blocked = ["/library/test_song/test_song_export/x.zip", "/library/test_song/test_song.timeline.orig.json",
-               "/library/test_song/test_song.lrc", "/library/test_song/test_song.mst", "/autostrum/exporters/basic.py",
+               "/library/test_song/test_song.lrc", "/library/test_song/test_song.mst", "/karastrum/exporters/basic.py",
                "/EXPORT.HTML", "/export.html.", "/library/test_song/test_song.timeline.upload.tmp"]
     bad = [(p, s) for p in blocked for s in [req("GET", p)[0]] if s != 404]
     check(f"static whitelist: {len(blocked)} export-related paths are 404", not bad, bad)
@@ -701,7 +701,7 @@ def track_keys():
 
 
 def track_score():
-    """Staff notation (round 3 M2): lead sheet / piano score PDF, PNG, HTML, MusicXML, MIDI (autostrum/exporters/score.py)."""
+    """Staff notation (round 3 M2): lead sheet / piano score PDF, PNG, HTML, MusicXML, MIDI (karastrum/exporters/score.py)."""
     import re
 
     print("== staff notation")
@@ -763,7 +763,7 @@ def track_score():
     check(f"score: MusicXML job (piano, +2) -> file with the song title, two staves ({time.time() - t0:.1f}s, first time with the pitch tracker)",
           st == 200 and xml.startswith("<?xml") and "<staves>2</staves>" in xml
           and cd_name(h) == f"五線譜測試 - 鋼琴譜（標準） ({sheet.transpose_key(k, 2)}).musicxml", f"{v.get('status')} {v.get('error')} {cd_name(h)}")
-    from autostrum import score as SC
+    from karastrum import score as SC
 
     tl_sc = json.loads((sc / "sc_song.timeline.json").read_text(encoding="utf-8"))
     check("score: the downloaded MusicXML has every measure right", xml and not SC.check_measures(xml, tl_sc))
@@ -789,7 +789,7 @@ def track_score():
         t0 = time.time()
         v = job("sc_song", fmt, opts)
         st, h, pb = req("GET", v["result"]["url"]) if v.get("status") == "done" else (0, {}, b"")
-        from autostrum.exporters import score as XS
+        from karastrum.exporters import score as XS
 
         pdfs[fmt] = XS.pdf_page_count(pb) if pb[:5] == b"%PDF-" else 0
         check(f"score: {fmt} job -> PDF of {pdfs[fmt]} page(s) ({time.time() - t0:.1f}s)", st == 200 and pdfs[fmt] >= 1, f"{v.get('status')} {v.get('error')}")

@@ -69,7 +69,7 @@ def check_requirements():
 
     check("transformers honours DISABLE_SAFETENSORS_CONVERSION",
           "DISABLE_SAFETENSORS_CONVERSION" in inspect.getsource(mu),
-          "autostrum/align.py relies on it to avoid a second 1.2 GB download")
+          "karastrum/align.py relies on it to avoid a second 1.2 GB download")
 
 
 def scan(repo_dir: Path):
@@ -107,7 +107,7 @@ def check_align(lang: str):
         return orig(*a, **k)
 
     mu.auto_conversion = spy  # the background thread looks the name up at call time
-    from autostrum.align import AlignModel
+    from karastrum.align import AlignModel
 
     AlignModel(lang, "cpu")
     for t in threading.enumerate():  # let a (would-be) background download finish

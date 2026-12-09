@@ -6,7 +6,7 @@ Checks: loading (files, ?timeline=&audio= query, /api/library picker), lead-shee
 chord placement against the Python build_mst, transpose/capo labels, chords/columns toggles,
 click-to-seek, projection AUTO sync + karaoke, manual keys (→ ← PageUp/PageDown Home End
 1-9 B), slide fitting at 1920x1080, operator→audience window sync; saves screenshots.
-AUTO follows the slide list of the Python twin (autostrum.sheet.place_chords): a gap between two lines may show an
+AUTO follows the slide list of the Python twin (karastrum.sheet.place_chords): a gap between two lines may show an
 Interlude slide. The audio must be the song the timeline was made from (else exit code 2: a timeline longer than the
 audio cannot reach its last lines). Header 匯出 link: SE-01 (file://, hidden), SE-02 (served library song).
 Strum UI (docs/plans/2026-12-strum-ui-design.md 6.2): S-01..S-03 assert the hand-written fixture
@@ -37,8 +37,8 @@ from selenium.webdriver.common.keys import Keys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum.export import build_mst, chord_events  # noqa: E402
-from autostrum.sheet import place_chords  # noqa: E402
+from karastrum.export import build_mst, chord_events  # noqa: E402
+from karastrum.sheet import place_chords  # noqa: E402
 
 audio, tl_path = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 shots = (Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT / "tests" / "out").resolve()   # absolute: file inputs need it
@@ -254,7 +254,7 @@ try:
     if js("return P.mode") != "auto":
         js("document.querySelector('#pMode').click()")
     check("AUTO mode with audio", js("return P.mode") == "auto")
-    # the slides as buildSlides() makes them, from the Python twin of buildSheet (autostrum.sheet.place_chords): an analysis can put
+    # the slides as buildSlides() makes them, from the Python twin of buildSheet (karastrum.sheet.place_chords): an analysis can put
     # chords between two sung lines (an Interlude slide), so what shows in a gap comes from the data, not from "always line i"
     PSL = [("title", -1e9, None)]
     for g in place_chords(TL)["groups"]:
@@ -580,8 +580,8 @@ try:
 
     def sheet_data(path, label):
         """SD-01 / SD-02 for ANY timeline with strum fields: every heading shows what its section resolves to (Python twins:
-        autostrum.sheet.place_chords for the groups, strum_pattern.resolve_section_strum for the pattern), never from names."""
-        from autostrum.strum_pattern import resolve_section_strum
+        karastrum.sheet.place_chords for the groups, strum_pattern.resolve_section_strum for the pattern), never from names."""
+        from karastrum.strum_pattern import resolve_section_strum
         tl = json.loads(Path(path).read_text(encoding="utf-8"))
         load_show(path, with_audio=True, clear=True)
         rows = js(SST)
@@ -795,13 +795,13 @@ def keys_tests():
     import subprocess
     import tempfile
     import urllib.request
-    from autostrum import sheet as SH
+    from karastrum import sheet as SH
 
     s_ = socket.socket()
     s_.bind(("127.0.0.1", 0))
     port = s_.getsockname()[1]
     s_.close()
-    tmpk = Path(tempfile.mkdtemp(prefix="autostrum_show_keys_"))
+    tmpk = Path(tempfile.mkdtemp(prefix="karastrum_show_keys_"))
     lib, mp3, TLS = keys_fixture(tmpk)
     slog_path = tmpk / "server.log"
     slog = open(slog_path, "w", encoding="utf-8")
@@ -922,7 +922,7 @@ def keys_tests():
             time.sleep(0.5)
             a2 = kjs("return [S.transpose, S.capo, [...document.querySelectorAll('#pSlide .cl')].map(e => [e.dataset.c, e.textContent])]")
             kd.switch_to.window(main)
-            kjs("new BroadcastChannel('autostrum-show').postMessage({type: 'state', idx: P.idx, mode: 'manual', theme: 'black', chords: true, kara: false, lps: 2,"
+            kjs("new BroadcastChannel('karastrum-show').postMessage({type: 'state', idx: P.idx, mode: 'manual', theme: 'black', chords: true, kara: false, lps: 2,"
                 " preview: true, blank: false, transpose: 'x', capo: 99})")
             kd.switch_to.window(others[0])
             time.sleep(0.4)
@@ -1078,7 +1078,7 @@ def strip_conf_strum(tl):
 
 def unsure_labels(tl):
     """(chord, time) of every chord the sheet marks: place_chords(with_conf=True) below CHORD_LOW, readable chords only."""
-    from autostrum.sheet import is_unsure, parse_chord
+    from karastrum.sheet import is_unsure, parse_chord
     out = []
     for g in place_chords(tl, with_conf=True)["groups"]:
         xs = g["chords"] if g["kind"] == "inst" else [x for r in g["rows"] for x in [c for tk in r["tokens"] for c in tk["chords"]] + r["tail"]]
@@ -1091,8 +1091,8 @@ def unsure_sheet_tests():
     import subprocess
     import tempfile
     from PIL import Image, ImageChops
-    from autostrum.sheet import parse_chord
-    tmpu = Path(tempfile.mkdtemp(prefix="autostrum_unsure_show_"))
+    from karastrum.sheet import parse_chord
+    tmpu = Path(tempfile.mkdtemp(prefix="karastrum_unsure_show_"))
     old = strip_conf_strum(TL)
     bars = old["bars"]
     single = [i for i, b in enumerate(bars) if not b.get("pickup") and len(b["beats"]) == 4 and len(b.get("chord_changes") or []) == 1

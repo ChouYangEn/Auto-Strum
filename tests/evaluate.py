@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autostrum.align import parse_lyrics  # noqa: E402
-from autostrum.chordutil import parse_chord  # noqa: E402
+from karastrum.align import parse_lyrics  # noqa: E402
+from karastrum.chordutil import parse_chord  # noqa: E402
 
 
 def bar_regularity(bars, ts, tol=0.35, win=4):
@@ -84,9 +84,9 @@ def chord_conf_pairs(tl, truth):
 
 def reference_conf_pairs(tl, ref):
     """The same for a real song's reference answer (<slug>.reference.json, one chord per beat, no times):
-    the reference beats are mapped onto the detected ones as autostrum/compare.py does (DTW on chord
+    the reference beats are mapped onto the detected ones as karastrum/compare.py does (DTW on chord
     agreement); one pair per mapped reference beat, N = N counts as correct (compare.py's majmin)."""
-    from autostrum.compare import _dtw_align, _key
+    from karastrum.compare import _dtw_align, _key
 
     ob = beat_chords(tl)
     mapping = _dtw_align([_key(c) for _, c, _ in ob], [_key(c) for c in ref["beats"]])
@@ -226,7 +226,7 @@ def main():
 
     # 5. chord confidence (informational; the gates are pooled over many songs: tests/chord_bench.py --conf)
     if (tl.get("analysis") or {}).get("chord_confidence") and tr.get("chords"):
-        from autostrum.chords import CHORD_LOW
+        from karastrum.chords import CHORD_LOW
 
         m = conf_metrics(chord_conf_pairs(tl, tr), CHORD_LOW)
         k, n = flagged_chords(tl, CHORD_LOW)

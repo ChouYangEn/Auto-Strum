@@ -19,7 +19,7 @@
 | `GET /api/compare/<slug>` | 和參考解答比對（逐拍/根音/大小調/小節準確率、逐小節表），快取在 `<slug>.compare.json` |
 | `GET /api/song/<slug>[?fetch=1]` | `meta.json` + 狀態旗標（`has_strum`＝目前的 timeline 是開著刷法分析做的，即有 `strum_analysis` 欄位〔沒偵測到吉他也算〕；伺服器依檔案時間快取，不必每次讀整份 timeline）+ 歌詞（`lyrics`＝存檔的 `<slug>.lyrics.txt`；`has_raw_lyrics`＝分析改寫過歌詞、原文還留在 `<slug>.lyrics.raw.txt`，原文本身不經 API 或靜態檔提供）＋ `thumb`（有 `thumb.jpg` 時是 `/library/<slug>/thumb.jpg`，否則 `null`；由伺服器依檔案決定，`meta.json` 裡的同名欄位不算）；`?fetch=1` 時若舊下載沒有影片說明或沒有 `thumb.jpg`（且有 YouTube 網址），會用 yt-dlp 補抓並存入（只缺縮圖、抓不到時不回 `description_error`）；什麼都不缺就不連網。只接受同源請求 |
 | `GET /api/jobs/<id>` | `{"status","progress","log","error","result"}` |
-| `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`autostrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
+| `GET /api/languages` | `[{"code","name"}]`：能做逐字對齊的歌詞語言（`karastrum/languages.py`；只列對齊模型是寬鬆授權的語言） |
 | `GET /api/limits` | `{"max_upload","max_duration"}`：首頁在上傳前先檢查檔案大小 |
 | `GET /api/library` | 曲庫清單（含 `source`：`youtube` 或 `local`）（含 `thumb`＝同源縮圖路徑或 `null`、`has_lyrics`、`has_reference`、`accuracy`＝大小調層級逐拍正確率、`accuracy_exact`） |
 
@@ -41,7 +41,7 @@
 
 ## 安裝版：設定與關於
 
-`setup.html`、`about.html` 與 Windows 啟動器用（`autostrum/setup_api.py`；安裝包整體見 [packaging.md](packaging.md)）。所有 GET 都要同站（Origin 沒有或是本伺服器，且 `Sec-Fetch-Site` 是 `same-origin`／`none`／沒有，否則 403），不接受查詢參數（400）；POST 照一般規則（Host、Origin、`application/json`）。開發版也能呼叫，但只回報自己這個 Python 環境、不會安裝任何東西。
+`setup.html`、`about.html` 與 Windows 啟動器用（`karastrum/setup_api.py`；安裝包整體見 [packaging.md](packaging.md)）。所有 GET 都要同站（Origin 沒有或是本伺服器，且 `Sec-Fetch-Site` 是 `same-origin`／`none`／沒有，否則 403），不接受查詢參數（400）；POST 照一般規則（Host、Origin、`application/json`）。開發版也能呼叫，但只回報自己這個 Python 環境、不會安裝任何東西。
 
 | 端點 | 說明 |
 |---|---|

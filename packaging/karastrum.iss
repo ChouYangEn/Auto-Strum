@@ -1,14 +1,14 @@
 ; AutoStrum Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages the files:
 ;   {#StageDir}\python\                  CPython 3.11 (python-build-standalone, unmodified; *.pdb, include\, libs\ removed)
-;   {#StageDir}\app\                     server.py, analyze.py, launcher.pyw, pages, autostrum\, tools\,
-;                                        packaging\ (hash-locked requirements, components.json, autostrum.ico), LICENSE.md,
+;   {#StageDir}\app\                     server.py, analyze.py, launcher.pyw, pages, karastrum\, tools\,
+;                                        packaging\ (hash-locked requirements, components.json, karastrum.ico), LICENSE.md,
 ;                                        vendor\ (third-party files the pages and the score export load - Signalsmith
 ;                                        Stretch, OpenSheetMusicDisplay - unmodified, with their LICENSE.txt)
 ;   {#StageDir}\LICENSE.md, THIRD-PARTY-NOTICES.txt
 ; Per-user install without administrator rights ({localappdata}\Programs\AutoStrum by default).
 ; Uninstalling removes the program and %LOCALAPPDATA%\AutoStrum (Python packages, models, logs, settings);
 ; the song library (Documents\AutoStrum\library) is kept unless the user says otherwise.
-; AUTOSTRUM_LOCAL / AUTOSTRUM_DATA / AUTOSTRUM_LIBRARY (autostrum\paths.py) are honoured here too, so the
+; AUTOSTRUM_LOCAL / AUTOSTRUM_DATA / AUTOSTRUM_LIBRARY (karastrum\paths.py) are honoured here too, so the
 ; smoke test (packaging\smoke_test.ps1) never touches the real folders.
 
 #ifndef AppVersion
@@ -24,7 +24,7 @@
   #define IslDir "_build\isl"
 #endif
 #ifndef IconFile
-  #define IconFile "autostrum.ico"
+  #define IconFile "karastrum.ico"
 #endif
 
 [Setup]
@@ -51,7 +51,7 @@ LicenseFile={#StageDir}\LICENSE.md
 OutputDir={#OutDir}
 OutputBaseFilename=AutoStrum-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\app\packaging\autostrum.ico
+UninstallDisplayIcon={app}\app\packaging\karastrum.ico
 UninstallDisplayName=AutoStrum {#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -94,9 +94,9 @@ Source: "{#StageDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreve
 
 [Icons]
 Name: "{autoprograms}\AutoStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
-  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\autostrum.ico"; Comment: "{cm:ShortcutComment}"
+  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\karastrum.ico"; Comment: "{cm:ShortcutComment}"
 Name: "{autodesktop}\AutoStrum"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; \
-  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\autostrum.ico"; Comment: "{cm:ShortcutComment}"; Tasks: desktopicon
+  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\karastrum.ico"; Comment: "{cm:ShortcutComment}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; WorkingDir: "{app}\app"; \
@@ -167,7 +167,7 @@ begin
 end;
 
 { With a non-ASCII user folder the torch hub files live in an ASCII folder such as
-  C:\ProgramData\AutoStrum\<12 hex digits> (autostrum\setup_api.py torch_home()); models-location.txt
+  C:\ProgramData\AutoStrum\<12 hex digits> (karastrum\setup_api.py torch_home()); models-location.txt
   names it. Only a folder of exactly that shape is removed. }
 procedure DeleteAsciiModels(D: String);
 var

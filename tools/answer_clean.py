@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autostrum.reference import chart_text, clean_reference, summary  # noqa: E402
+from karastrum.reference import chart_text, clean_reference, summary  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("raw", type=Path)

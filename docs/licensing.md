@@ -82,7 +82,7 @@ swift-f0（MIT）不在上表：PyPI metadata 就寫 MIT，建置不會列出（
 ## 語音模型
 
 模型權重第一次用到時從 Hugging Face／torch hub 下載，本專案不轉散布，但用了哪個模型會影響「能不能商用」。為了保留商業授權的可能，
-**歌詞對齊只用寬鬆授權（Apache-2.0、MIT、CC0、CC BY）的模型**；清單寫在 `autostrum/languages.py`（程式與文件同一份來源）。2026-12 查證：
+**歌詞對齊只用寬鬆授權（Apache-2.0、MIT、CC0、CC BY）的模型**；清單寫在 `karastrum/languages.py`（程式與文件同一份來源）。2026-12 查證：
 
 | 用途 | 模型 | 授權 |
 |---|---|---|
@@ -115,7 +115,7 @@ madmom（選用）的預訓練模型是 CC BY-NC-SA，同樣只限非商業：�
 - **不使用 Shazam**：Shazam／Apple 沒有給 Windows 或 Python 桌面程式用的公開 API（ShazamKit 只有 Apple 平台與 Android SDK，需要 Apple 開發者帳號）；
   非官方的 `shazamio` 是反向工程 Shazam 的私有 API（有違反服務條款的風險），而且它目前依賴的 `shazamio-core` 2.0.0 含 GPL-3.0 的程式碼，不能放進本專案。
 - **預設做法**：用檔案的歌名／歌手標籤或檔名，透過 yt-dlp（Unlicense）做一次 YouTube 搜尋。只送出搜尋文字，不送出音檔。
-- **選用：AcoustID 聲紋辨識**（預設關閉，`autostrum/identify.py`）
+- **選用：AcoustID 聲紋辨識**（預設關閉，`karastrum/identify.py`）
   - 啟用條件：環境變數 `AUTOSTRUM_ACOUSTID_KEY` 設成你在 acoustid.org 註冊的應用程式金鑰，並安裝 Chromaprint 的 `fpcalc`（放在 PATH 或用 `AUTOSTRUM_FPCALC` 指定）。本專案不內附金鑰，也不內附 `fpcalc`。
   - 送出去的是聲紋（fingerprint）與長度，不是音檔；查到的歌名再拿去 YouTube 搜尋。
   - **AcoustID 服務只限非商業使用免費**；取得 AutoStrum 商業授權的使用者要另外向 AcoustID（acoustid.biz）取得商用方案，或不要啟用。

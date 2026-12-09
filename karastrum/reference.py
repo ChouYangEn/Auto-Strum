@@ -6,7 +6,7 @@ Accepted inputs (auto-detected):
   * Plain bar text:  "| Bb | Bb | Cm7 F | Bb |"  (one cell per bar; several chords in a cell
     split the bar evenly; "." or "%" repeats the previous chord). Lines / blank lines ignored.
   * A .mst chord sheet (MuSheefect v1 / v2, AutoStrum's own export): a ``title:`` / ``key:`` /
-    ``mst:`` line or ``[G]字`` chord-lyric lines -> autostrum.mst_import.parse_mst (which also
+    ``mst:`` line or ``[G]字`` chord-lyric lines -> karastrum.mst_import.parse_mst (which also
     returns the lyrics, section order, tempo and capo of the sheet).
 
 Output (JSON-serialisable dict):

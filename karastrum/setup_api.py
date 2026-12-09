@@ -1,7 +1,7 @@
 """First-run setup of the installed version (setup.html, about.html, launcher.pyw). Standard library only.
 
 The installer ships a relocatable CPython 3.11 + the program; everything heavy is installed here,
-on the user's request, into %LOCALAPPDATA%\\AutoStrum (autostrum/paths.py local_dir()):
+on the user's request, into %LOCALAPPDATA%\\AutoStrum (karastrum/paths.py local_dir()):
 
     env\\             a venv of the bundled Python; the launcher runs server.py with it
     models\\          HF_HOME = models\\huggingface, TORCH_HOME = models\\torch (configure_environment);
@@ -293,12 +293,12 @@ def torch_variant(have: dict) -> str | None:
 
 def _fm():
     """tools/fetch_models.py as a module (its MODELS registry and cache checks)."""
-    mod = sys.modules.get("autostrum_fetch_models")
+    mod = sys.modules.get("karastrum_fetch_models")
     if mod is None:
-        spec = importlib.util.spec_from_file_location("autostrum_fetch_models", FETCH_MODELS)
+        spec = importlib.util.spec_from_file_location("karastrum_fetch_models", FETCH_MODELS)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        sys.modules["autostrum_fetch_models"] = mod
+        sys.modules["karastrum_fetch_models"] = mod
     return mod
 
 

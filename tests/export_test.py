@@ -35,9 +35,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import exporters as X  # noqa: E402
-from autostrum import paths, sheet  # noqa: E402
-from autostrum.export import build_ass, build_lrc, build_mst, write_ass, write_lrc  # noqa: E402
+from karastrum import exporters as X  # noqa: E402
+from karastrum import paths, sheet  # noqa: E402
+from karastrum.export import build_ass, build_lrc, build_mst, write_ass, write_lrc  # noqa: E402
 
 VERBOSE = "-v" in sys.argv
 fails: list[str] = []
@@ -242,7 +242,7 @@ def sec_build_mst_unchanged(dirs):
     print(f"  {len(files)} real timelines")
     bad = [s for s in range(400) if v1_mst(random_timeline(s)) != legacy_build_mst(random_timeline(s))]
     check("chord placement == pre-refactor on 400 random timelines", not bad, f"seeds {bad[:5]}")
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_exp_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_exp_"))
     try:
         seed = 7
         tl = random_timeline(seed)
@@ -596,7 +596,7 @@ def sec_timeline_upload():
     check("validate_timeline: title one line, bad numbers dropped", c["title"] == "a b" and "tempo" not in c and "capo" not in c)
 
 
-# ------------------------------------------------------------------ staff notation (round 3 M2: autostrum/exporters/score.py)
+# ------------------------------------------------------------------ staff notation (round 3 M2: karastrum/exporters/score.py)
 SCORE_IDS = ("melody_pdf", "melody_png", "melody_html", "piano_pdf", "piano_png", "piano_html", "musicxml", "midi")
 
 
@@ -645,10 +645,10 @@ def sec_score(lib: Path):
     import hashlib
     import re
 
-    from autostrum import headless
-    from autostrum import score as SC
-    from autostrum.exporters import _score_render as R
-    from autostrum.exporters import score as XS
+    from karastrum import headless
+    from karastrum import score as SC
+    from karastrum.exporters import _score_render as R
+    from karastrum.exporters import score as XS
 
     # ---- vendored OSMD: the files are the ones VERSION.txt names, with their licences
     vdir = R.OSMD_DIR
@@ -874,7 +874,7 @@ def main():
     dirs = [a for a in sys.argv[1:] if not a.startswith("-")]
     if not dirs:
         dirs = [*sorted(ROOT.glob("tests/out*")), ROOT / "library"]
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_export_test_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_export_test_"))
     ctx = {"dirs": dirs, "tmp": tmp, "lib": make_lib(tmp)}
     try:
         for name, fn in SECTIONS:

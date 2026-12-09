@@ -226,7 +226,7 @@ loading 期間「畫面先變、聲音後到」最長容許 8 秒；逾時進 er
 ```
 
 - 沒變調：`調 F`。Capo 0 且 `TL.capo` 有值時維持現行顯示 `Capo n`（timeline 自帶的資訊，不參與計算）。
-- 文字格式與 `autostrum/sheet.py` 的 `Voicing.describe()` 對齊（「原調 X，±n」「Capo n（指型 Y）」）。
+- 文字格式與 `karastrum/sheet.py` 的 `Voicing.describe()` 對齊（「原調 X，±n」「Capo n（指型 Y）」）。
 
 ### 2.3 列印標頭（`.pmeta`）
 
@@ -270,7 +270,7 @@ export.html?slug=<slug>&fmt=<格式>&transpose=<−6…6>&capo=<0…11>&chords=s
 - 值都是預設（0、0）時整段省略，網址維持現在的樣子。
 - 入口按鈕本身屬於 `feat/export-entry`；本分支只需：(a) 在兩頁提供 `exportQuery()` 回傳上面的查詢字串，(b) export.html 讀取。
 - **export.html**：`boot()` 讀 `transpose`／`capo`／`chords`，在 `loadSong()` 之後寫入**每一個有該選項的格式**的 `ST.vals`；必須經 `validVal()`，不合格就忽略（不報錯）；**不寫入 localStorage**（這三個選項本來就 `persist=False`）。使用者之後在匯出頁改動照常生效。
-- **[實作者]** `autostrum/exporters/_base.py` 的 capo 預設上限是 9、`sheet.py` 文件字串寫 0..9：上限改 11，否則指型 E（Capo 10）帶不過去。`transpose` 維持 −11…11 不必縮（舊網址相容）。
+- **[實作者]** `karastrum/exporters/_base.py` 的 capo 預設上限是 9、`sheet.py` 文件字串寫 0..9：上限改 11，否則指型 E（Capo 10）帶不過去。`transpose` 維持 −11…11 不必縮（舊網址相容）。
 - 已知限制（寫進文件，不在本分支處理）：匯出的 MP3／MP4 音軌**不會**變調，只有歌譜類格式會跟著 `transpose`。
 
 ### 3.2 `buildMst()`（player.html 與 show.html 各一份）

@@ -122,7 +122,7 @@ def xss_strum_timeline(source="guitar_stem"):  # strum fields (docs/strum.md): e
     return t
 
 
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_sec_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_sec_"))
 lib = tmp / "library"
 lib.mkdir()
 mp3 = tmp / "tone.mp3"
@@ -270,7 +270,7 @@ srv = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(P
 evil_hits: list[str] = []
 EVIL_PAGE = """<!doctype html><body><iframe id="f" src="%s/show.html" width="300" height="200"></iframe><script>
 const w = window.open('%s/show.html?audience=1', 'aud');
-setTimeout(() => { try{ w.postMessage({__autostrum:1, type:'tl', tl:%s}, '*'); document.body.dataset.sent = '1'; }
+setTimeout(() => { try{ w.postMessage({__karastrum:1, type:'tl', tl:%s}, '*'); document.body.dataset.sent = '1'; }
                    catch(e){ document.body.dataset.sent = 'error ' + e; } }, 2500);
 </script>""" % (BASE, BASE, json.dumps(xss_timeline()))
 
@@ -381,7 +381,7 @@ try:
 
     # ---- static whitelist
     blocked = ["/server.py", "/analyze.py", "/PROGRESS.md", "/README.md", "/music_answer", "/download_for_me",
-               "/requirements.txt", "/start.bat", "/tests/security_e2e.py", "/docs/api.md", "/autostrum/__init__.py",
+               "/requirements.txt", "/start.bat", "/tests/security_e2e.py", "/docs/api.md", "/karastrum/__init__.py",
                "/.git", "/.git/HEAD", "/GIT~1", "/GIT~1/HEAD", "/GIT~1/config", "/.gitignore", "/GITIGN~1", "/GITATT~1",
                "/.venv/pyvenv.cfg", "/VENV~1/pyvenv.cfg", "/server.py.", "/server.py%20", "/server.py::$DATA",
                "/index.html.", "/INDEX.HTML", "/index.html::$DATA", "/%2e%2e/%2e%2e/Windows/win.ini", "/C:/Windows/win.ini",
@@ -656,12 +656,12 @@ try:
                 drv.switch_to.window(others[0])
                 check("audience receives the song over postMessage/BroadcastChannel (COOP same-origin)",
                       wait("!!TL && TL.title === arguments[0] && SLIDES.length > 0", 10, TITLE))
-                js("window.dispatchEvent(new MessageEvent('message', {data:{__autostrum:1, type:'tl', tl:arguments[0]}, origin:'http://evil.example', source:window.opener}))", xss_timeline())
-                js("window.dispatchEvent(new MessageEvent('message', {data:{__autostrum:1, type:'tl', tl:arguments[0]}, origin:location.origin, source:window}))", xss_timeline())
+                js("window.dispatchEvent(new MessageEvent('message', {data:{__karastrum:1, type:'tl', tl:arguments[0]}, origin:'http://evil.example', source:window.opener}))", xss_timeline())
+                js("window.dispatchEvent(new MessageEvent('message', {data:{__karastrum:1, type:'tl', tl:arguments[0]}, origin:location.origin, source:window}))", xss_timeline())
                 time.sleep(0.3)
                 check("audience ignores messages from another origin / another window", js("return TL.title") == TITLE and not pwned())
                 drv.switch_to.window(main)
-                js("new BroadcastChannel('autostrum-show').postMessage({type:'state', idx:'1', mode:'auto', theme:'x\" onmouseover=\"alert(1)', "
+                js("new BroadcastChannel('karastrum-show').postMessage({type:'state', idx:'1', mode:'auto', theme:'x\" onmouseover=\"alert(1)', "
                    "chords:true, kara:true, lps:'<b>', preview:true, blank:'yes', transpose:'<img src=x>', capo:'<img src=x onerror=alert(1)>'})")
                 drv.switch_to.window(others[0])
                 time.sleep(0.4)
@@ -858,7 +858,7 @@ finally:
 
 # ------------------------------------------------------------------ 3. analysis switch (strum) + unchanged lyrics
 print("== analysis switch")
-tmp3 = Path(tempfile.mkdtemp(prefix="autostrum_sec3_"))
+tmp3 = Path(tempfile.mkdtemp(prefix="karastrum_sec3_"))
 lib3 = tmp3 / "library"
 s3 = lib3 / "song3"
 s3.mkdir(parents=True)

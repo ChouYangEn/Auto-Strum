@@ -11,7 +11,7 @@
 | R1 `core/round3-analysis` | `9cff961` | `/api/analyze {"strum"}`、CLI 預設 `--strum-analysis off`、`has_strum`、歌詞沒變不重寫（A4 命中快取）、和弦 `conf`／`alt`、`CHORD_LOW = 0.45`（AUC 0.81） |
 | R2 `feat/analysis-toggle` | `e091145` | 首頁步驟 3「🎸 吉他刷法分析」開關（預設關、localStorage、有刷法的歌自動開、「補上刷法分析」） |
 | R3 `feat/unsure-ui` | `1cb61cb` | 不確定和弦灰藍 `#8fa3b8`／白底 `#6b6b6b`＋點線（播放器、歌譜頁、樂譜匯出 `mark_unsure`）；放映模式不標；改和弦即確認 |
-| R4 `core/melody`＋`core/melody-fcpe` | `c8adf28`、`6b6065f` | `autostrum/melody.py`（SwiftF0 主、pYIN 退路、FCPE 選用）、`score.py`、`<slug>.melody.json`、MusicXML、MIDI；殘響版未達門檻記為限制 |
+| R4 `core/melody`＋`core/melody-fcpe` | `c8adf28`、`6b6065f` | `karastrum/melody.py`（SwiftF0 主、pYIN 退路、FCPE 選用）、`score.py`、`<slug>.melody.json`、MusicXML、MIDI；殘響版未達門檻記為限制 |
 | R5 `feat/melody-export` | `ff92125` | 匯出頁主旋律譜／鋼琴譜 PDF（PNG／HTML／MusicXML／MIDI 在進階）；OSMD 3.0.0 在 `vendor/`，系統瀏覽器背景排成靜態頁 |
 | R6 `hotfix/packaging-round3` | `e5304a5` | 安裝包帶 swift-f0 與 OSMD 授權、htdemucs_6s 改選用下載、自我檢查加旋律模組；CPU／GPU 冒煙全過 |
 
@@ -21,7 +21,7 @@
    - 使用者 12/07 回報舊安裝包「failed to import／failed to run model」。agent 查出並修掉三個根因（啟動器執行緒當掉、缺 VC++ 執行階段、選用 backend 的 import 訊息被當錯誤），但**沒拿到使用者的實際錯誤文字**。新安裝檔：scratchpad `packaging\dist9\AutoStrum-Setup-0.1.0.exe`（重建 `packaging/build.ps1`）。若使用者再回報失敗，先拿 `%LOCALAPPDATA%\AutoStrum\logs\` 的 `launcher.log`／`setup.log`／`server.log` 與設定頁自我檢查結果。
    - CP-人工：不確定和弦顏色觀感（上刷箭頭原色與灰藍太接近）、練習視圖要不要標、主旋律低信心門檻（真歌約 45% 灰）、MuseScore 開 MusicXML、再補 2–3 首和弦參考解答。
 2. **小尾巴都已合併**：`34f5a95`（ChordPro 跳脫、離線只試一次下載、demucs Meta 位置、export_sheet_test 既有失敗）、`4f45163`（模型齊全時 `--offline auto` 走 HF 離線模式，離線 396.7 s → 27.0 s）。剩下未做、不擋發版的：離線且對齊模型未下載時缺白話說明；smoke_test 可加 `offline mode` 檢查（見 PROGRESS）。
-3. **發版**：CHANGELOG 的 Unreleased 已很長，`docs/development.md` 的發版檢查 → `autostrum/__init__.py` 版號 0.2.0、tag、用 `packaging/build.ps1` 建安裝檔附到 GitHub Release（README 安裝說明已指向 Releases）。遠端網址 remote 仍是舊的 `ChouYangEn0401`（redirect 可用），使用者可自行 `git remote set-url`。
+3. **發版**：CHANGELOG 的 Unreleased 已很長，`docs/development.md` 的發版檢查 → `karastrum/__init__.py` 版號 0.2.0、tag、用 `packaging/build.ps1` 建安裝檔附到 GitHub Release（README 安裝說明已指向 Releases）。遠端網址 remote 仍是舊的 `ChouYangEn0401`（redirect 可用），使用者可自行 `git remote set-url`。
 4. **第四輪候選（未規劃）**：殘響歌旋律（RMVPE 或 align.py 用起音錨定）、重複段落多數決、播放器旋律引導音、英文音節、刷法真歌標註後重新校正。
 
 ## 需要使用者親自做的事

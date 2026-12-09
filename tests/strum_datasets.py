@@ -214,8 +214,8 @@ def guitarset(a, log=print):
     if a.download:
         download(a.dir / "zip", ["annotation.zip", "audio_mono-mic.zip" if a.audio == "mic" else "audio_mono-pickup_mix.zip"], log)
     sys.path.insert(0, str((a.code or ROOT).resolve()))
-    from autostrum import grid as G
-    from autostrum import strum as S
+    from karastrum import grid as G
+    from karastrum import strum as S
 
     sys.path.insert(1, str(ROOT / "tests"))
     import strum_eval as E
@@ -327,7 +327,7 @@ def main(argv=None):
     g.add_argument("--limit", type=int, default=0)
     g.add_argument("--tol", type=float, default=0.05)
     g.add_argument("--convert", type=Path, help="write each excerpt's strum truth + bars here")
-    g.add_argument("--code", type=Path, help="score the autostrum/ of this folder (another worktree)")
+    g.add_argument("--code", type=Path, help="score the karastrum/ of this folder (another worktree)")
     g.add_argument("--json", type=Path)
     g.add_argument("-v", "--verbose", action="store_true")
     k = sub.add_parser("klangio", help="not supported (license unconfirmed)")

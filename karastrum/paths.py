@@ -46,7 +46,7 @@ def is_installed() -> bool:
 
 
 def app_root() -> Path:
-    """The program folder (server.py, the pages, autostrum/)."""
+    """The program folder (server.py, the pages, karastrum/)."""
     return ROOT
 
 

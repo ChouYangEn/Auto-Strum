@@ -19,7 +19,7 @@ scipy>=1.10,<2
 numpy>=2.1,<3
 opencc-python-reimplemented>=0.1.7,<0.2  # traditional -> simplified for the zh-CN alignment vocabulary
 pypinyin>=0.50,<1                   # homophone-aware matching of ASR text to lyrics
-swift-f0==0.3.0                     # melody (lead sheet / MIDI, autostrum/melody.py): vocal f0 tracker; MIT, needs only
+swift-f0==0.3.0                     # melody (lead sheet / MIDI, karastrum/melody.py): vocal f0 tracker; MIT, needs only
                                     # numpy + onnxruntime (already here via faster-whisper); without it pYIN (librosa) is used
 
 # ---- YouTube download page (server.py / download.html); not needed for analyze.py itself

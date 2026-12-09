@@ -20,7 +20,7 @@ at the end of every install; setup.html shows the result). Also handy in a devel
             downloaded (both optional)
 
 --machine prints one "@check {json}" line per check ({"id","group","label","ok","detail","error","trace",
-"seconds"}) and "@summary {json}" at the end, for autostrum/setup_api.py; otherwise "PASS / FAIL label".
+"seconds"}) and "@summary {json}" at the end, for karastrum/setup_api.py; otherwise "PASS / FAIL label".
 Exit code 0 when every check passed.
 """
 from __future__ import annotations
@@ -65,15 +65,15 @@ IMPORTS = [
     ("opencc", "OpenCC（繁簡轉換）", "analysis"),
     ("pypinyin", "pypinyin", "analysis"),
     ("swift_f0", "SwiftF0（主旋律音高）", "analysis"),
-    ("autostrum.align", "AutoStrum 歌詞對齊", "analysis"),
-    ("autostrum.separate", "AutoStrum 人聲分離", "analysis"),
-    ("autostrum.beats", "AutoStrum 節拍", "analysis"),
-    ("autostrum.chords", "AutoStrum 和弦", "analysis"),
-    ("autostrum.strum", "AutoStrum 刷法", "analysis"),
-    ("autostrum.lyrics_prep", "AutoStrum 歌詞整理", "analysis"),
-    ("autostrum.melody", "AutoStrum 主旋律", "analysis"),
-    ("autostrum.score", "AutoStrum 樂譜（MusicXML／MIDI）", "analysis"),
-    ("autostrum.exporters.score", "AutoStrum 五線譜匯出", "analysis"),
+    ("karastrum.align", "AutoStrum 歌詞對齊", "analysis"),
+    ("karastrum.separate", "AutoStrum 人聲分離", "analysis"),
+    ("karastrum.beats", "AutoStrum 節拍", "analysis"),
+    ("karastrum.chords", "AutoStrum 和弦", "analysis"),
+    ("karastrum.strum", "AutoStrum 刷法", "analysis"),
+    ("karastrum.lyrics_prep", "AutoStrum 歌詞整理", "analysis"),
+    ("karastrum.melody", "AutoStrum 主旋律", "analysis"),
+    ("karastrum.score", "AutoStrum 樂譜（MusicXML／MIDI）", "analysis"),
+    ("karastrum.exporters.score", "AutoStrum 五線譜匯出", "analysis"),
 ]
 # optional packages (not in requirements.txt): imported when installed, otherwise reported as skipped
 OPTIONAL_IMPORTS = [
@@ -179,7 +179,7 @@ def main(argv=None) -> int:
     os.environ["HF_HUB_OFFLINE"] = "1"  # a model the setup did not fetch must fail here, not download later
     os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
     C = Checks(a.machine)
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum_selfcheck_"))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum_selfcheck_"))
     info = {"python": sys.version.split()[0], "executable": sys.executable}
 
     # ---- the Microsoft Visual C++ runtime every analysis package needs (not part of Windows)
@@ -192,7 +192,7 @@ def main(argv=None) -> int:
             except OSError as e:
                 raise OSError(f"{dll} 載入失敗（{e}）：請安裝 Microsoft Visual C++ 執行階段 "
                               "https://aka.ms/vs/17/release/vc_redist.x64.exe") from None
-        from autostrum.setup_api import vc_runtime
+        from karastrum.setup_api import vc_runtime
 
         v = vc_runtime()
         return f"{v['version'] or '?'}" + ("（版本較舊，建議更新）" if v["old"] else "")
@@ -238,7 +238,7 @@ def main(argv=None) -> int:
             import numpy as np
             import soundfile as sf
 
-            from autostrum.audio import load_audio
+            from karastrum.audio import load_audio
 
             wav = tmp / "t.wav"
             sf.write(str(wav), synth(2.0).T, SR)
@@ -319,7 +319,7 @@ def main(argv=None) -> int:
         def swiftf0():
             import numpy as np
 
-            from autostrum.melody import SR_TRACK, track_array
+            from karastrum.melody import SR_TRACK, track_array
 
             hz = 220.0  # A3, inside a singer's range
             t = np.arange(SR_TRACK) / SR_TRACK  # 1 s at 16 kHz, the way melody.py runs it on the vocals
@@ -332,18 +332,18 @@ def main(argv=None) -> int:
                 raise RuntimeError(f"音高 {got:.1f} Hz，應為 {hz:.0f} Hz")
             return f"SwiftF0 {f0.version}：{hz:.0f} Hz 正弦波 → {got:.1f} Hz"
 
-        if have("swift_f0") and have("autostrum.melody"):
+        if have("swift_f0") and have("karastrum.melody"):
             C.run("native:swiftf0", "native", "SwiftF0 找出正弦波的音高", swiftf0)
 
     # ---- models (from the local cache only)
     if a.models and a.scope == "analysis" and have("torch"):
         import torch
 
-        from autostrum.audio import pick_device
+        from karastrum.audio import pick_device
 
         device = pick_device(a.device)
         info["device"] = device
-        fm_spec = importlib.util.spec_from_file_location("autostrum_fetch_models_sc", ROOT / "tools" / "fetch_models.py")
+        fm_spec = importlib.util.spec_from_file_location("karastrum_fetch_models_sc", ROOT / "tools" / "fetch_models.py")
         fm = importlib.util.module_from_spec(fm_spec)
         fm_spec.loader.exec_module(fm)
         asr = fm.default_asr() if a.asr == "auto" else a.asr
@@ -356,10 +356,10 @@ def main(argv=None) -> int:
                 from demucs.apply import apply_model
                 from demucs.pretrained import get_model
 
-                model = get_model(name)  # the same loader as autostrum/separate.py
+                model = get_model(name)  # the same loader as karastrum/separate.py
                 model.eval()
                 x = torch.from_numpy(mix[:, : SR * 4])[None]
-                with torch.no_grad():  # the same call as autostrum/separate.py
+                with torch.no_grad():  # the same call as karastrum/separate.py
                     out = apply_model(model, x, device=device, shifts=1, split=True, overlap=0.25, progress=False)
                 if tuple(out.shape[:2]) != (1, len(model.sources)) or not torch.isfinite(out).all():
                     raise RuntimeError(f"unexpected output {tuple(out.shape)}")
@@ -377,7 +377,7 @@ def main(argv=None) -> int:
             import librosa
 
             y = librosa.resample(mix[0], orig_sr=SR, target_sr=22050)
-            a2b = Audio2Beats(checkpoint_path="final0", device=device, dbn=False)  # as autostrum/beats.py
+            a2b = Audio2Beats(checkpoint_path="final0", device=device, dbn=False)  # as karastrum/beats.py
             beats, downbeats = a2b(np.asarray(y, dtype=np.float32), 22050)
             return f"{len(beats)} 拍"
 
@@ -388,7 +388,7 @@ def main(argv=None) -> int:
             import numpy as np
             from faster_whisper import WhisperModel
 
-            compute = "float16" if device == "cuda" else "int8"  # as autostrum/align.run_asr
+            compute = "float16" if device == "cuda" else "int8"  # as karastrum/align.run_asr
             model = WhisperModel(asr, device=device, compute_type=compute)
             rng = np.random.default_rng(1)
             audio = (0.05 * rng.standard_normal(16000 * 3)).astype(np.float32)
@@ -408,7 +408,7 @@ def main(argv=None) -> int:
             def fn():
                 import numpy as np
 
-                from autostrum.align import AlignModel
+                from karastrum.align import AlignModel
 
                 m = AlignModel(lang, device, log=lambda s: None)
                 em = m.emissions(np.zeros(16000 * 2, dtype=np.float32), offsets=(0.0,))

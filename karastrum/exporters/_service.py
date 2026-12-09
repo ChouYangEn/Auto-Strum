@@ -150,7 +150,7 @@ def content_disposition(filename: str, disposition: str = "attachment") -> str:
         stem, ext = filename, ""
     fb = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9.()-]+", "_", stem)).strip("._")
     if not re.search(r"[A-Za-z0-9]", fb):
-        fb = "autostrum"
+        fb = "karastrum"
     ext = re.sub(r"[^A-Za-z0-9.]", "", ext)
     fb = fb + (f".{ext}" if ext else "")
     return f"{disposition}; filename=\"{fb}\"; filename*=UTF-8''{quote(filename, safe='')}"

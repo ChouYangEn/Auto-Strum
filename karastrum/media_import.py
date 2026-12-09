@@ -1,7 +1,7 @@
 """Local audio / video files -> a library song (the 「使用本機檔案」 path of step 1).
 
 Standard library only; ffmpeg is the bundled imageio-ffmpeg binary (the same one yt-dlp uses), run as a
-separate process. Nothing here goes online: song identification is autostrum/identify.py.
+separate process. Nothing here goes online: song identification is karastrum/identify.py.
 
     probe(path)          -> {"duration", "tags": {"title","artist","album","lyrics"...}, "has_audio"}
     to_mp3(src, dst)     -> mp3 the analysis can read (soundfile); mp3 input is remuxed without re-encoding

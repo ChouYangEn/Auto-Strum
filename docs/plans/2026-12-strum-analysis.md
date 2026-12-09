@@ -11,7 +11,7 @@
 
 ## 0. 一頁結論
 
-1. **三刷 bug 的根因已確認，在分析端（`autostrum/beats.py`），不是播放器的 pattern 套用。** beat_this 用 `dbn=False` 的「minimal」後處理（只做峰值挑選，沒有速度連續性），會漏拍、重複拍、在某些段落跳到兩倍速、把半小節當成 downbeat；`build_bars()` 只修兩種情況，其餘原樣輸出。播放器的刷法列格數 = `2 × bar.beats.length`，所以 3 拍的小節就只畫 6 格、`D-DU-UDU` 被截成 `D-DU-U`。三首真歌有 12%／14%／20% 的小節拍數 ≠ 4。原型修復後降到 1／2／1 個小節。可獨立成 hotfix。
+1. **三刷 bug 的根因已確認，在分析端（`karastrum/beats.py`），不是播放器的 pattern 套用。** beat_this 用 `dbn=False` 的「minimal」後處理（只做峰值挑選，沒有速度連續性），會漏拍、重複拍、在某些段落跳到兩倍速、把半小節當成 downbeat；`build_bars()` 只修兩種情況，其餘原樣輸出。播放器的刷法列格數 = `2 × bar.beats.length`，所以 3 拍的小節就只畫 6 格、`D-DU-UDU` 被截成 `D-DU-U`。三首真歌有 12%／14%／20% 的小節拍數 ≠ 4。原型修復後降到 1／2／1 個小節。可獨立成 hotfix。
 2. **「從音樂還原實際刷法」做得到，但要誠實設定期望。** 目前公開的最佳結果（ISMIR 2025，Klangio）是在**獨奏木吉他**上：刷點 F1 約 93%、下刷 86%、上刷 79%。完整混音經過分離後一定更差，且沒有公開基準。可行的產品路線是：**先判斷哪些格子有刷、格線是 8 分／16 分／三連音，方向主要靠「手的鐘擺規則」推定，聲音證據只用來抓例外**，再把逐小節結果歸納成每段的代表刷法並附信心值，信心低就退回預設並讓使用者覆寫。
 3. **實測發現兩個會影響規劃的事實：**
    - htdemucs_6s 的 guitar stem 在真歌上有的有（《hr9ZyP1SElE》12.9%、《dh_JyCY6-60》6.3% 能量）、有的幾乎沒有（《skfvueij950》0.6%）。必須有「這首歌沒有可用的吉他」的判斷與退路。
@@ -155,9 +155,9 @@
 
 ### 2.2 根因（依責任大小）
 
-1. **`autostrum/beats.py:35`** `Audio2Beats(checkpoint_path="final0", device=device, dbn=False)`
+1. **`karastrum/beats.py:35`** `Audio2Beats(checkpoint_path="final0", device=device, dbn=False)`
    beat_this 的 minimal 後處理（`beat_this/model/postprocessor.py` 的 `postp_minimal`）只做「±3 個 frame 內取最大、logit > 0」的峰值挑選，beat 與 downbeat 各自獨立，再把 downbeat 吸附到最近的 beat。**沒有任何速度連續性或拍號模型**，所以慢歌、安靜的前奏、只有鋼琴或 pad 的段落會漏拍、重複拍、倍速，downbeat 會落在半小節。`dbn=True` 需要 madmom（要 C 編譯器），這台機器用不了。
-2. **`autostrum/beats.py:84–118` `build_bars()`**：完全信任偵測到的 downbeat 來切小節，修復只涵蓋兩種情況：
+2. **`karastrum/beats.py:84–118` `build_bars()`**：完全信任偵測到的 downbeat 來切小節，修復只涵蓋兩種情況：
    - `:114` `len(g) == 2 * ts`（漏一個 downbeat）
    - `:116` `len(g) == 1`（多一個 downbeat）且前一小節不足
    漏拍（3 拍）、重複拍（5 拍）、半小節 downbeat（2 拍）、倍速段落都不處理。docstring 明寫「Bars are ALWAYS built from detected downbeat times」，這個原則對真正的速度變化是對的，但缺少對追蹤器錯誤的整理。
@@ -206,8 +206,8 @@
 命名沿用使用者指定的 `core/`、`feat/`、`hotfix/`（`docs/development.md` 目前寫的是 `feature/*`，請在核心分支順手把文件改成新的命名，或由使用者決定沿用舊名）。合併一律 `git merge --no-ff`。
 
 **共用檔案規則（避免互踩）**
-- `CHANGELOG.md`、`README.md`、`docs/*.md`、`requirements.txt`、`autostrum/__init__.py` 只由**整合者在 main 上**（每個檢查節點通過後）或核心分支修改；各軌道把要寫的變更說明放在自己的合併請求描述裡。
-- `analyze.py`、`autostrum/separate.py`、`autostrum/export.py` 的改動全部集中在核心分支；平行軌道不碰。
+- `CHANGELOG.md`、`README.md`、`docs/*.md`、`requirements.txt`、`karastrum/__init__.py` 只由**整合者在 main 上**（每個檢查節點通過後）或核心分支修改；各軌道把要寫的變更說明放在自己的合併請求描述裡。
+- `analyze.py`、`karastrum/separate.py`、`karastrum/export.py` 的改動全部集中在核心分支；平行軌道不碰。
 - `player.html`、`show.html`、`tests/player_e2e.py`、`tests/show_e2e.py` 同一時間只屬於一條軌道。
 
 ### 3.1 hotfix 線：`hotfix/bar-regularize`（立刻開始，與其他全部獨立）
@@ -215,7 +215,7 @@
 | 項目 | 內容 |
 |---|---|
 | 目標 | 修掉「一小節三個刷法」：拍點整理 + 小節相位動態規劃 + 不規則小節標記與顯示 |
-| 檔案範圍 | `autostrum/beats.py`、`tests/bars_unit.py`（新）、`tests/evaluate.py`（加兩個指標）、`player.html`（只動 `buildLane()` 的不規則小節標示，約 10 行）、`tests/player_e2e.py`（加 1 項） |
+| 檔案範圍 | `karastrum/beats.py`、`tests/bars_unit.py`（新）、`tests/evaluate.py`（加兩個指標）、`player.html`（只動 `buildLane()` 的不規則小節標示，約 10 行）、`tests/player_e2e.py`（加 1 項） |
 | 不碰 | `analyze.py`（除非採用 D 的 A/B 結果，屆時只改 `track_beats` 的輸入那一行） |
 | 驗收 | 檢查節點 CP0 |
 | 順序 | **必須在 `core/strum-analysis` 開分支之前合併**（刷法量化完全依賴正確的小節與拍點；也讓 `player.html` 的小改動先落地） |
@@ -225,7 +225,7 @@
 | 項目 | 內容 |
 |---|---|
 | 目標 | 定好資料格式與所有共用檔案的接線，讓後面的軌道各自只改自己的檔案 |
-| 內容 | (1) `docs/timeline-schema.md`（新）：寫明 1.5 的欄位與相容性規則。(2) `autostrum/separate.py`：新增 `separate_stems(audio, out_dir, model="htdemucs_6s", stems=("guitar","piano","bass","other"))`，輸出 `guitar.wav` 等並沿用現有的 mtime 快取；現有 `separate()` 行為不變。(3) `autostrum/grid.py`（新）：由 `bars` 產生 8／16／三連音格線時間的共用函式（Python 端唯一來源）。(4) `autostrum/strum.py`、`autostrum/strum_pattern.py`（新，只有函式簽章、資料類別與「回傳空結果」的 stub）。(5) `analyze.py`：新步驟 A5（`--strum-analysis auto|off`、`--strum-backend dsp`、`--guitar-model htdemucs_6s`），快取 `strums.json`，把結果寫進 timeline；stub 階段輸出 `strum_analysis.source = "none"`。(6) `autostrum/export.py`：`.mst` 的 `strum:` 維持寫全曲預設，段落刷法寫成註解行（格式在 schema 文件定義）。(7) `tests/make_test_song.py`：把既有的 `D-DU-UDU` 刷點寫進 `truth.json` 的 `strums`（最小版本，音色不動）。(8) `tests/strum_eval.py`（新）：讀 timeline + truth，輸出刷點 F1、方向正確率、段落樣式逐格正確率；stub 階段只要能跑。(9) `tests/data/strum_fixture.timeline.json`（新，手寫）：含高／中／低信心段落、分解段、無吉他段、`strum_user` 覆寫，給 UI 軌道開發與 E2E 用。(10) 文件：`docs/architecture.md` 的流程圖與模型表、`docs/development.md` 的分支命名。 |
+| 內容 | (1) `docs/timeline-schema.md`（新）：寫明 1.5 的欄位與相容性規則。(2) `karastrum/separate.py`：新增 `separate_stems(audio, out_dir, model="htdemucs_6s", stems=("guitar","piano","bass","other"))`，輸出 `guitar.wav` 等並沿用現有的 mtime 快取；現有 `separate()` 行為不變。(3) `karastrum/grid.py`（新）：由 `bars` 產生 8／16／三連音格線時間的共用函式（Python 端唯一來源）。(4) `karastrum/strum.py`、`karastrum/strum_pattern.py`（新，只有函式簽章、資料類別與「回傳空結果」的 stub）。(5) `analyze.py`：新步驟 A5（`--strum-analysis auto|off`、`--strum-backend dsp`、`--guitar-model htdemucs_6s`），快取 `strums.json`，把結果寫進 timeline；stub 階段輸出 `strum_analysis.source = "none"`。(6) `karastrum/export.py`：`.mst` 的 `strum:` 維持寫全曲預設，段落刷法寫成註解行（格式在 schema 文件定義）。(7) `tests/make_test_song.py`：把既有的 `D-DU-UDU` 刷點寫進 `truth.json` 的 `strums`（最小版本，音色不動）。(8) `tests/strum_eval.py`（新）：讀 timeline + truth，輸出刷點 F1、方向正確率、段落樣式逐格正確率；stub 階段只要能跑。(9) `tests/data/strum_fixture.timeline.json`（新，手寫）：含高／中／低信心段落、分解段、無吉他段、`strum_user` 覆寫，給 UI 軌道開發與 E2E 用。(10) 文件：`docs/architecture.md` 的流程圖與模型表、`docs/development.md` 的分支命名。 |
 | 檔案範圍 | 上列檔案 |
 | 驗收 | 檢查節點 CP1 |
 
@@ -234,8 +234,8 @@
 | 軌道 | 目標 | 依賴 | 檔案範圍（獨占） | 驗收 |
 |---|---|---|---|---|
 | `feat/strum-testbed` | 可量化的標準答案：多種刷法／格線／悶音／分解／無吉他段的合成歌；像真吉他的音色；L1／L2 兩層評估；GuitarSet 與 klangio 的本機評估腳本；真歌標註工具 | core | `tests/make_test_song.py`、`tests/strum_eval.py`、`tests/strum_datasets.py`（新）、`tools/strum_label.py`（新）、`tests/data/*.truth.json`、`docs/testing.md` 的新章節草稿交給整合者 | 既有中英文合成歌的 `evaluate.py` 結果不退步（歌詞與和弦不能因為換音色而變差）；合成吉他經 6s 後 guitar stem 取得 ≥ 50% 的吉他能量；`truth.json` 的刷點時間與實際合成位置誤差 < 2 ms（腳本自我檢查）；`strum_eval.py` 對「把 truth 當成預測」回報 100% |
-| `feat/strum-detect` | 逐刷點偵測：onset、格線選擇、方向、悶音、分解 vs 刷奏、`guitar_presence` | core（開發初期用核心的最小 truth 與 fixture；門檻驗收需要 testbed 合併） | `autostrum/strum.py`、`tests/strum_unit.py`（新） | CP2 的 L1／L2 門檻 |
-| `feat/strum-pattern` | 段落代表刷法、樣式庫、信心值、同名段落合併 | core（可用人工產生的逐刷點資料開發，不必等 detect） | `autostrum/strum_pattern.py`、`autostrum/strum_presets.py`（新，樣式庫）、`tests/pattern_unit.py`（新） | 對 truth 逐刷點加上 20% 隨機漏刷、10% 方向錯誤、±30 ms 抖動後，段落樣式逐格正確率 ≥ 95%；高信心段落正確率 − 低信心段落正確率 ≥ 20 個百分點 |
+| `feat/strum-detect` | 逐刷點偵測：onset、格線選擇、方向、悶音、分解 vs 刷奏、`guitar_presence` | core（開發初期用核心的最小 truth 與 fixture；門檻驗收需要 testbed 合併） | `karastrum/strum.py`、`tests/strum_unit.py`（新） | CP2 的 L1／L2 門檻 |
+| `feat/strum-pattern` | 段落代表刷法、樣式庫、信心值、同名段落合併 | core（可用人工產生的逐刷點資料開發，不必等 detect） | `karastrum/strum_pattern.py`、`karastrum/strum_presets.py`（新，樣式庫）、`tests/pattern_unit.py`（新） | 對 truth 逐刷點加上 20% 隨機漏刷、10% 方向錯誤、±30 ms 抖動後，段落樣式逐格正確率 ≥ 95%；高信心段落正確率 − 低信心段落正確率 ≥ 20 個百分點 |
 | `feat/strum-ui` | 播放器三種模式、信心顯示、段落覆寫與匯出、16 分／三連音格線的刷法列、合成吉他依實際刷點發聲；`show.html` 顯示各段刷法 | core（用 fixture 開發）；**在 hotfix 之後**；先做設計稿再實作 | `player.html`、`show.html`、`tests/player_e2e.py`、`tests/show_e2e.py`、樣式庫的 JS 版（與 `strum_presets.py` 由測試比對一致） | CP3 |
 
 `feat/strum-detect` 與 `feat/strum-pattern` 分成兩個檔案、兩條軌道，是因為兩者的輸入輸出在核心就定死了，而且 pattern 可以完全不靠音訊開發與測試。如果希望少一條軌道，可以合併成一條（同一位實作者依序做）。
@@ -244,8 +244,8 @@
 
 | 軌道 | 內容 | 何時開始 | 檔案範圍 |
 |---|---|---|---|
-| `feat/strum-ml`（選做） | CRNN backend：先用 testbed 量 Klangio checkpoint 在 L1／L2 的表現；若明顯優於 DSP 且授權確認，接成 `--strum-backend crnn`（模型在執行時下載，不放進 repo）；或用合成管線自行訓練 | CP2 之後，且待決問題 4 有答案 | `autostrum/strum_crnn.py`（新）、`tools/train_strum.py`（新） |
-| `feat/chords-stems`（選做） | 和弦改用 guitar + piano + other 與 bass stem | CP1 之後任何時間（與刷法軌道檔案不重疊） | `autostrum/chords.py`；`analyze.py` 的一行輸入切換由整合者合併時處理 |
+| `feat/strum-ml`（選做） | CRNN backend：先用 testbed 量 Klangio checkpoint 在 L1／L2 的表現；若明顯優於 DSP 且授權確認，接成 `--strum-backend crnn`（模型在執行時下載，不放進 repo）；或用合成管線自行訓練 | CP2 之後，且待決問題 4 有答案 | `karastrum/strum_crnn.py`（新）、`tools/train_strum.py`（新） |
+| `feat/chords-stems`（選做） | 和弦改用 guitar + piano + other 與 bass stem | CP1 之後任何時間（與刷法軌道檔案不重疊） | `karastrum/chords.py`；`analyze.py` 的一行輸入切換由整合者合併時處理 |
 | `feat/transpose-capo`（**等使用者決定**） | 音檔 Key／指型 Key／自動 Capo；方式 A 或 B | **排在 `feat/strum-ui` 合併之後**。兩者都會改 `player.html` 的控制列、`buildMst()`、`show.html` 與兩支 E2E，平行做一定衝突。若使用者希望更早拿到，可改成先做這條、再做 strum-ui，但不要同時 | `player.html`、`show.html`、`tests/player_e2e.py`、`tests/show_e2e.py`、（方式 A）`vendor/signalsmith-stretch/` + 授權檔、（方式 B）`server.py` |
 
 ---

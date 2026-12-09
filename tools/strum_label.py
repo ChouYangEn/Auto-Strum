@@ -143,7 +143,7 @@ function el(tag, attrs, text) {
 }
 function perBeat(g) { return g / 4; }
 function slotCount(b, g) { return perBeat(g) * Math.max(b.beats.length + b.off, TS); }
-function barSlots(b, g) {          // autostrum/grid.py bar_slots (straight)
+function barSlots(b, g) {          // karastrum/grid.py bar_slots (straight)
   const n = perBeat(g), out = new Array(slotCount(b, g)).fill(null);
   const frac = n === 2 ? [0, 0.5] : n === 4 ? [0, 0.25, 0.5, 0.75] : [0, 1 / 3, 2 / 3];
   b.beats.forEach((t0, i) => {

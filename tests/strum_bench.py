@@ -19,7 +19,7 @@ grid changes, and the three songs played with other seeds). They are never used 
 change that only helps the three songs above shows up here as a gap.
 L2 separations are cached in <work>/<song>_work/ like analyze.py does.
 
---code DIR scores another worktree's autostrum/ and analyze.py with this bench, e.g.
+--code DIR scores another worktree's karastrum/ and analyze.py with this bench, e.g.
     python tests/strum_bench.py --code ../chord_catcher-strum-detect
 Exit code 0 even when below the thresholds (it is a measurement); 1 when a timeline breaks
 the schema (docs/strum.md).
@@ -56,13 +56,13 @@ CP2["full"] = CP2["L2"]
 
 
 def load_code(code: Path | None):
-    """Import the analysed code (autostrum + analyze.py) first, from --code or this repo, then
+    """Import the analysed code (karastrum + analyze.py) first, from --code or this repo, then
     the bench's own helpers (strum_eval puts this repo on sys.path, so the order matters)."""
     sys.path.insert(0, str((code or ROOT).resolve()))
     import analyze
-    from autostrum import strum as S
-    from autostrum import strum_pattern as P
-    from autostrum.audio import pick_device
+    from karastrum import strum as S
+    from karastrum import strum_pattern as P
+    from karastrum.audio import pick_device
 
     sys.path.insert(1, str(ROOT / "tests"))
     import make_test_song as M
@@ -150,7 +150,7 @@ def guitar_capture(true_wav: Path, stem_wav: Path) -> dict:
     <stem, true> / <true, true> (1.0 = all of it; summed over all six stems it is ~1) and SDR."""
     import soundfile as sf
 
-    from autostrum.audio import load_audio
+    from karastrum.audio import load_audio
 
     g, sr = sf.read(str(true_wav), dtype="float64")
     s, _ = load_audio(stem_wav, sr=sr, mono=True)
@@ -205,7 +205,7 @@ def main(argv=None):
     ap.add_argument("--levels", default="L1,L2", help="comma list of L1, L2, full")
     ap.add_argument("--work", type=Path, default=ROOT / "tests" / "out_strum", help="songs, stems, results")
     ap.add_argument("--device", default="auto", help="auto | cuda | cpu (separation)")
-    ap.add_argument("--code", type=Path, help="score the autostrum/ + analyze.py of this folder (another worktree)")
+    ap.add_argument("--code", type=Path, help="score the karastrum/ + analyze.py of this folder (another worktree)")
     ap.add_argument("--lang", default="zh", choices=["zh", "en"], help="vocals of the songs")
     ap.add_argument("--no-vocals", action="store_true", help="make the songs without TTS vocals")
     ap.add_argument("--regen", action="store_true", help="make the songs again")

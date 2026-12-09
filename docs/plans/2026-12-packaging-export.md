@@ -4,7 +4,7 @@
 
 > 規劃者／前端設計者產出，2026-12-02。只含研究、設計、規劃；未修改 repo。
 > 實作者一律：**Opus 5.5 extra-high（xhigh）**。合併一律 `git merge --no-ff`。
-> 基準：`main` @ 679a01c，`autostrum.__version__` 0.1.0 + Unreleased。
+> 基準：`main` @ 679a01c，`karastrum.__version__` 0.1.0 + Unreleased。
 
 ## 0. 產品邊界（使用者已決定，本規劃遵守）
 
@@ -53,7 +53,7 @@
 ```
 {app}\                         預設 %LOCALAPPDATA%\Programs\AutoStrum（不需系統管理員；可選擇「為所有使用者安裝」）
   python\                      python-build-standalone 3.11 install_only（含 pip、tkinter）
-  app\                         server.py、analyze.py、autostrum\、tools\、*.html、launcher.pyw、autostrum.ico
+  app\                         server.py、analyze.py、karastrum\、tools\、*.html、launcher.pyw、karastrum.ico
   packaging\requirements-*.txt 鎖定檔（含 --hash）
   LICENSE.md、THIRD-PARTY-NOTICES.txt
 開始功能表／桌面捷徑 → {app}\python\pythonw.exe "{app}\app\launcher.pyw"
@@ -284,7 +284,7 @@
 | 軌道 | 分支 | 性質 | 內容 | 依賴 |
 |---|---|---|---|---|
 | H1 | `hotfix/pin-beat-this` | hotfix | `requirements.txt` 的 beat-this 釘到 commit SHA | 無 |
-| H2 | `hotfix/wav2vec2-single-weight` | hotfix | 中文對齊模型只下載一種權重檔（省 1.2 GB） | 無；改 `autostrum/align.py` 載入參數 |
+| H2 | `hotfix/wav2vec2-single-weight` | hotfix | 中文對齊模型只下載一種權重檔（省 1.2 GB） | 無；改 `karastrum/align.py` 載入參數 |
 | Core | `feat/export-core` | core，先行 | 匯出框架、路徑模組、和弦放置共用化、`export.html` 完整通用 UI、基本格式、首頁入口、`docs/scope.md` | H1 不必等 |
 | T1 | `feat/export-sheet` | 平行 | 樂譜 HTML／PDF／PNG／ChordPro | Core |
 | T2 | `feat/export-lyrics` | 平行 | OpenLyrics、TXT、PPTX、SRT | Core |
@@ -296,25 +296,25 @@
 
 **Core `feat/export-core`**
 
-- 新增 `autostrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `AUTOSTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
-- 新增 `autostrum/sheet.py`：`place_chords(tl)`（自 `build_mst` 抽出的和弦放置，回傳每行 token 與和弦）、`transpose_chord`／`transpose_key`（JS 版的 Python 移植）、段落分組。
-- 修改 `autostrum/export.py`：`build_mst` 改呼叫 `place_chords`，**輸出必須逐位元組不變**（`player_e2e.py`、`show_e2e.py` 都拿它當標準答案）。
-- 新增 `autostrum/exporters/__init__.py`：格式登錄（自動掃描套件內模組的 `EXPORTERS`，平行軌新增檔案即可，不改共用檔）、參數白名單驗證、檔名產生、快取、歌曲載入。
-- 新增 `autostrum/exporters/basic.py`：`timeline.json`、`.lrc`、`.ass`、`.mst`（含移調／Capo）、MP3 原曲。
-- 修改 `server.py`（集中成三小段，其餘邏輯都在 `autostrum/exporters/`）：`GET /api/export/<slug>`、`GET /api/export/<slug>/<fmt>[/preview]`、`POST /api/export/<slug>/<fmt>` → job、`GET /api/export/result/<job>`、`POST /api/song/<slug>/timeline`（換上修正過的 timeline，原檔備份為 `.timeline.orig.json`）、`POST /api/song/<slug>/title`；`MIME` 加 `.pdf .pptx .srt .zip .mp4 .xml .cho`。
+- 新增 `karastrum/paths.py`：資料夾解析（library、匯出快取、models、env），讀環境變數 `AUTOSTRUM_DATA`，未設定時維持現在的行為（repo 內 `library/`）。
+- 新增 `karastrum/sheet.py`：`place_chords(tl)`（自 `build_mst` 抽出的和弦放置，回傳每行 token 與和弦）、`transpose_chord`／`transpose_key`（JS 版的 Python 移植）、段落分組。
+- 修改 `karastrum/export.py`：`build_mst` 改呼叫 `place_chords`，**輸出必須逐位元組不變**（`player_e2e.py`、`show_e2e.py` 都拿它當標準答案）。
+- 新增 `karastrum/exporters/__init__.py`：格式登錄（自動掃描套件內模組的 `EXPORTERS`，平行軌新增檔案即可，不改共用檔）、參數白名單驗證、檔名產生、快取、歌曲載入。
+- 新增 `karastrum/exporters/basic.py`：`timeline.json`、`.lrc`、`.ass`、`.mst`（含移調／Capo）、MP3 原曲。
+- 修改 `server.py`（集中成三小段，其餘邏輯都在 `karastrum/exporters/`）：`GET /api/export/<slug>`、`GET /api/export/<slug>/<fmt>[/preview]`、`POST /api/export/<slug>/<fmt>` → job、`GET /api/export/result/<job>`、`POST /api/song/<slug>/timeline`（換上修正過的 timeline，原檔備份為 `.timeline.orig.json`）、`POST /api/song/<slug>/title`；`MIME` 加 `.pdf .pptx .srt .zip .mp4 .xml .cho`。
 - 新增 `export.html`（第 2 節全部：通用渲染、五種預覽型別 iframe／文字／音訊／圖片／投影片縮圖、job 進度、打包清單、所有狀態）。
 - 修改 `index.html`：卡片「匯出」按鈕、步驟 5 的匯出按鈕與標題。
 - 修改 `requirements.txt`：加 `python-pptx`（先加，避免 T2 與 T4 同時改這個檔）。
 - 新增 `tests/export_test.py`（純 Python）、`tests/export_e2e.py`（selenium，對真的 `server.py`，做法比照 `home_e2e.py` 用暫存曲庫）。
 - 文件：`docs/api.md`（匯出 API 全部在這裡一次寫完）、新增 `docs/export.md`、新增 `docs/scope.md`、README 加一節、`CHANGELOG.md`。
 
-**T1 `feat/export-sheet`**：新增 `autostrum/exporters/sheet.py`、`autostrum/headless.py`（尋找 Edge／Chrome、以暫存 profile 執行、逾時與錯誤處理）；`tests/export_test.py` 與 `tests/export_e2e.py` 各加自己的區段（每軌在檔內以獨立函式／區段新增，檔尾的註冊清單一軌一行）。
+**T1 `feat/export-sheet`**：新增 `karastrum/exporters/sheet.py`、`karastrum/headless.py`（尋找 Edge／Chrome、以暫存 profile 執行、逾時與錯誤處理）；`tests/export_test.py` 與 `tests/export_e2e.py` 各加自己的區段（每軌在檔內以獨立函式／區段新增，檔尾的註冊清單一軌一行）。
 
-**T2 `feat/export-lyrics`**：新增 `autostrum/exporters/lyrics.py`（OpenLyrics、TXT、SRT）、`autostrum/exporters/pptx.py`；測試各加自己的區段。
+**T2 `feat/export-lyrics`**：新增 `karastrum/exporters/lyrics.py`（OpenLyrics、TXT、SRT）、`karastrum/exporters/pptx.py`；測試各加自己的區段。
 
-**T3 `feat/export-media`**：新增 `autostrum/exporters/media.py`；測試各加自己的區段。
+**T3 `feat/export-media`**：新增 `karastrum/exporters/media.py`；測試各加自己的區段。
 
-**T4 `feat/packaging`**：新增 `packaging/`（`build.ps1`、`autostrum.iss`、`requirements-base.txt`、`requirements-analysis-cpu.txt`、`requirements-analysis-cu126.txt`、`make_notices.py`、`autostrum.ico`、`smoke_test.ps1`）、`launcher.pyw`、`setup.html`、`about.html`（授權資訊）、`autostrum/setup_api.py`、`tools/fetch_models.py`；修改 `server.py`（一小段：`/api/setup/*`、`/api/about`、`/api/quit` 的分派）、`index.html`（頂端「分析元件尚未安裝」橫幅，與 Core 的修改不同區塊）、`.gitignore`（`dist/`、`packaging/_stage/`）；文件 `docs/install.md`（給教會同工的圖文安裝說明，含 SmartScreen）、`docs/packaging.md`（建置與發版）、`docs/licensing.md`（改寫第三方套件一節）、README 安裝一節。
+**T4 `feat/packaging`**：新增 `packaging/`（`build.ps1`、`karastrum.iss`、`requirements-base.txt`、`requirements-analysis-cpu.txt`、`requirements-analysis-cu126.txt`、`make_notices.py`、`karastrum.ico`、`smoke_test.ps1`）、`launcher.pyw`、`setup.html`、`about.html`（授權資訊）、`karastrum/setup_api.py`、`tools/fetch_models.py`；修改 `server.py`（一小段：`/api/setup/*`、`/api/about`、`/api/quit` 的分派）、`index.html`（頂端「分析元件尚未安裝」橫幅，與 Core 的修改不同區塊）、`.gitignore`（`dist/`、`packaging/_stage/`）；文件 `docs/install.md`（給教會同工的圖文安裝說明，含 SmartScreen）、`docs/packaging.md`（建置與發版）、`docs/licensing.md`（改寫第三方套件一節）、README 安裝一節。
 
 **T5 `feat/export-entry`**：修改 `player.html`、`show.html` 的 `<header>` 導覽列各一處；`tests/player_e2e.py`、`tests/show_e2e.py` 各加一項檢查。
 
@@ -426,9 +426,9 @@ T1–T4 互不相依，可同時進行；T4 的鎖定檔要在 T2（python-pptx�
 
 | 進行中工作 | 會改的檔案 | 與本規劃的交集 | 處理 |
 |---|---|---|---|
-| (a) 刷法自動分析 + 三刷 bug | `autostrum/beats.py`、`analyze.py`、`player.html` 刷法列、可能 `separate.py`、`tests/` | 本規劃**不改** `beats.py`、`analyze.py`、`separate.py`。交集：① `player.html`（T5 只動 `<header>` 一行，與刷法列不同區塊）；② `tests/player_e2e.py`（T5 加一項）；③ timeline 若新增刷法欄位或改 `strum` 的型別，`.mst` 檔頭與樂譜頁首要能容忍（匯出端一律用 `tl.get`，未知欄位忽略）；④ 若 (a) 引入新模型，`tools/fetch_models.py` 與設定頁的大小估計要跟著加；⑤ H2 改 `align.py`，(a) 目前不碰它 | T5 排在 (a) 合併之後；(a) 合併時通知 T4 是否有新模型 |
+| (a) 刷法自動分析 + 三刷 bug | `karastrum/beats.py`、`analyze.py`、`player.html` 刷法列、可能 `separate.py`、`tests/` | 本規劃**不改** `beats.py`、`analyze.py`、`separate.py`。交集：① `player.html`（T5 只動 `<header>` 一行，與刷法列不同區塊）；② `tests/player_e2e.py`（T5 加一項）；③ timeline 若新增刷法欄位或改 `strum` 的型別，`.mst` 檔頭與樂譜頁首要能容忍（匯出端一律用 `tl.get`，未知欄位忽略）；④ 若 (a) 引入新模型，`tools/fetch_models.py` 與設定頁的大小估計要跟著加；⑤ H2 改 `align.py`，(a) 目前不碰它 | T5 排在 (a) 合併之後；(a) 合併時通知 T4 是否有新模型 |
 | (b) 移調／Capo 重設計（待使用者決定） | `player.html`、`show.html` | ① T5 改這兩個檔的導覽列；② 匯出頁「調與 Capo」的用詞與模型要跟 (b) 一致；③ `.mst`／ChordPro 在有 Capo 時寫指型還是實際音（`docs/transpose-capo.md` 的未決問題） | 匯出 API 用中性參數（`transpose`、`capo`、`chords=shape|actual`），不論 (b) 結果如何都不用改；`export.html` 的標籤在 (b) 定案後由 T5 一併對齊。Core 不重用 `show.html` 的程式，所以 (b) 不會擋住 Core 與 T1。若 (b) 採伺服器端變調，T3 可再加「變調後的 MP3」，列為後續 |
-| (c) 安全性修正 | 可能 `server.py` | Core 與 T4 都要在 `server.py` 加路由；新端點本身也是安全審查範圍 | **建議 (c) 先合併，Core 再從新的 `main` 分出**。Core 把邏輯放在 `autostrum/exporters/`，`server.py` 只加分派。請 (c) 一併看兩件事：① `_static` 目前以整個 repo 根目錄為靜態根，`/server.py`、`/requirements.txt`、`/music_answer`、`/PROGRESS.md` 等都讀得到，打包後應改成白名單；② 本規劃新增的端點（headless 瀏覽器只開本機固定網址、設定端點只執行固定指令、`/api/quit` 與所有 POST 檢查 Origin、上傳 timeline 的大小上限）在 Core 與 T4 合併前各做一次安全複查 |
+| (c) 安全性修正 | 可能 `server.py` | Core 與 T4 都要在 `server.py` 加路由；新端點本身也是安全審查範圍 | **建議 (c) 先合併，Core 再從新的 `main` 分出**。Core 把邏輯放在 `karastrum/exporters/`，`server.py` 只加分派。請 (c) 一併看兩件事：① `_static` 目前以整個 repo 根目錄為靜態根，`/server.py`、`/requirements.txt`、`/music_answer`、`/PROGRESS.md` 等都讀得到，打包後應改成白名單；② 本規劃新增的端點（headless 瀏覽器只開本機固定網址、設定端點只執行固定指令、`/api/quit` 與所有 POST 檢查 Origin、上傳 timeline 的大小上限）在 Core 與 T4 合併前各做一次安全複查 |
 
 本規劃內部的衝突點：`server.py`（Core、T4 → T4 在 Core 之後分出，各自的區段分開）；`index.html`（Core 改卡片與步驟 5、T4 加頂端橫幅 → 不同區塊）；`tests/export_*.py`（T1–T3 各加區段 → 以分區與一軌一行的註冊降低衝突）；`requirements.txt`（Core 一次加完）；`CHANGELOG.md`（只由協調者寫）。
 

@@ -33,7 +33,7 @@ APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 os.environ["AUTOSTRUM_MODE"] = "installed"
 
-from autostrum import __version__, paths  # noqa: E402
+from karastrum import __version__, paths  # noqa: E402
 
 
 def _capture_output():
@@ -54,7 +54,7 @@ def _capture_output():
 
 
 _capture_output()
-from autostrum import setup_api as SETUP  # noqa: E402
+from karastrum import setup_api as SETUP  # noqa: E402
 
 SETUP.configure_environment()
 RUN_FILE = paths.local_dir() / "run" / "launcher.json"
@@ -333,7 +333,7 @@ def run_gui(args) -> int:
     root.title("AutoStrum")
     root.resizable(False, False)
     try:
-        root.iconbitmap(str(APP / "packaging" / "autostrum.ico"))
+        root.iconbitmap(str(APP / "packaging" / "karastrum.ico"))
     except tk.TclError:
         pass
     font = ("Microsoft JhengHei UI", 10)
@@ -498,7 +498,7 @@ def run_gui(args) -> int:
         p = Path(d)
         try:
             p.mkdir(parents=True, exist_ok=True)
-            probe = p / ".autostrum-write-test"
+            probe = p / ".karastrum-write-test"
             probe.write_text("ok", encoding="utf-8")
             probe.unlink()
         except OSError:

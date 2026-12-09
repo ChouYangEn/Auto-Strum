@@ -3,8 +3,8 @@ lyrics + chord symbols) and the piano score (right hand = melody, left hand from
 difficulties) as PDF / PNG / HTML, plus MusicXML (MuseScore) and MIDI. Only the two PDFs are in the
 sheet tab's main list (one more row per score); PNG, HTML, MusicXML and MIDI are under 進階.
 
-The melody comes from the analysis' separated vocals (autostrum/melody.py, cached in
-<slug>.melody.json; first time a few seconds), the scores from autostrum/score.py. PDF / PNG / HTML
+The melody comes from the analysis' separated vocals (karastrum/melody.py, cached in
+<slug>.melody.json; first time a few seconds), the scores from karastrum/score.py. PDF / PNG / HTML
 are engraved by OpenSheetMusicDisplay in the system's Edge / Chrome into SVG and put into one static
 page without script (_score_render.py): the preview, the HTML file, the page printed to PDF and the one
 captured as PNG are that page. The engraved pages are cached in <slug>_export/score/ (key: format,

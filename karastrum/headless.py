@@ -126,7 +126,7 @@ def run_browser(exe: Path, args: list[str], url: str, *, run: Callable | None = 
     """Run the browser once with a throwaway profile; returns its output lines (each cut to ``keep``
     characters; 0 = whole lines, for dump_dom). ``run`` is ``ExportContext.run`` (cancel + timeout kill
     the whole process tree)."""
-    prof = Path(tempfile.mkdtemp(prefix="autostrum-headless-"))
+    prof = Path(tempfile.mkdtemp(prefix="karastrum-headless-"))
     lines: list[str] = []
     try:
         (run or _default_run)([str(exe), *BASE_FLAGS, f"--user-data-dir={prof}", *args, url],

@@ -3,7 +3,7 @@
     python tests/import_test.py [--port 8797] [--online]
 
 No network and no models: the YouTube search is replaced by fixed results (a small runner patches
-autostrum.identify.youtube_search before starting server.py), media files are made with the bundled ffmpeg.
+karastrum.identify.youtube_search before starting server.py), media files are made with the bundled ffmpeg.
 --online also runs one real YouTube search through yt-dlp (needs network).
 
 Checks: ffmetadata parsing (escapes, lyrics tags), titles from tags / file names, candidate ranking (length
@@ -28,8 +28,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from autostrum import identify as ID  # noqa: E402
-from autostrum import media_import as MI  # noqa: E402
+from karastrum import identify as ID  # noqa: E402
+from karastrum import media_import as MI  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8797)
@@ -111,7 +111,7 @@ if args.online:
         check("online: real YouTube search", False, repr(e))
 
 # ------------------------------------------------------------------ media files
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_import_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_import_"))
 ff = MI._ffmpeg(None)
 
 
@@ -151,7 +151,7 @@ lib.mkdir()
 runner = tmp / "run_server.py"
 runner.write_text(f"""import sys
 sys.path.insert(0, {str(ROOT)!r})
-from autostrum import identify
+from karastrum import identify
 FAKE = {json.dumps(entries[:2])}
 identify.youtube_search = lambda q, n=5, timeout=30: [dict(e, title=e["title"] + " " + q) for e in FAKE]
 import server

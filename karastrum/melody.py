@@ -1,12 +1,12 @@
 """Lead melody of an analysed song, from its separated vocals (round 3, M1; docs/melody.md).
 
-    python -m autostrum.melody library/<slug> [--tracker auto|swiftf0|fcpe|pyin] [--force] [--cross-check]
+    python -m karastrum.melody library/<slug> [--tracker auto|swiftf0|fcpe|pyin] [--force] [--cross-check]
                                               [--out-dir DIR] [--no-score]
 
 Reads <slug>.timeline.json and <slug>_work/vocals.wav (left by analyze.py) and writes the sidecar
 <slug>.melody.json next to the timeline (the timeline itself is never changed); unless --no-score
 also <slug>.melody.musicxml (lead sheet) and <slug>.melody.mid (tempo map on the real beats, plays
-in sync with the recording) in --out-dir (default: the song folder), see autostrum/score.py.
+in sync with the recording) in --out-dir (default: the song folder), see karastrum/score.py.
 
 Steps (docs/plans/2026-12-round3.md 3.2):
   1. f0 of the vocals: SwiftF0 (MIT; pYIN from librosa when it is not installed; --tracker fcpe uses

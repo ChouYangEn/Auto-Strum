@@ -29,7 +29,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from autostrum import media_import as MI  # noqa: E402
+from karastrum import media_import as MI  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("shots", nargs="?", default=str(ROOT / "tests" / "out"))
@@ -47,7 +47,7 @@ def check(name, cond, detail=""):
         fails.append(name)
 
 
-tmp = Path(tempfile.mkdtemp(prefix="autostrum_import_e2e_"))
+tmp = Path(tempfile.mkdtemp(prefix="karastrum_import_e2e_"))
 lib = tmp / "library"
 lib.mkdir()
 ff = MI._ffmpeg(None)
@@ -71,7 +71,7 @@ CANDS = [{"id": "bbbbbbbbbbb", "title": "主我神 讚美之泉 官方MV", "dura
 runner = tmp / "run_server.py"
 runner.write_text(f"""import json, sys, shutil
 sys.path.insert(0, {str(ROOT)!r})
-from autostrum import identify
+from karastrum import identify
 CANDS = {json.dumps(CANDS, ensure_ascii=False)}
 identify.youtube_search = lambda q, n=5, timeout=30: [dict(c, title=c["title"] + (" " + q if q.endswith("live") else "")) for c in CANDS]
 import server

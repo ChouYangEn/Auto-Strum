@@ -1,5 +1,5 @@
-"""Unit tests and synthetic benchmark of the section pattern summary (autostrum.strum_pattern,
-autostrum.strum_presets). Pure numpy: no audio, no model, a few seconds.
+"""Unit tests and synthetic benchmark of the section pattern summary (karastrum.strum_pattern,
+karastrum.strum_presets). Pure numpy: no audio, no model, a few seconds.
 
     python tests/pattern_unit.py                 # unit tests + quick benchmark with the gates
     python tests/pattern_unit.py --curve 60      # accuracy / calibration table, 60 songs per noise level
@@ -33,10 +33,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from autostrum import grid as G  # noqa: E402
-from autostrum import strum_pattern as P  # noqa: E402
-from autostrum import strum_presets as SP  # noqa: E402
-from autostrum.strum import BarStrums, StrumEvent, StrumResult  # noqa: E402
+from karastrum import grid as G  # noqa: E402
+from karastrum import strum_pattern as P  # noqa: E402
+from karastrum import strum_presets as SP  # noqa: E402
+from karastrum.strum import BarStrums, StrumEvent, StrumResult  # noqa: E402
 from strum_eval import slot_accuracy, validate_timeline  # noqa: E402
 
 DEFAULT = "D-DU-UDU"

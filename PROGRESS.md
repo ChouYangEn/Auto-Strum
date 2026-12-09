@@ -51,7 +51,7 @@
 | 工作區：分析後顯示整理結果與略過的行 | `feat/workspace-lyrics` | （已移除） | Opus 5.5 high | 已合併（229056b） | 2026-12-06 | |
 | 和弦過碎：減少無謂換和弦與 slash／七和弦 | `hotfix/chord-churn` | （已移除） | Opus 5.5 high | 已合併（e9165cf） | 2026-12-06 | |
 | 拍點折半／雙速度：sEqW0BXLX9A 2/4 → 4/4 | `hotfix/bars-double-tempo` | （已移除） | Opus 5.5 high | 已合併（c8e68f4） | 2026-12-06 | |
-| .mst 與 MuSheefect 雙向交換：匯出改 v2（小節線、`[(X)]`、段落屬性、capo-mode）、`autostrum/mst_import.py` 匯入、`tests/mst_unit.py` | `feature/mst-exchange` | （主工作目錄） | Opus 5.5 | 完成，待合併（e2e 需 selenium，本機未跑） | 2026-12-09 | |
+| .mst 與 MuSheefect 雙向交換：匯出改 v2（小節線、`[(X)]`、段落屬性、capo-mode）、`karastrum/mst_import.py` 匯入、`tests/mst_unit.py` | `feature/mst-exchange` | （主工作目錄） | Opus 5.5 | 完成，待合併（e2e 需 selenium，本機未跑） | 2026-12-09 | |
 
 ## 已決定
 
@@ -61,7 +61,7 @@
 
 - 2026-12-03 本機檔案與歌曲辨識：Shazam 沒有給桌面 Python 用的公開 API，非官方 shazamio 有服務條款風險且依賴含 GPL 的 shazamio-core 2.0.0 → 不用；
   預設用檔案標籤／檔名做 YouTube 搜尋、由使用者挑選（不自動換音檔）；AcoustID 做成選用（環境變數＋使用者自裝 fpcalc，服務只限非商業）。UI 只在步驟 1 加一個按鈕與候選清單、步驟 2 加語言選單。
-- 2026-12-03 多國語言：對齊模型只用寬鬆授權；WhisperX 預設的法德西義（VoxPopuli，CC BY-NC）改用 Apache-2.0 模型，越南（NC）、丹麥（限制授權）、希伯來與克羅埃西亞（無授權）、印地（矛盾）不提供。清單在 `autostrum/languages.py`。
+- 2026-12-03 多國語言：對齊模型只用寬鬆授權；WhisperX 預設的法德西義（VoxPopuli，CC BY-NC）改用 Apache-2.0 模型，越南（NC）、丹麥（限制授權）、希伯來與克羅埃西亞（無授權）、印地（矛盾）不提供。清單在 `karastrum/languages.py`。
 
 - 2026-12-02 使用者回饋（第三輪需求）：(1) 分析分「簡單」與「吉他刷法」，以一個開關切換，預設簡單；(2) 不確定的刷法與和弦用顏色區分；(3) 研究依人聲抓主旋律、產生簡易鋼琴譜（MusicXML／MIDI／PDF）；(4) **UI 維持簡潔乾淨**是所有新功能的設計原則。
 

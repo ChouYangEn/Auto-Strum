@@ -4,7 +4,7 @@
     python tests/setup_e2e.py --url http://127.0.0.1:PORT [--song SLUG]   pages of a running AutoStrum
                                                                 (packaging/smoke_test.ps1 uses this)
 
-Default mode copies the program (server.py, pages, autostrum/, tools/) into a temp folder whose
+Default mode copies the program (server.py, pages, karastrum/, tools/) into a temp folder whose
 name has Chinese characters and spaces, adds a packaging/ folder like the installer's but with a
 tiny local wheel instead of PyPI (requirements-base.txt: --no-index --find-links + a hash), and
 starts server.py from there with AUTOSTRUM_MODE=installed, AUTOSTRUM_LOCAL / AUTOSTRUM_DATA in the
@@ -161,10 +161,10 @@ def browse(base: str, song: str | None):
 # ------------------------------------------------------------------ default: own installed copy
 
 def dummy_wheel(dest: Path) -> tuple[Path, str]:
-    """A minimal pure-Python wheel (autostrum-dummy 0.1) and its sha256."""
-    name, ver = "autostrum_dummy", "0.1"
+    """A minimal pure-Python wheel (karastrum-dummy 0.1) and its sha256."""
+    name, ver = "karastrum_dummy", "0.1"
     files = {f"{name}/__init__.py": b"VALUE = 42\n",
-             f"{name}-{ver}.dist-info/METADATA": b"Metadata-Version: 2.1\nName: autostrum-dummy\nVersion: 0.1\n"
+             f"{name}-{ver}.dist-info/METADATA": b"Metadata-Version: 2.1\nName: karastrum-dummy\nVersion: 0.1\n"
                                                 b"License: MIT\n",
              f"{name}-{ver}.dist-info/WHEEL": b"Wheel-Version: 1.0\nGenerator: setup_e2e\nRoot-Is-Purelib: true\n"
                                              b"Tag: py3-none-any\n"}
@@ -204,7 +204,7 @@ def stage(tmp: Path) -> Path:
     app.mkdir(parents=True)
     for f in ["server.py", "analyze.py", "LICENSE.md", "launcher.pyw"] + [p.name for p in ROOT.glob("*.html")]:
         shutil.copy2(ROOT / f, app / f)
-    for d in ("autostrum", "tools"):
+    for d in ("karastrum", "tools"):
         shutil.copytree(ROOT / d, app / d, ignore=shutil.ignore_patterns("__pycache__"))
     (app / "tools" / "selfcheck.py").write_text(FAKE_SELFCHECK, encoding="utf-8")
     pk = app / "packaging"
@@ -213,7 +213,7 @@ def stage(tmp: Path) -> Path:
     wheels.mkdir()
     whl, sha = dummy_wheel(wheels)
     (pk / "requirements-base.txt").write_text(
-        f'--no-index\n--find-links "{wheels.as_posix()}"\nautostrum-dummy==0.1 --hash=sha256:{sha}\n', encoding="utf-8")
+        f'--no-index\n--find-links "{wheels.as_posix()}"\nkarastrum-dummy==0.1 --hash=sha256:{sha}\n', encoding="utf-8")
     (pk / "requirements-analysis.txt").write_text("whisperx==3.8.6 --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")
     for v in ("cpu", "cu126"):
         (pk / f"requirements-torch-{v}.txt").write_text(f"torch==2.8.0+{v} --hash=sha256:" + "0" * 64 + "\n",
@@ -255,7 +255,7 @@ def stop(p):
 
 
 def own(port: int):
-    tmp = Path(tempfile.mkdtemp(prefix="autostrum setup 測試 "))
+    tmp = Path(tempfile.mkdtemp(prefix="karastrum setup 測試 "))
     app = stage(tmp)
     token = "t0k3n-" + os.urandom(6).hex()
     local = tmp / "本機 資料" / "AutoStrum"
@@ -323,7 +323,7 @@ def own(port: int):
             st, _, b, h = request(port, "GET", page)
             check(f"{page} served with a hash-only CSP", st == 200 and "'sha256-" in h.get("Content-Security-Policy", "")
                   and "unsafe-inline" not in h["Content-Security-Policy"].split("script-src")[1].split(";")[0])
-        for p in ("/launcher.pyw", "/packaging/components.json", "/tools/fetch_models.py", "/autostrum/setup_api.py"):
+        for p in ("/launcher.pyw", "/packaging/components.json", "/tools/fetch_models.py", "/karastrum/setup_api.py"):
             check(f"{p} not served", request(port, "GET", p)[0] == 404)
 
         # ---- browser
@@ -363,7 +363,7 @@ def own(port: int):
             done = wait(drv, "return document.querySelector('#installOk').textContent || "
                              "document.querySelector('#installErr').textContent", 240)
             check("setup: base installed (venv + hashed local wheel)", done and "完成" in done, str(done))
-            check("setup: log shows pip", "autostrum-dummy" in drv.execute_script(
+            check("setup: log shows pip", "karastrum-dummy" in drv.execute_script(
                 "return document.querySelector('#log').textContent"))
             check("setup: chip says installed", wait(drv, "return [...document.querySelectorAll('#chips .chip.ok')]"
                                                           ".some(c => c.textContent.includes('基本元件'))"))
@@ -403,7 +403,7 @@ def own(port: int):
             drv.get(base + "/about.html")
             check("about: version", wait(drv, "return /\\d+\\.\\d+/.test(document.querySelector('#ver').textContent)"))
             check("about: installed packages from the env", wait(drv, "return [...document.querySelectorAll('#pkgs td')]"
-                                                                      ".some(td => td.textContent === 'autostrum-dummy')"))
+                                                                      ".some(td => td.textContent === 'karastrum-dummy')"))
             check("about: models", wait(drv, "return document.querySelectorAll('#models tr').length >= 7"))
             drv.execute_script("document.querySelector('#licD').open = true")
             check("about: license text", wait(drv, "return document.querySelector('#licTxt').textContent.includes('PolyForm')"))

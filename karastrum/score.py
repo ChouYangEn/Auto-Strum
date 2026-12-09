@@ -1,4 +1,4 @@
-"""Scores from a melody (autostrum/melody.py): MusicXML 4.0 (partwise) and Standard MIDI File format 1.
+"""Scores from a melody (karastrum/melody.py): MusicXML 4.0 (partwise) and Standard MIDI File format 1.
 Own writers, no dependency (docs/melody.md; docs/plans/2026-12-round3.md 3.3-3.4).
 
     lead_sheet(tl, melody)  -> str     lead sheet: one treble staff (8vb clef for low voices), lyrics,

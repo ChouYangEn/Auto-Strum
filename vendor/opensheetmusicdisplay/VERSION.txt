@@ -8,7 +8,7 @@ tarball sha256：adf4047c510fc7b28de643e347d8749bcd001522729c3b0845886e9c85f57f5
       （取自各自 npm 套件的授權檔，下載時一併驗證 integrity）
 取得日期：2026-12-07
 修改：無（opensheetmusicdisplay.min.js 與 opensheetmusicdisplay.min.js.LICENSE.txt 原封不動）
-用途：匯出頁的主旋律譜／鋼琴譜（autostrum/exporters/_score_render.py）：匯出工作讓系統的 Edge／Chrome 以 file://
+用途：匯出頁的主旋律譜／鋼琴譜（karastrum/exporters/_score_render.py）：匯出工作讓系統的 Edge／Chrome 以 file://
       載入它，把 MusicXML 排成 SVG，再組成沒有 script 的靜態頁；server.py 不提供這個資料夾（不在靜態白名單）。
 
 sha256（tests/export_test.py 檢查 repo 內檔案與這裡相符）：
