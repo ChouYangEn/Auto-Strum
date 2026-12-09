@@ -227,7 +227,7 @@ swing: 0.56
 - `analyze.py` 沒有 `--reference` 參數：要拿 `.mst` 當解答比對，用 `tools/answer_clean.py sheet.mst -o <slug>.reference.json` 再跑
   `tools/compare_reference.py`，或在工作區貼上 `.mst` 內容。
 
-測試：`tests/mst_unit.py`（`parse_mst(build_mst(tl))` 的和弦 == `chord_events`，含 capo 2 指型；邊界；MuSheefect 範例與其解析器比對，
+測試：`tests/mst_unit.py`（`parse_mst(build_mst(tl))` 的和弦 == `chord_events`，含 capo 2 指型；邊界；自備文法範本 `tests/data/mst_grammar.mst`；MuSheefect 執行時找到的每個範例與其解析器比對（不寫死對方檔案的和弦），
 找不到 `../MuSheefect`（或 `$MUSHEEFECT_DIR`）時略過，該資料夾只讀、以 `python -B -I` 執行）。
 
 ## 五線譜：主旋律譜與鋼琴譜（實驗）

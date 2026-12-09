@@ -155,6 +155,7 @@
 - 影片標題以 `-` 開頭時改用 `--title=` 傳參；新增 `tests/security_e2e.py`
 
 ### Fixed
+- `tests/mst_unit.py` 不再寫死 MuSheefect 範例檔的和弦與檔名（對方改範例就失敗或悄悄略過）：執行時 glob 它的 `data/examples/*.mst`、`tests/fixtures/*.mst`，每個檔只檢查 `parse_mst` 讀得出和弦、且和弦序列與 MuSheefect 自己的解析器一致（有短於一拍的和弦時以逐拍取樣比對，因為 `parse_mst` 一拍一個和弦），並列出檢查了哪些檔；`|: :|` 與 `<1.>`／`<2.>`、`xN`、`@tempo`、`[(X)]`、`N.C.`、`>>` 改由自備範本 `tests/data/mst_grammar.mst`（佔位歌詞，寫死預期和弦）涵蓋
 - **離線分析不再卡好幾分鐘**：需要的模型都已下載時，分析與整理歌詞用 Hugging Face 離線模式直接讀本機模型，不再每個檔案連線重試約 25 秒；55 秒的測試歌在沒網路時從約 6.6 分鐘降到 27 秒，結果與有網路時逐位元組相同。
   缺模型時照舊連線下載（第一次開刷法分析、第一次分析中英以外的語言）。`analyze.py`／`tools/prepare_lyrics.py` 新增 `--offline auto|on|off`（預設 auto）；系統 proxy 設錯時模型齊全的分析也不再於人聲分離就失敗
 - ChordPro 匯出：歌詞裡的 `[…]`、`{…}` 與行首 `#`（常見於從影片說明貼來的歌詞，如「[錄音 Recording]」「#讚美之泉」）不再被閱讀器當成和弦、指令或註解，改寫成 `( )` 與全形 `＃`；其他行與 `.mst` 相同（`sheet.cho_lyric`）
