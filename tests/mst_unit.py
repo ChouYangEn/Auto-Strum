@@ -1,10 +1,13 @@
 """.mst exchange with MuSheefect: build_mst (v2 rules) and karastrum.mst_import.parse_mst (round trip,
-edge cases, MuSheefect samples, parity with MuSheefect's own parser). No models, a few seconds.
+edge cases, our own grammar fixture tests/data/mst_grammar.mst, every MuSheefect sample, parity with MuSheefect's
+own parser). No models, a few seconds.
 
     python tests/mst_unit.py [-v]
 
 The MuSheefect checks read ../MuSheefect (or $MUSHEEFECT_DIR) and are skipped when it is absent; that folder
-is only read: its parser runs in a child ``python -B -I`` (no .pyc, no user site) from a temporary folder.
+is only read: its parser runs in a child ``python -B -I`` (no .pyc, no user site) from a temporary folder. Its
+samples are found at run time (data/examples/*.mst, tests/fixtures/*.mst) and only checked for "parse_mst reads
+it" and "same chords as MuSheefect's parser", never against hard-coded chords, so its files may change freely.
 """
 from __future__ import annotations
 
@@ -242,33 +245,62 @@ def sec_import():
     check("compare_timeline takes a parsed .mst (own export: majmin >= 0.9)", rep["beat_accuracy"]["majmin"] >= 0.9, rep["beat_accuracy"])
 
 
-# ------------------------------------------------------------------ MuSheefect
-SAMPLES = {
-    "data/examples/abide-guitar.mst": ("D", ["D", "A/C#", "G/B", "D/A", "G", "Em", "Asus4", "A"], ["主歌 A", "副歌"]),
-    "data/examples/all-for-you.mst": ("F", ["F", "Dm", "Bb", "Gm", "C"], None),
-    # Intro has |: but no :| (no repeat); Chorus x2 has its own :| (so x2 is not applied again); >> Chorus x2
-    "tests/fixtures/v2-full.mst": ("D", ["Bm7", "G", "D", "A", "Bm7", "A/C#", "D", "D/F#", "G"],
-                                   ["Intro", "Verse", "Chorus", "Bridge", "Chorus", "Chorus", "Coda", "Tag"]),
-}
+def sec_own_fixture():
+    """tests/data/mst_grammar.mst: our own v2 file (placeholder words) covering |: :| with <1.> <2.> endings,
+    xN, @tempo, [(X)], N.C. and >>, so these stay covered without MuSheefect."""
+    r = parse_mst(OWN_FIXTURE.read_text(encoding="utf-8"))
+    want = (["G", "D/F#"] * 2                                  # Intro |: :|
+            + ["G", "Em", "C", "D"] * 2 + ["G"]                # Verse x2 ([(G)] lines after D)
+            + ["Em", "C", "Em", "D", "G"]                      # Chorus |: <1.> :| <2.>
+            + ["Am7", "Dsus4"]                                 # Bridge (N.C. between)
+            + ["Em", "C", "Em", "D", "G"])                     # >> Chorus
+    check("own fixture: key G, tempo 90, 4/4", r["key"] == "G" and r["tempo"] == 90 and r["beats_per_bar"] == 4,
+          (r["key"], r["tempo"], r["beats_per_bar"]))
+    check("own fixture: chords (|: :| endings, x2, @tempo, [(G)], N.C., >>)", mst_chords(r) == want, mst_chords(r))
+    check("own fixture: section order", r["section_order"] == ["Intro", "Verse", "Verse", "Chorus", "Bridge", "Chorus"],
+          r["section_order"])
+    check("own fixture: 22 bars, N.C. bar", len(r["bars"]) == 22 and r["bars"][16] == ["N", "N", "Dsus4", "Dsus4"], r["bars"][15:17])
+    check("own fixture: verse lyrics repeated by x2", [x["text"] for x in r["lyrics"] if x["section"] == "Verse"]
+          == ["la la la la la", "lo lo lo"] * 2, r["lyrics"][:2])
 
-# runs in a child `python -B -I` with MuSheefect on sys.path: chord changes of its own playback timeline
+
+# ------------------------------------------------------------------ MuSheefect
+OWN_FIXTURE = ROOT / "tests" / "data" / "mst_grammar.mst"
+SAMPLE_GLOBS = ("data/examples/*.mst", "tests/fixtures/*.mst")  # whatever MuSheefect ships today: nothing hard-coded
+
+# runs in a child `python -B -I` with MuSheefect on sys.path, per file: "seq" = chord changes of its own playback
+# timeline; "beats" = the same timeline read once per beat (a 1/den note, as parse_mst counts beats), i.e. the chord
+# sounding at each beat start: parse_mst keeps one chord per beat, so a chord shorter than a beat that covers no beat
+# start (e.g. on beat 1.5 of a 2/4 bar) cannot appear in its output.
 MS_SCRIPT = r"""
 import json, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from mst import parser as MP, timeline as MT
+from mst.grammar import Q
 out = {}
 for f in sys.argv[2:]:
-    song = MP.parse(open(f, encoding="utf-8").read())
-    seq, last, end = [], None, 0.0
-    for pm in MT.build_timeline(song)["played"]:
-        for e in pm["chords"]:
-            if e["tick"] > end + 0.5:
-                last = None  # a stretch without a chord (N.C.) before this one
-            if e["name"] != last:
-                seq.append(e["name"])
-            last, end = e["name"], e["tick"] + e["dur"]
-    out[f] = seq
+    try:
+        song = MP.parse(open(f, encoding="utf-8").read())
+        seq, last, end = [], None, 0.0
+        beats, blast = [], None
+        for pm in MT.build_timeline(song)["played"]:
+            for e in pm["chords"]:
+                if e["tick"] > end + 0.5:
+                    last = None  # a stretch without a chord (N.C.) before this one
+                if e["name"] != last:
+                    seq.append(e["name"])
+                last, end = e["name"], e["tick"] + e["dur"]
+            step, t = Q * 4 / pm["time"]["den"], pm["start"]
+            while t < pm["start"] + pm["ticks"] - 0.5:
+                on = [e["name"] for e in pm["chords"] if e["tick"] <= t + 0.5 < e["tick"] + e["dur"]]
+                name = on[-1] if on else None
+                if name and name != blast:
+                    beats.append(name)
+                blast, t = name, t + step
+        out[f] = {"seq": seq, "beats": beats}
+    except Exception as e:  # noqa: BLE001
+        out[f] = {"error": f"{type(e).__name__}: {e}"}
 print(json.dumps(out))
 """
 
@@ -277,19 +309,21 @@ def sec_musheefect():
     if not (MUSHEEFECT / "mst" / "parser.py").is_file():
         skipped.append(f"MuSheefect samples / parser parity ({MUSHEEFECT} not found)")
         return
-    files = {rel: MUSHEEFECT / rel for rel in SAMPLES}
-    for rel, p in files.items():
-        if not p.is_file():
-            skipped.append(f"{rel} (not found)")
+    samples = sorted({Path(p) for g in SAMPLE_GLOBS for p in glob.glob(str(MUSHEEFECT / g))})
+    print(f"     MuSheefect samples ({len(samples)}): " + ", ".join(p.relative_to(MUSHEEFECT).as_posix() for p in samples))
+    if not samples:
+        skipped.append(f"MuSheefect samples (no .mst in {', '.join(SAMPLE_GLOBS)} of {MUSHEEFECT})")
+    parsed = {}  # (a) each sample: parse_mst does not raise and finds chords
+    for p in samples:
+        rel = p.relative_to(MUSHEEFECT).as_posix()
+        try:
+            parsed[str(p)] = r = parse_mst(p.read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            check(f"{rel}: parse_mst reads it", False, f"{type(e).__name__}: {e}")
             continue
-        key, first, order = SAMPLES[rel]
-        r = parse_mst(p.read_text(encoding="utf-8"))
-        ch = mst_chords(r)
-        check(f"{rel}: key {key}, first chords", r["key"] == key and ch[:len(first)] == first, f"{r['key']} {ch[:10]}")
-        if order:
-            check(f"{rel}: section order", r["section_order"] == order, r["section_order"])
-        check(f"{rel}: lyrics read", len(r["lyrics"]) >= 2 and all(isinstance(x["text"], str) for x in r["lyrics"]))
-    # our own exports read by MuSheefect: same chords, nothing read as a text line / heading / melody
+        check(f"{rel}: parse_mst reads it, chords found", bool(mst_chords(r)), r.get("key"))
+    # (b) parity: their parser vs ours on every sample, our own fixture, and our own exports (nothing read as a text
+    # line / heading / melody)
     tl = song()
     with tempfile.TemporaryDirectory(prefix="karastrum_mst_") as tmp:
         ours = {}
@@ -298,7 +332,7 @@ def sec_musheefect():
             f = Path(tmp) / f"{name}.mst"
             f.write_text(build_mst(t), encoding="utf-8")
             ours[str(f)] = t
-        args = [str(p) for p in files.values() if p.is_file()] + list(ours)
+        args = list(parsed) + [str(OWN_FIXTURE)] + list(ours)
         try:
             res = subprocess.run([sys.executable, "-B", "-I", "-c", MS_SCRIPT, str(MUSHEEFECT), *args], cwd=tmp,
                                  capture_output=True, text=True, encoding="utf-8", timeout=120)
@@ -309,16 +343,24 @@ def sec_musheefect():
             skipped.append(f"MuSheefect parser parity (could not run its parser: {str(getattr(res, 'stderr', res))[-200:]})")
             return
         for f in args:
-            r = parse_mst(Path(f).read_text(encoding="utf-8"))
-            theirs = [respell(c, r["key"]) for c in got[f]]
-            check(f"parity with MuSheefect's parser: {Path(f).name}", mst_chords(r) == theirs, f"{mst_chords(r)[:8]} vs {theirs[:8]}")
+            label = Path(f).relative_to(MUSHEEFECT).as_posix() if f in parsed else Path(f).name
+            if "error" in got.get(f, {"error": "no result"}):  # their parser failed on its own file: not ours to judge
+                skipped.append(f"parity on {label} (MuSheefect's parser: {got.get(f, {}).get('error', 'no result')[:120]})")
+                continue
+            r = parsed.get(f) or parse_mst(Path(f).read_text(encoding="utf-8"))
+            theirs, per_beat = ([respell(c, r["key"]) for c in got[f][k]] for k in ("seq", "beats"))
+            mine = mst_chords(r)
+            if mine != theirs and mine == per_beat:  # only chords shorter than a beat differ (parse_mst is per beat)
+                print(f"     note: {label} matches MuSheefect at beat resolution (it has chords shorter than a beat)")
+            check(f"parity with MuSheefect's parser: {label}", mine in (theirs, per_beat),
+                  f"{mine[:8]} vs {theirs[:8]} / per beat {per_beat[:8]}")
             if f in ours and sheet.chord_events(ours[f]["bars"]):
                 check(f"MuSheefect reads our {Path(f).name} with the timeline's chords",
                       theirs == events(tl if "song" in Path(f).name else ours[f], r["key"]))
 
 
 SECTIONS = [("export rules", sec_export_rules), ("round trip", sec_round_trip_many), ("import", sec_import),
-            ("MuSheefect", sec_musheefect)]
+            ("own .mst fixture", sec_own_fixture), ("MuSheefect", sec_musheefect)]
 
 if __name__ == "__main__":
     for name, fn in SECTIONS:
