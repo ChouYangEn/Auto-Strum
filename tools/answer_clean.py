@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Answer cleaner: reference chord answer (Chordify grid HTML or "| C | G |" bar text) -> JSON.
+"""Answer cleaner: reference chord answer (Chordify grid HTML, "| C | G |" bar text or a .mst chord sheet) -> JSON.
 
     python tools/answer_clean.py music_answer -o library/<slug>/<slug>.reference.json
 """

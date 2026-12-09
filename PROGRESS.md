@@ -38,6 +38,7 @@
 | 工作區：分析後顯示整理結果與略過的行 | `feat/workspace-lyrics` | （已移除） | Opus 5.5 high | 已合併（229056b） | 2026-12-06 | |
 | 和弦過碎：減少無謂換和弦與 slash／七和弦 | `hotfix/chord-churn` | （已移除） | Opus 5.5 high | 已合併（e9165cf） | 2026-12-06 | |
 | 拍點折半／雙速度：sEqW0BXLX9A 2/4 → 4/4 | `hotfix/bars-double-tempo` | （已移除） | Opus 5.5 high | 已合併（c8e68f4） | 2026-12-06 | |
+| .mst 與 MuSheefect 雙向交換：匯出改 v2（小節線、`[(X)]`、段落屬性、capo-mode）、`autostrum/mst_import.py` 匯入、`tests/mst_unit.py` | `feature/mst-exchange` | （主工作目錄） | Opus 5.5 | 完成，待合併（e2e 需 selenium，本機未跑） | 2026-12-09 | |
 
 ## 已決定
 

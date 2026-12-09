@@ -21,7 +21,8 @@ server.py：只做 HTTP 分派、安全檢查與 job；其餘都在 autostrum/ex
 |---|---|
 | `autostrum/paths.py` | 資料夾：曲庫（開發 `./library`；安裝版 `文件\AutoStrum\library`）、`%LOCALAPPDATA%\AutoStrum`（env、models、logs、settings.json）、每首歌的 `<slug>_work/`、`<slug>_export/` |
 | `autostrum/sheet.py` | 和弦名稱解析與移調（`player.html`／`show.html` 的 JS 逐行移植）、`Voicing`（移調＋Capo＋指型／實際音）、`place_chords`（和弦放在哪個字，`build_mst` 的規則）、歌詞行與段落 `lyric_blocks` |
-| `autostrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 改用 `place_chords`，輸出逐字不變 |
+| `autostrum/export.py` | `build_mst`／`build_lrc`／`build_ass`（字串）與 `write_*`（analyze.py 用）；`build_mst` 用 `place_chords` 放和弦、`sheet.mst_header`／`mst_body` 寫成 MuSheefect `.mst` v2（見下方「.mst 格式」） |
+| `autostrum/mst_import.py` | `.mst` 匯入：`parse_mst(text)` → 與 `reference.clean_reference` 相同的逐拍和弦＋歌詞、段落順序、速度、Capo；`clean_reference` 認得 `.mst` 就轉給它 |
 | `autostrum/exporters/__init__.py` | 對外介面（下面的名稱都從這裡 import） |
 | `autostrum/exporters/_base.py` | `Option`、`Exporter`、`Song`、`ExportContext`、錯誤類別、登錄與自動掃描 |
 | `autostrum/exporters/_service.py` | `describe`、選項驗證、檔名、`produce`／`make_preview`、job 快取、ZIP、常用組合、上傳 timeline 驗證 |
@@ -150,6 +151,67 @@ EXPORTERS = [
 - job 格式的結果放在 `<library>/<slug>/<slug>_export/`，檔名含「格式＋選項＋音檔／timeline／歌詞的修改時間＋歌名」的雜湊：任何輸入改變就會重新產生；每首歌保留最新 24 個檔，可整個資料夾刪除。
 - 曲庫位置見 `autostrum/paths.py` 開頭的說明（`AUTOSTRUM_MODE=installed`、`AUTOSTRUM_LIBRARY`、`AUTOSTRUM_DATA`、`AUTOSTRUM_LOCAL`、`server.py --library`）。
 
+## .mst 格式（與 MuSheefect 雙向交換）
+
+`.mst` 是姊妹專案 MuSheefect 的譜面格式（規格在該專案的 `docs/MST-SPEC.md`）。AutoStrum 寫 **v2**，讀 v1 與 v2。
+
+### 匯出（`build_mst`；`player.html` 的 `buildMst`、`show.html` 的 `sheetMst`／`buildMst` 是逐行移植，e2e 比對逐字相同）
+
+```
+mst: 2
+title: 神的孩子啊
+key: C
+time: 4/4
+tempo: 81
+capo: 0
+strum: D-DU-UDU
+swing: 0.56
+
+[Intro @strum=D-D-D-D-]
+| [F] | [C/E] | [C/E] [G7] |
+
+[Verse 1]
+[C]神的孩子啊 神的[G/B]孩子啊
+
+[Verse 2]
+神[C]的孩子啊 祢不要懼怕
+[(C)]人生道路 不全是憂傷
+```
+
+- **header**：`mst: 2`、`title`、`key`、`time: N/4`（`time_signature` 是四分音符拍數；缺少時 `4/4`）、`tempo`、`capo`、`strum`；
+  `swing`（`strum_analysis.swing`，與頁面相同夾在 0.5–0.75，0.5 不寫）、`id`、`source`（timeline 有這兩欄才寫）。
+  和弦寫成 Capo 指型（`Voicing(mode="shape")`、播放器／歌譜頁有 Capo 時）且 capo > 0 → `capo-mode: raise`（指型不變、整首升高）；
+  其餘情況和弦就是實際音高，不寫 `capo-mode`（MuSheefect 預設 `shape`＝音高不變）。標題中的 ` #` 換成全形（否則是註解）。
+- **段落**：每個 `place_chords` 群組一段，段名不重複（`Chorus`、`Chorus 2`；以數字結尾的 `Verse 1` → `Verse 1 (2)`；沒有段落的歌詞是 `Song`）；
+  段名中的 `@`、`[ ]`、`|`、結尾的 `x2` 會被換掉，避免讀成屬性或反覆。`@strum=` 只在該段的刷法（使用者覆寫 `strum_user` 優先，其次自動分析）
+  與 header 不同、且是合法的一小節樣式（格數＝拍數×2 或×4）時寫；`@tempo=` 是該段小節 bpm 的中位數（不含弱起小節），與 header 差 5% 以上才寫。
+- **前奏／間奏／尾奏**（只有和弦的群組）寫成**小節線**，每行 4 小節：`| [B] | [F#m] [G#] |`。每小節依 `tl["bars"]` 的逐拍和弦，
+  用最少的等分格表示（`[C]`、`[C] [G]`、`[C] [C] [C] [G]`）；第一小節前段是之前還在響的和弦，最後一小節延續到小節尾（之後的換和弦屬於下一句）。
+  **不會有一行只有一個和弦**：MuSheefect 把單獨一行的 `[E]` 讀成段落標題。
+- **歌詞行**：`[C]` 放在它落下的字前（`place_chords` 規則不變）；歌詞中的 `|` → `｜`、` #` → ` ＃`、`[ ]` 拿掉（否則是旋律行、註解、和弦）；
+  行首的 `w:`、`tab:`、`strum:`…與 `>>` 換成全形冒號／符號；沒有換和弦的句子以**可省略和弦** `[(X)]`（當時在響的和弦，沒有則 `[(N.C.)]`）開頭，
+  讓它仍是和弦歌詞行而不是說明文字。同一個和弦中間隔著無和弦（N）又出現時寫 `[N.C.][C]`，讀回來的換和弦次數才會相同。
+- **整首寫出**：不使用 `>>` 段落引用或 `xN`。
+
+### 匯入（`autostrum/mst_import.py`）
+
+`parse_mst(text, beats_per_bar=None)` 回傳 `clean_reference` 的欄位（`source: "mst"`、`beats_per_bar`、`key`、`beats`、`bars`、`changes`），
+另加 `lyrics: [{section, text, chords: [(字元位置, 和弦)]}]`（演唱順序、反覆已展開）、`section_order`、`title`、`tempo`、`capo`、`time`、`meta`（其餘 header）。
+`clean_reference` 看到 `title:`／`key:`／`mst:` header、`[G]字` 或含 `[和弦]` 的小節線就交給它，所以 `POST /api/reference`、
+`tools/answer_clean.py` 與 `compare_timeline` 不用改就能吃 `.mst`。
+
+- 時間（和弦譜沒有時間戳）：和弦歌詞行**每個和弦一小節**；行內有 `|` 時一格一小節、格內多個和弦平分；小節線 `| [Bm7] | [G] [D] |`
+  每小節 `beats_per_bar` 拍、和弦平分；旋律行依音符時值把和弦放在對應的拍上。
+- 反覆與 MuSheefect 播放器（`mst/timeline.py`）同規則：段內 `|: :|`（可跨行，房號 `<1.>`／`<2.>`）、段落 `xN` 只在該段沒有反覆記號時展開、
+  `>> 段名 xN` 重播前面的段落；不跟 D.C.／D.S. 跳。
+- `[(G)]` 照彈；`N.C.` → `N`；`Em7(C)`（替代寫法）取 `Em7`。`capo-mode: raise` 時每個和弦與調號加上 capo（段落 `@capo=` 優先），
+  結果一律是實際音高（和 AutoStrum timeline 一樣）。和弦用 AutoStrum 的詞彙與調號拼法（`respell`），沒有 `key:` 時用和弦估調。
+- `analyze.py` 沒有 `--reference` 參數：要拿 `.mst` 當解答比對，用 `tools/answer_clean.py sheet.mst -o <slug>.reference.json` 再跑
+  `tools/compare_reference.py`，或在工作區貼上 `.mst` 內容。
+
+測試：`tests/mst_unit.py`（`parse_mst(build_mst(tl))` 的和弦 == `chord_events`，含 capo 2 指型；邊界；MuSheefect 範例與其解析器比對，
+找不到 `../MuSheefect`（或 `$MUSHEEFECT_DIR`）時略過，該資料夾只讀、以 `python -B -I` 執行）。
+
 ## 常用組合（打包清單下方）
 
 定義在 `_service.py` 的 `PRESETS`，**所有格式都已登錄**才會顯示：
@@ -165,6 +227,7 @@ EXPORTERS = [
 ## 測試
 
 ```bash
-python tests/export_test.py [tests/out tests/out_en library]   # 單元：build_mst 逐字不變、移調、registry、各格式、job/ZIP、paths
+python tests/export_test.py [tests/out tests/out_en library]   # 單元：和弦位置不變、移調、registry、各格式、job/ZIP、paths
+python tests/mst_unit.py                                        # .mst v2 匯出規則、匯入、來回一致、MuSheefect 比對（約 2 秒）
 python tests/export_e2e.py library                               # 瀏覽器 + API（暫存曲庫、埠 8796/8797）
 ```

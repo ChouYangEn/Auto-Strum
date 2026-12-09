@@ -24,6 +24,7 @@ python tools/strum_label.py page library/<id>/<id>.timeline.json   # 真歌刷�
 python tests/export_media_test.py [--song library/<slug>] [--no-server]   # 影音匯出：mp3 分軌、mp4 字幕影片（逐字時間、取消）、原影片（mock yt-dlp）
 python tests/export_sheet_test.py [--no-browser] [--no-server]   # 樂譜匯出：html/pdf/png/chordpro、找不到瀏覽器的 fallback
 python tests/export_lyrics_test.py [--openlyrics-schema DIR]      # 歌詞匯出：OpenLyrics（可用官方 RelaxNG 驗證）、PPTX、SRT
+python tests/mst_unit.py [-v]           # .mst（MuSheefect v2）：匯出規則、parse_mst(build_mst(tl)) 和弦 == chord_events（含 capo 2 指型）、匯入邊界、MuSheefect 範例與其解析器比對（../MuSheefect 不在就略過；只讀，python -B -I）（約 2 秒）
 python tests/bars_unit.py               # 拍點整理／小節分組單元測試（約 1 秒，不需模型）
 python tests/chords_unit.py             # 和弦單元測試：stems 讀哪些分軌、其他 backend 讀 no_vocals、退回條件、快取鍵含來源與複雜度；simple／full 的平滑（短暫雜訊、弱七音、弱 slash 低音、局部調性跟著轉調、半小節門檻）（約 5 秒，不需模型）
 python tests/chord_bench.py --real library [--synth OUT_DIR TRUTH.json ...]   # 和弦好讀程度（相異和弦數、每小節換和弦數、slash／七和弦／sus 佔比、短於一拍的段數）與合成歌準確度，simple 與 full 並列；讀 analyze.py 的 _work（不改），音符活化快取在 tests/out_real/

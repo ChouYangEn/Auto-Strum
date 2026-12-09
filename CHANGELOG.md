@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- `.mst` 匯入（`autostrum/mst_import.py`）：`parse_mst` 讀 MuSheefect v1／v2 與自家匯出的 `.mst`（header、段落屬性、小節線、和弦歌詞行、可省略和弦 `[(G)]`、`N.C.`、`xN`、`>>`、跨行 `|: :|` 與房號、`capo-mode: raise`），回傳逐拍和弦、歌詞（字位置與和弦）、段落順序、速度、Capo；
+  `clean_reference` 認得 `.mst` 就轉給它，所以工作區貼上參考解答、`tools/answer_clean.py` 與準確度比對都能直接用 MuSheefect 的和弦譜。測試 `tests/mst_unit.py`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；
   目前和弦、下一個、和弦圖、和弦譜、小節資訊、合成吉他與 `.mst` 匯出都用簡化後的和弦（不改原本的 timeline，匯出 timeline.json 不受影響）；開啟時鎖住「編輯和弦」
 - 用本機檔案新增歌曲：工作區步驟 1「📁 使用本機檔案」選 mp3、mp4（或 m4a、wav、flac、mov…），上傳到本機伺服器、用內建 ffmpeg 轉成 mp3（mp3 不重新壓縮）放進曲庫；
@@ -65,6 +67,8 @@
   （含重複、連續兩遍、只唱部分行），自動命名 Verse / Chorus / Bridge；ASR 結果快取在 `<song>_work/asr.json` 給分析共用
 
 ### Changed
+- `.mst` 匯出改成 MuSheefect v2（Python `build_mst` 與播放器、歌譜頁的匯出逐字相同）：header 加 `mst: 2`、`swing`、`id`、`source`，和弦寫成 Capo 指型時加 `capo-mode: raise`；前奏／間奏／尾奏改寫成小節線 `| [B] | [F#m] [G#] |`（原本單獨一行的 `[E]` 會被 MuSheefect 讀成段落）；
+  歌詞中的 `|`、` #` 換全形、`[ ]` 拿掉；沒有換和弦的句子以 `[(X)]` 開頭；段名不重複（`Chorus 2`）；段落刷法、速度與 header 不同時寫 `@strum=`／`@tempo=`；整首寫出（不用 `>>`／`xN`）。舊的 `.mst` 讀者若只認 v1 寫法需注意（見 [docs/export.md](docs/export.md#mst-格式與-musheefect-雙向交換)）
 - 和弦譜預設改為「好讀」：`analyze.py --chord-complexity simple|full`（預設 `simple`，只影響內建 `builtin`；timeline 記在 `analysis.chord_complexity`，`chords.json` 快取鍵包含它）。
   原本一首四個和弦的敬拜歌會出現 30–60 種和弦（`F#7/E`、`Bmaj7/F#`、`D#sus4/A`…）且每小節換好幾次；`simple` 換和弦懲罰加大（不再有短於一拍的和弦）、
   maj7／m7（七音常是三度的三次諧波殘留）、屬七、sus 與 slash 要有明確證據（大三和弦的第一轉位 D/F# 例外）、偏好局部調性（約 40 秒滑動視窗，轉調段落用自己的調）
