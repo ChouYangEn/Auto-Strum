@@ -8,6 +8,7 @@
 ## [Unreleased]
 
 ### Added
+- 專案介紹圖文頁：README 標題下放[線上版](https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy)連結、預覽圖與三步開始；快照在 `docs/artifact/autostrum-intro.html`
 - 播放器「簡化和弦」（`#simpleBtn`，快捷鍵 J，記在播放器設定）：與歌譜頁同一套規則（每小節最多換 2 次、只用基本和弦：七和弦／sus → 大三、m7 → 小三、不要分割和弦）；
   目前和弦、下一個、和弦圖、和弦譜、小節資訊、合成吉他與 `.mst` 匯出都用簡化後的和弦（不改原本的 timeline，匯出 timeline.json 不受影響）；開啟時鎖住「編輯和弦」
 - 用本機檔案新增歌曲：工作區步驟 1「📁 使用本機檔案」選 mp3、mp4（或 m4a、wav、flac、mov…），上傳到本機伺服器、用內建 ffmpeg 轉成 mp3（mp3 不重新壓縮）放進曲庫；
