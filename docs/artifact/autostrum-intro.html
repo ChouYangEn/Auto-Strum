@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AutoStrum 專案介紹</title>
-<meta name="claude:search" content="AutoStrum 的介紹頁。AutoStrum 是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、七個使用步驟，並說明匯出格式、不做的事與版權。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
+<meta name="claude:search" content="AutoStrum 的介紹頁。AutoStrum 是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、七個使用步驟，並說明匯出格式、不做的事與版權。頁首和頁尾有按鈕連到 GitHub 上的完整使用說明與原始碼。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
 <style>
 /* 版面：頂欄 → 左文右圖的 hero（右邊是播放器示意圖）→ 一段一個主題往下讀。
    顏色取自播放器本身：琥珀＝現在唱到／刷到的、藍＝游標、綠＝你改過的和弦。
@@ -21,6 +21,8 @@
   --accent:      #955200;  --accent-fill: #FFB547;  --on-fill: #1A1205;  --accent-soft: #FFEDCC;  /* 現在唱到、刷到的 */
   --cool:        #1565A6;  --cool-soft:   #DCECF9;                                               /* 游標 */
   --ok:          #197A48;  --ok-soft:     #DBF2E4;                                               /* 你改過的 */
+  --panel:       #15171B;  --panel-ink:   #ECE8E1;  --panel-muted: #A7ACB5;  --panel-line:  #4A525E;      /* 結尾橫幅：和播放器一樣的深色面板 */
+  --accent-edge: #C9871A;                                                                         /* 主按鈕的下緣 */
   --shadow:      0 1px 2px rgba(21,23,27,.05), 0 10px 28px -14px rgba(21,23,27,.2);
   --shadow-lg:   0 2px 4px rgba(21,23,27,.05), 0 32px 64px -30px rgba(21,23,27,.4);
   --body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif;
@@ -32,7 +34,7 @@
     --ink: #ECE8E1; --muted: #A7ACB5; --faint: #808791;
     --accent: #FFB547; --accent-fill: #FFB547; --on-fill: #1A1205; --accent-soft: #3A2A0E;
     --cool: #7CC7FF; --cool-soft: #12293A;
-    --ok: #62D394; --ok-soft: #12301F;
+    --ok: #62D394; --ok-soft: #12301F; --panel: #20242A;
     --shadow: 0 1px 2px rgba(0,0,0,.45), 0 14px 36px -16px rgba(0,0,0,.75);
     --shadow-lg: 0 2px 4px rgba(0,0,0,.4), 0 32px 70px -28px rgba(0,0,0,.9);
     color-scheme: dark;
@@ -43,7 +45,7 @@
   --ink: #ECE8E1; --muted: #A7ACB5; --faint: #808791;
   --accent: #FFB547; --accent-fill: #FFB547; --on-fill: #1A1205; --accent-soft: #3A2A0E;
   --cool: #7CC7FF; --cool-soft: #12293A;
-  --ok: #62D394; --ok-soft: #12301F;
+  --ok: #62D394; --ok-soft: #12301F; --panel: #20242A;
   --shadow: 0 1px 2px rgba(0,0,0,.45), 0 14px 36px -16px rgba(0,0,0,.75);
   --shadow-lg: 0 2px 4px rgba(0,0,0,.4), 0 32px 70px -28px rgba(0,0,0,.9);
   color-scheme: dark;
@@ -118,7 +120,19 @@ svg text.mono { font-family: var(--mono); }
 }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-fill); }
+.btn.primary { border-bottom-color: var(--accent-edge); }
 .btn.primary:hover { filter: brightness(1.05); }
+.btn:focus-visible { outline-width: 3px; border-radius: 12px; }
+.btn:active { transform: translateY(1px); }
+@media (prefers-reduced-motion: no-preference) { .btn { transition: border-color .15s, filter .15s, transform .08s; } }
+.btn svg { flex: none; }
+.btn .gh { width: 20px; height: 20px; fill: currentColor; }
+.btn .ext { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.jump { display: flex; flex-wrap: wrap; gap: 2px 22px; margin-top: 14px; font-size: 14.5px; }
+.jump a { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; color: var(--muted); font-weight: 500; text-decoration-color: var(--line-2); }
+.jump a:hover { color: var(--ink); text-decoration-color: var(--accent); }
+.jump svg { width: 11px; height: 14px; flex: none; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 22px; font-size: 13.5px; color: var(--muted); }
 .badges span { display: inline-flex; align-items: center; gap: 7px; }
 
@@ -270,6 +284,21 @@ table.map td:last-child { color: var(--muted); min-width: 15em; }
 .rights > div.plain { border-color: var(--line); background: var(--surface); }
 .rights > div.plain p { color: var(--muted); }
 
+/* ---------------------------------------------------------------- 結尾橫幅 */
+.closing {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px 32px;
+  padding: clamp(22px, 3.4vw, 32px) clamp(20px, 3.6vw, 36px); margin-bottom: 64px; border-radius: 20px;
+  background: var(--panel); color: var(--panel-ink); border: 1px solid var(--panel-line); border-top: 4px solid var(--accent-fill); box-shadow: var(--shadow);
+}
+.closing-copy { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1 1 320px; }
+.closing h2 { font-size: clamp(24px, 3.2vw, 32px); }
+.closing p { color: var(--panel-muted); font-size: 15px; margin-top: 6px; text-wrap: balance; }
+.closing .cta { margin-top: 0; }
+.closing .btn:not(.primary) { background: transparent; color: var(--panel-ink); border-color: var(--panel-line); }
+.closing .btn:not(.primary):hover { border-color: var(--accent-fill); }
+.closing a:focus-visible { outline-color: var(--accent-fill); }
+@media (max-width: 480px) { .closing .slot-mark { display: none; } }
+
 footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13.5px; color: var(--faint); }
 </style>
 </head>
@@ -301,9 +330,13 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
     <h1><span>貼上連結和歌詞，</span><span><em>跟著原曲刷</em>。</span></h1>
     <p class="lede">AutoStrum 從一首歌的音檔和歌詞文字，自動找出拍點、和弦與逐字歌詞時間。之後在播放器裡看著逐字變色的歌詞、和弦圖和刷法，跟著原曲練。</p>
     <div class="cta">
-      <a class="btn primary" href="#steps">看使用步驟</a>
-      <a class="btn" href="#how">看它怎麼運作</a>
+      <a class="btn primary" href="https://github.com/ChouYangEn/Auto-Strum#%E4%BD%BF%E7%94%A8" target="_blank" rel="noopener noreferrer">完整使用說明<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg><span class="sr">（另開新分頁）</span></a>
+      <a class="btn" href="https://github.com/ChouYangEn/Auto-Strum" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<span class="sr">（另開新分頁）</span></a>
     </div>
+    <p class="jump">
+      <a href="#steps"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 3v17M4 14l6 6 6-6"/></svg>看使用步驟</a>
+      <a href="#how"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 3v17M4 14l6 6 6-6"/></svg>看它怎麼運作</a>
+    </p>
     <div class="badges">
       <span><i class="dot" style="background:var(--ok)"></i>免費（非商業用途）</span>
       <span><i class="dot" style="background:var(--ok)"></i>0 AI token 費用</span>
@@ -534,6 +567,20 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
       <h3>已知限制與授權</h3>
       <p>和弦辨識會有錯（合成測試約 8 成正確），請在播放器修正後匯出。刷法預設是為 4/4、3/4 設計。程式以 PolyForm Noncommercial 1.0.0 授權，原始碼公開：個人、教會、團契、學校等非商業用途免費，商業使用需另外取得授權。</p>
     </div>
+  </div>
+</section>
+
+<section class="closing" aria-labelledby="closing-title">
+  <div class="closing-copy">
+    <span class="slot-mark" aria-hidden="true"><svg viewBox="0 0 20 24"><path d="M10 3v17M4 14l6 6 6-6"/></svg></span>
+    <div>
+      <h2 id="closing-title">拿一首歌，試試看。</h2>
+      <p>安裝方法、命令列選項和每個頁面的細節，都寫在專案的 README。</p>
+    </div>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/ChouYangEn/Auto-Strum#%E4%BD%BF%E7%94%A8" target="_blank" rel="noopener noreferrer">完整使用說明<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg><span class="sr">（另開新分頁）</span></a>
+    <a class="btn" href="https://github.com/ChouYangEn/Auto-Strum" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<span class="sr">（另開新分頁）</span></a>
   </div>
 </section>
 
