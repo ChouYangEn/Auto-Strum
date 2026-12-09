@@ -13,7 +13,7 @@ Checks:
   - HTML: every lyric line == the timeline's words; every chord on the syllable place_chords gives;
     group labels / chord-only rows; no <script>, no external file; transpose / capo / shape / actual;
     chords / diagrams / labels / columns / font / paper / footer options; hostile text escaped
-  - ChordPro: {title} {key} {capo}; lines == the .mst lines; without directives and [chords] the
+  - ChordPro: {title} {key} {capo}; lines == place_chords in the pre-v2 .mst layout; without directives and [chords] the
     text == the lyrics; sections balanced
   - PDF (system Edge / Chrome): %PDF, A4 portrait / landscape, page count, 1 and 2 columns,
     selectable text; PNG: width = A4 width x scale, nothing cut off at the bottom, long song
@@ -45,7 +45,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from autostrum import exporters as X  # noqa: E402
 from autostrum import headless, sheet  # noqa: E402
-from autostrum.export import build_mst  # noqa: E402
 from autostrum.exporters import sheet as XS  # noqa: E402
 from autostrum.exporters import _sheet_html as XH  # noqa: E402
 
@@ -262,27 +261,17 @@ def expected_rows(tl: dict, show_chords=True) -> tuple[list, list]:
 
 
 def mst_rows(tl: dict) -> list[str]:
-    """The sung / chord-only lines of build_mst(tl) in order (section headings and blanks skipped,
-    positions taken from place_chords' groups)."""
-    lines = build_mst(tl).split("\n")
-    body = lines[lines.index("") + 1:]
-    out, i = [], 0
+    """The sung / chord-only lines of the sheet in order, written like the pre-v2 .mst (chord-only groups in
+    rows of 8 chords, lyric rows with [C] before the syllable) from place_chords' groups. The .mst itself is
+    MuSheefect v2 now (bar lines, [(X)] on chordless rows; tests/mst_unit.py); ChordPro keeps this layout."""
+    out = []
     for g in sheet.place_chords(tl)["groups"]:
-        while i < len(body) and body[i] == "":
-            i += 1
         if g["kind"] == "inst":
-            assert body[i] == f"[{g['mst']}]", (body[i], g["mst"])
-            i += 1
-            for _ in sheet.chord_rows(g["chords"]):
-                out.append(body[i])
-                i += 1
-        else:
-            if g["header"]:
-                assert body[i] == f"[{g['name']}]", (body[i], g["name"])
-                i += 1
-            for _ in g["rows"]:
-                out.append(body[i])
-                i += 1
+            out += [" ".join(f"[{c}]" for c, _ in row) for row in sheet.chord_rows(g["chords"])]
+            continue
+        for r in g["rows"]:
+            s = "".join("".join(f"[{c}]" for c, _ in tk["chords"]) + tk["text"] for tk in r["tokens"])
+            out.append(s + (" " + "".join(f"[{c}]" for c, _ in r["tail"]) if r["tail"] else ""))
     return out
 
 
