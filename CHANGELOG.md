@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+這一版的重點：
+- 專案改名 KaraStrum（原名 AutoStrum），曲庫格式不變，改名不會重新分析任何一首歌。
+- .mst 與 MuSheefect 雙向交換：匯出改成 MuSheefect v2 格式，也能匯入 MuSheefect v1／v2 的和弦譜。
+- 檢查更新（向 GitHub Releases 查新版本，不會自動下載或安裝）與資料遷移框架（舊資料照常使用，啟動時自動升級格式）。
+- 匯出頁（樂譜／音樂／歌詞三分頁），樂譜另有實驗性的主旋律譜、鋼琴譜 PDF、MusicXML 與 MIDI。
+- 可以用本機的 mp3、mp4 等檔案新增歌曲，放進曲庫分析。
+
 ### Added
 - 檢查更新：安裝版啟動時在背景向 GitHub Releases 查最新版本（每 24 小時最多一次、5 秒逾時、不擋啟動、離線安靜略過），只送一個 `GET https://api.github.com/repos/ChouYangEn/KaraStrum/releases/latest`（`User-Agent: KaraStrum-update-check`，沒有任何識別或資料）；語意化版本比較，草稿不看、預發行只有自己是預發行版才看。有新版本時首頁出現可關閉的橫幅（記住「不再提醒」的版本，更新的版本出現才再提醒）、設定頁新增「程式更新」區（「檢查更新」按鈕、自動檢查開關，存在 `settings.json` 的 `update_check`，預設開）、啟動器視窗多一列「開啟下載頁」「下載安裝檔」；附 `KaraStrum-Setup-*.exe` 與 `.sha256` 的連結，不會自動下載或安裝。開發版不自動檢查。`karastrum/update.py`、`GET /api/update`、`POST /api/update/check|dismiss|settings`、`tests/update_unit.py`；送出的內容寫在 `docs/security.md`，發版流程 `docs/release.md`
 - 資料遷移框架（adjuster）：每種存檔帶整數格式版本（沒有欄位＝第 1 版，舊資料照常使用），伺服器啟動時（與 `python tools/migrate.py --check|--apply`）把落後的檔案逐版升級：先備份 `<檔名>.bak-v<舊版>`（只留 3 份）、原子寫入、失敗用備份還原並略過（首頁提示）、比程式新的檔案不動且那首歌唯讀（409，提示更新程式）、冪等可中斷、只改表示方式的遷移保留修改時間。第一個遷移：`settings.json`、`meta.json` 補上 `"schema": 2`（其他內容、換行、修改時間不變）；`timeline.json` 本來就有 `"version": 1`，不改寫（改寫會讓匯出快取重做）。**不會重新分析任何一首歌**：分析快取不依賴這些檔，測試在遷移前後比對快取依賴檔的 sha256＋修改時間與匯出指紋。`karastrum/migrate.py`、`tools/migrate.py`、`GET /api/migrations`、`/api/song`／`/api/library` 的 `newer_schema`、`tests/migrate_unit.py`；存檔清單 `docs/migrations.md`，新增遷移的步驟與發版檢查清單在 `CONTRIBUTING.md`
