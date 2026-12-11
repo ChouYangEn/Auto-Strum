@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="artifact-url"  content="https://claude.ai/artifact/R5TY8k23ncFiBEAvcqsKmy">
+<meta name="artifact-rev"  content="2026-12-11.3">
+<meta name="artifact-lock" content="">
+<!-- artifact-lock format when taken:  session=<session-id>; since=<ISO time>; note=<what is being changed> -->
 <title>KaraStrum 專案介紹</title>
 <meta name="claude:search" content="KaraStrum 的介紹頁。KaraStrum（strum with karaoke lyrics）是在自己電腦上執行的工具，從音檔和歌詞文字自動產生卡拉OK逐字歌詞、吉他和弦與刷法，讓人跟著原曲練習。頁面有播放器示意圖、分析流程圖、刷法圖解、五步安裝說明（每個指令可按鈕複製）、七個使用步驟，並說明匯出格式、不做的事與版權。頁首和頁尾有按鈕連到 GitHub 上的完整使用說明與原始碼。繁體中文的產品介紹與上手說明，深淺色皆可讀。">
 <style>
@@ -364,6 +368,8 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
     <a href="#how">怎麼運作</a>
     <a href="#strum">刷法</a>
     <a href="#install">怎麼裝</a>
+    <a href="#status">目前狀態</a>
+    <a href="#before">使用前須知</a>
     <a href="#steps">使用步驟</a>
     <a href="#export">匯出</a>
     <a href="#scope">不做的事</a>
@@ -592,6 +598,78 @@ footer { border-top: 1px solid var(--line); padding-block: 26px 44px; display: f
     </div>
   </div>
   <p class="sr" role="status" id="copy-status"></p>
+</section>
+
+<section class="sec" id="status">
+  <div class="head">
+    <p class="eyebrow">目前狀態</p>
+    <h2>早期版本 0.x（實驗版）。</h2>
+    <p class="sub">現在是 0.3.0。下面分開寫實際做過的、還沒做的，以及有問題時去哪裡回報。</p>
+  </div>
+  <div class="scope status">
+    <div class="yes">
+      <h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>實際做過</h4>
+      <ul>
+        <li><b>作者試用</b>：自己試用過基本流程（貼連結與歌詞、分析、開播放器）可以使用。試用的真實歌曲都是中文，英文只用合成測試歌測過。</li>
+        <li><b>瀏覽器自動測試</b>：播放器、歌譜放映、首頁、設定、安全性、匯出頁（Selenium＋Edge）有跑並通過。</li>
+        <li><b>交換格式與安裝檔</b>：匯出的 <code>.mst</code> 與網頁匯出的內容在曲庫歌曲上逐位元組相同；0.3.0 Windows 安裝檔已放上 <a href="https://github.com/ChouYangEn/KaraStrum/releases" target="_blank" rel="noopener noreferrer">Releases</a>，下載後的 SHA-256 與附檔相符。</li>
+      </ul>
+    </div>
+    <div class="todo">
+      <h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.7 3.2"/><path d="M12 8v4.5M12 15.9v.1"/></svg>還沒做</h4>
+      <ul>
+        <li><b>準確度與語言</b>：難歌（混音厚、速度快、人聲突出）的和弦與刷法準確度較低（<a href="https://github.com/ChouYangEn/KaraStrum/issues/1" target="_blank" rel="noopener noreferrer">#1</a>）；中文以外的語言沒用真人錄音測過（<a href="https://github.com/ChouYangEn/KaraStrum/issues/2" target="_blank" rel="noopener noreferrer">#2</a>）。</li>
+        <li><b>平台與測試</b>：macOS、Linux 沒跑過（<a href="https://github.com/ChouYangEn/KaraStrum/issues/3" target="_blank" rel="noopener noreferrer">#3</a>）；安裝檔沒在沒有 Python 的乾淨 Windows 上完整裝過（<a href="https://github.com/ChouYangEn/KaraStrum/issues/4" target="_blank" rel="noopener noreferrer">#4</a>）；匯入頁的瀏覽器測試需要 Playwright，沒跑（<a href="https://github.com/ChouYangEn/KaraStrum/issues/5" target="_blank" rel="noopener noreferrer">#5</a>）。</li>
+        <li><b>已知限制</b>：介面只有繁體中文（<a href="https://github.com/ChouYangEn/KaraStrum/issues/6" target="_blank" rel="noopener noreferrer">#6</a>）；<code>.mst</code> 匯入一拍只留一個和弦，半拍的和弦會被略過（<a href="https://github.com/ChouYangEn/KaraStrum/issues/7" target="_blank" rel="noopener noreferrer">#7</a>）。</li>
+      </ul>
+    </div>
+    <div style="grid-column:1 / -1">
+      <h4><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>有問題請回報</h4>
+      <ul>
+        <li>到 <a href="https://github.com/ChouYangEn/KaraStrum/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 開一則，寫下作業系統、用的是安裝版或原始碼版，以及設定頁自我檢查或記錄檔的內容。請不要附上歌曲音檔。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="before">
+  <div class="head">
+    <p class="eyebrow">使用前須知</p>
+    <h2>開始之前，先知道這六件事。</h2>
+  </div>
+  <div class="feats">
+    <div class="feat">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+      <h3>環境與硬體</h3>
+      <p>安裝版只支援 Windows 10／11 64 位元。原始碼版要 Python 3.10–3.13，不用 ffmpeg 或 C 編譯器。沒有 NVIDIA 顯示卡也能用 CPU 跑，比較慢。</p>
+    </div>
+    <div class="feat">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+      <h3>不需要 AI 帳號</h3>
+      <p>不呼叫雲端 AI，不用 API key，不用登入 Claude 或任何帳號。用的是在你電腦上跑的模型：Demucs、beat_this、Whisper、wav2vec2。</p>
+    </div>
+    <div class="feat">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg></div>
+      <h3>第一次會下載</h3>
+      <p>安裝版在設定頁下載分析元件與模型，約 4 GB（CPU）或約 7 GB（NVIDIA 顯示卡）；原始碼版第一次分析下載約 4.5 GB 模型。之後可以離線分析。</p>
+    </div>
+    <div class="feat c-cool">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.7 3.2"/><path d="M12 8v4.5M12 15.9v.1"/></svg></div>
+      <h3>準確度</h3>
+      <p>和弦是用訊號處理推估的，難歌效果有限。播放器和歌譜上<b>灰色加點線的和弦就是不確定的</b>，點一下就能改。</p>
+    </div>
+    <div class="feat c-cool">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/></svg></div>
+      <h3>影片說明只留歌詞</h3>
+      <p>「從影片說明帶入」常夾著歌名、製作名單、翻譯、連結。「整理歌詞」會幫忙挑出歌詞、排成演唱順序，但不保證清乾淨；多餘的文字會干擾對齊，分析前請檢查。</p>
+    </div>
+    <div class="feat c-ok">
+      <div class="icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg></div>
+      <h3>資料存在哪裡</h3>
+      <p>安裝版：曲庫在「文件\KaraStrum\library」，模型與設定在 <code>%LOCALAPPDATA%\KaraStrum</code>；從 AutoStrum 升級沿用舊資料夾。原始碼版的曲庫是專案裡的 <code>library/</code>，和安裝版分開。</p>
+    </div>
+  </div>
+  <p class="after">版權：匯出的歌詞、歌譜與音檔仍屬原著作權人，請只下載你有權使用的內容，詳見下方<a href="#scope">做與不做</a>的版權說明。</p>
 </section>
 
 <section class="sec" id="steps">
