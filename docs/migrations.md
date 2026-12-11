@@ -8,7 +8,7 @@
 相關程式：`karastrum/migrate.py`（框架與登錄的遷移）、`tools/migrate.py`（命令列）、`server.py` 的 `run_migrations()`（啟動時執行）、
 `tests/migrate_unit.py`（測試）。新增遷移的步驟見 [CONTRIBUTING.md](../CONTRIBUTING.md#新增資料遷移)。
 
-## 存檔清單（2026-12，KaraStrum 0.1.0）
+## 存檔清單（2026-12，KaraStrum 0.3.0）
 
 **有格式版本、由遷移框架管理的檔案**
 
@@ -55,7 +55,7 @@
 
 讀檔的程式（`server.py` 的 `read_meta()`、`save_settings()`）在記憶體裡把舊版升級成目前版本再用；寫檔一律經 `migrate.write_json()`（補上目前版本、拒絕覆寫較新的檔）。
 
-## 第一個遷移（0.1.0 → 下一版）
+## 第一個遷移（0.1.0 → 0.3.0）
 
 - `settings.json` v1 → v2、`meta.json` v1 → v2：只把格式版本寫進檔案（`"schema": 2`），其他內容、換行符號、修改時間都不變。
 - **`timeline.json` 不動**：它從第一版就有 `"version": 1`，本來就是明確的格式版本，不需要再蓋一個 `schema`。而且改寫它會改變檔案大小與修改時間 → 匯出快取的 `Song.fingerprint()` 變了（所有匯出要重做）、`compare.json` 要重算；
